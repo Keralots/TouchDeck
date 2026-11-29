@@ -779,6 +779,10 @@
     $("smoothDisplayRow").classList.toggle("hidden", !adv.smoothDisplayOption);
     $("fps60Card").classList.toggle("hidden", !adv.fps60);
     setVal("quickPanel", adv.quickPanel || "open");
+    $("language").innerHTML = (adv.languages || [{ code: "en", name: "English" }])
+      .map((l) => '<option value="' + l.code + '">' + l.name + "</option>")
+      .join("");
+    setVal("language", adv.language || "en");
     setCheck("showHeader", adv.header !== false);
     setCheck("pageDots", adv.dots !== false);
     if (window.dkHeaderSync) window.dkHeaderSync(adv.header !== false);

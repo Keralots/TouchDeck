@@ -512,7 +512,7 @@ void popupShow(Popup& p, int position, int edge, uint32_t now, const char* value
   if (relayout || hasValueChanged || strcmp(p.valueText, value)) {
     const lv_font_t* font = percent >= 0 ? &deck_font_28 : &deck_font_14;
     if (p.settings.style == ENCODER_POPUP_CARD && percent >= 0 &&
-        (value[strspn(value, "0123456789% .-K")] == '\0' || !strcmp(value, "Off")) &&
+        (value[strspn(value, "0123456789% .-K")] == '\0' || !strcmp(value, langWord(W_OFF))) &&
         lv_font_get_line_height(&lv_font_montserrat_40) <= p.valueH &&
         textWidth(value, &lv_font_montserrat_40) <= p.valueWidth) font = &lv_font_montserrat_40;
     if (percent >= 0 && textWidth(value, font) > p.valueWidth) font = &deck_font_20;
@@ -715,7 +715,7 @@ void lightAction(Popup& p, const EncoderSettings& s, const EncoderInput& in, boo
     percent = next;
   }
   if (percent > 0) snprintf(value, sizeof(value), "%d%%", percent);
-  else strcpy(value, "Off");
+  else strlcpy(value, langWord(W_OFF), sizeof(value));
   popupShow(p, position, s.edge, now, value, name, percent, e.rgb);
 }
 
@@ -1168,7 +1168,8 @@ void knobAction(Knob& k, const EncoderSettings& s, const EncoderInput& in, bool 
   const bool available = haAvailable(id, e);
   const char* name = e.name.length() ? e.name.c_str() : id.c_str();
   if (!available) {
-    char value[24] = "Unavailable";
+    char value[24];
+    strlcpy(value, langWord(W_UNAVAILABLE), sizeof(value));
     if (id.startsWith("climate.") && e.known && e.state.length()) climateWord(e.state.c_str(), value, sizeof(value));
     popupShow(k.popup, s.popupY, s.edge, now, value, name);
   } else if (id.startsWith("light.")) lightAction(k.popup, s, in, click, now, id, e, name);

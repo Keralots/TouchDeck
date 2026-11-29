@@ -41,7 +41,7 @@ bool isAgentTile(const TileRt& r) { return r.def->type == TILE_AGENT || r.def->t
 }  // namespace
 
 String agentTileSub() {
-  if (!agentAvailable()) return "Off";
+  if (!agentAvailable()) return langWord(W_OFF);
   switch (agentState()) {
     case AGENT_CONNECTING: return "Connecting";
     case AGENT_LISTENING: return "Listening";

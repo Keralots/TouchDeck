@@ -6,6 +6,7 @@
 
 #include "audio.h"
 #include "deck_ui_clock.h"
+#include "lang/lang.h"
 #include "haptic.h"
 #include "psram_json.h"
 
@@ -441,11 +442,8 @@ static void cardLive() {
     const time_t t = time(nullptr);
     struct tm lt;
     localtime_r(&t, &lt);
-    char d[24], m[16];
-    strftime(d, sizeof(d), s_big ? "%A" : "%a", &lt);
-    strftime(m, sizeof(m), s_big ? "%B" : "%b", &lt);
     if (t < 1609459200) b[0] = 0;
-    else snprintf(b, sizeof(b), "%s %d %s", d, lt.tm_mday, m);
+    else langFormatDate(b, sizeof(b), lt, s_big);
     setText(s_date, b);
   }
   if (!s_track) return;

@@ -377,7 +377,7 @@ void climateRefresh(const HaEntity* e) {
     low = NAN;
   }
   String big;
-  if (!known || !e->known || e->state == "unavailable" || e->state == "unknown") big = "Unavailable";
+  if (!known || !e->known || e->state == "unavailable" || e->state == "unknown") big = langWord(W_UNAVAILABLE);
   else if (isfinite(low)) {
     if (isfinite(high)) {
       char lo[16];

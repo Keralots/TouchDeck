@@ -180,9 +180,9 @@ String climateTarget(const HaEntity& e) {
 }
 
 String prettyState(const String& domain, const HaEntity& e, int8_t decimals) {
-  if (!e.known) return "Unavailable";
+  if (!e.known) return langWord(W_UNAVAILABLE);
   const String& st = e.state;
-  if (st == "unavailable" || st == "unknown") return "Unavailable";
+  if (st == "unavailable" || st == "unknown") return langWord(W_UNAVAILABLE);
   if (domain == "climate") {
     // "Heat 21.5°": the mode, then the setpoint while it is not off.
     const String t = st == "off" ? String() : climateTarget(e);
@@ -190,9 +190,9 @@ String prettyState(const String& domain, const HaEntity& e, int8_t decimals) {
   }
   if (domain == "light" && st == "on" && e.brightness >= 0)
     return String((e.brightness * 100 + 127) / 255) + "%";
-  if (domain == "scene") return "Scene";
-  if (domain == "script") return st == "on" ? "Running" : "Script";
-  if (domain == "button" || domain == "input_button") return "Press";
+  if (domain == "scene") return langWord(W_SCENE);
+  if (domain == "script") return langWord(st == "on" ? W_RUNNING : W_SCRIPT);
+  if (domain == "button" || domain == "input_button") return langWord(W_PRESS);
   if (e.unit.length()) {
     char* end = nullptr;
     const float v = strtof(st.c_str(), &end);
@@ -205,6 +205,7 @@ String prettyState(const String& domain, const HaEntity& e, int8_t decimals) {
     }
     return st + " " + e.unit;
   }
+  if (const char* word = langState(st)) return word;
   String s = st;
   s.replace('_', ' ');
   if (s.length()) s.setCharAt(0, toupper(s[0]));
@@ -285,7 +286,7 @@ String sliderText(const String& d, const HaEntity& e, float frac) {
     snprintf(num, sizeof num, "%.4g", lo + (hi - lo) * frac);
     return e.unit.length() ? String(num) + " " + e.unit : String(num);
   }
-  if ((d == "light" || d == "fan") && frac <= 0) return "Off";
+  if ((d == "light" || d == "fan") && frac <= 0) return langWord(W_OFF);
   return String((int)lroundf(frac * 100)) + "%";
 }
 
@@ -370,15 +371,15 @@ String wishText(const String& entity, const HaEntity& e, bool slider) {
   const Wish* w = findWish(entity);
   if (slider) {
     if (w && w->on.active && !w->on.value && domain != "media_player" &&
-        (!w->level.active || (int32_t)(w->on.order - w->level.order) > 0)) return "Off";
+        (!w->level.active || (int32_t)(w->on.order - w->level.order) > 0)) return langWord(W_OFF);
     return sliderText(domain, e, wishFrac(entity, e));
   }
   if (w && w->on.active) {
     const bool on = w->on.value != 0;
-    if (domain == "lock") return on ? "Locked" : "Unlocked";
-    if (domain == "cover") return on ? "Open" : "Closed";
-    if (domain == "media_player") return on ? "Playing" : "Paused";
-    return on ? "On" : "Off";
+    if (domain == "lock") return langWord(on ? W_LOCKED : W_UNLOCKED);
+    if (domain == "cover") return langWord(on ? W_OPEN : W_CLOSED);
+    if (domain == "media_player") return langWord(on ? W_PLAYING : W_PAUSED);
+    return langWord(on ? W_ON : W_OFF);
   }
   if (w && w->level.active) return sliderText(domain, e, w->level.value);
   return prettyState(domain, e);

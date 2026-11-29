@@ -1088,8 +1088,11 @@ void applyPrinterToTile(TileRt& r) {
           struct tm lt, today;
           localtime_r(&eta, &lt);
           localtime_r(&now, &today);
-          char day[16] = "";  // "Tue 03 Nov " when it ends on another day
-          if (lt.tm_yday != today.tm_yday || lt.tm_year != today.tm_year) strftime(day, sizeof(day), "%a %d %b ", &lt);
+          char day[32] = "";  // "Tue 3 Nov " when it ends on another day
+          if (lt.tm_yday != today.tm_yday || lt.tm_year != today.tm_year) {
+            langFormatDate(day, sizeof(day) - 1, lt, false);
+            strcat(day, " ");
+          }
           if (netSettings.use24h) snprintf(b, sizeof(b), "ETA %s%02d:%02d", day, lt.tm_hour, lt.tm_min);
           else snprintf(b, sizeof(b), "ETA %s%d:%02d %s", day, (lt.tm_hour + 11) % 12 + 1, lt.tm_min, lt.tm_hour < 12 ? "AM" : "PM");
         }
@@ -1221,7 +1224,7 @@ void applyPrinterToTile(TileRt& r) {
     case PS_LIGHT: {
       const bool on = online && s->light == 1;
       setTileOn(r, on);
-      lv_label_set_text(r.sub, !online ? "--" : s->light < 0 ? "Unknown" : on ? "On" : "Off");
+      lv_label_set_text(r.sub, !online ? "--" : s->light < 0 ? "Unknown" : langWord(on ? W_ON : W_OFF));
       break;
     }
   }
@@ -1258,7 +1261,7 @@ void printerTap(TileRt& r) {
     return;
   }
   setTileOn(r, s->light != 1);  // optimistic; the next report confirms it
-  lv_label_set_text(r.sub, s->light != 1 ? "On" : "Off");
+  lv_label_set_text(r.sub, langWord(s->light != 1 ? W_ON : W_OFF));
   markPageStale(r.page);
 }
 

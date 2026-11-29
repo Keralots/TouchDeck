@@ -128,12 +128,12 @@ String tileLabel(const TileDef& t) {
 String tileSub(const TileRt& r) {
   const TileDef& t = *r.def;
   if (t.sub.length()) return t.sub;
-  if (t.type == TILE_TOGGLE) return r.on ? "On" : "Off";
+  if (t.type == TILE_TOGGLE) return langWord(r.on ? W_ON : W_OFF);
   if (t.type == TILE_AGENT) return agentTileSub();
   const String d = entityDomain(t.entity);
-  if (d == "scene") return "Scene";
-  if (d == "script") return "Script";
-  if (d == "button" || d == "input_button") return "Press";
+  if (d == "scene") return langWord(W_SCENE);
+  if (d == "script") return langWord(W_SCRIPT);
+  if (d == "button" || d == "input_button") return langWord(W_PRESS);
   return "";
 }
 

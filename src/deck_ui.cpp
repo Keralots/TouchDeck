@@ -1325,6 +1325,7 @@ bool deckBegin(uint8_t rotation) {
       s_pageDots = prefs.getBool("dots", true);
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
+      langSet(prefs.getString("lang", "en").c_str());
       prefs.end();
     }
   }
@@ -1764,6 +1765,20 @@ void deckSetQuickPanel(QuickPanelMode mode) {
 }
 
 QuickPanelMode deckQuickPanel() { return s_qpMode; }
+
+void deckSetLanguage(const char* code) {
+  if (!s_disp || !code || !strcmp(code, langCode()) || !langSet(code)) return;
+  Preferences prefs;
+  if (prefs.begin("deckui", false)) {
+    prefs.putString("lang", code);
+    prefs.end();
+  }
+  stopGestures();
+  destroyPages(true);
+  buildPages();
+  s_gen++;
+  lv_obj_invalidate(lv_screen_active());
+}
 
 bool deckInstallIcons(const char* uploaded, String& err) {
   if (!s_disp) {

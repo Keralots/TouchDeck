@@ -533,10 +533,7 @@ void applyPcStateToTile(TileRt& r) {
 
 // Clock tile text; "--:--" until the time is synced.
 void applyClock(TileRt& r) {
-  static const char* const kDay[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-  static const char* const kMon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-  char h[4] = "--", m[4] = "--", date[20] = "";
+  char h[4] = "--", m[4] = "--", date[32] = "";
   const char* ap = "";
   const time_t epoch = time(nullptr);
   if (epoch >= 1609459200) {
@@ -546,7 +543,7 @@ void applyClock(TileRt& r) {
              netSettings.use24h ? lt.tm_hour : (lt.tm_hour + 11) % 12 + 1);
     snprintf(m, sizeof(m), "%02d", lt.tm_min);
     if (!netSettings.use24h) ap = lt.tm_hour < 12 ? "AM" : "PM";
-    snprintf(date, sizeof(date), "%s %d %s", kDay[lt.tm_wday], lt.tm_mday, kMon[lt.tm_mon]);
+    langFormatDate(date, sizeof(date), lt, false);
   }
   if (r.cfx) {
     applyClockFx(r, h, m, ap, date);

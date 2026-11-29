@@ -153,7 +153,7 @@ void updateClock(bool force) {
     if (netSettings.use24h) snprintf(clock, sizeof(clock), "%02d:%02d", lt.tm_hour, lt.tm_min);
     else snprintf(clock, sizeof(clock), "%d:%02d %s", (lt.tm_hour + 11) % 12 + 1, lt.tm_min,
                   lt.tm_hour < 12 ? "AM" : "PM");
-    strftime(date, sizeof(date), "%a %d %b", &lt);
+    langFormatDate(date, sizeof(date), lt, false);
   }
   setText(s_clockTime, clock);
   setText(s_clockDate, date);
