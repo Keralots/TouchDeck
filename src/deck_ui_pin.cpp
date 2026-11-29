@@ -58,7 +58,7 @@ void submit() {
   hapticTap();
   s_lockSecs = left;
   s_lockMs = millis();
-  if (!left) lv_label_set_text(s_note, "Wrong PIN");
+  if (!left) lv_label_set_text(s_note, tx(L_PIN_WRONG));
 }
 
 void onKey(lv_event_t* e) {
@@ -123,7 +123,7 @@ void pinPadAsk(const char* title, std::function<void()> then) {
   lv_obj_set_style_text_font(s_dots, &deck_font_28, 0);
   lv_obj_align(s_dots, LV_ALIGN_TOP_MID, 0, 42);
   s_note = lv_label_create(c);
-  lv_label_set_text(s_note, "Enter the PIN");
+  lv_label_set_text(s_note, tx(L_PIN_ENTER));
   lv_obj_align(s_note, LV_ALIGN_TOP_MID, 0, 72);
   showTyped();
 
@@ -151,10 +151,10 @@ bool editAllowed() { return !pinIsSet() || pinEditLock() == EDIT_ALLOWED || (s_u
 void editGuard(std::function<void()> then) {
   if (editAllowed()) return then();
   if (pinEditLock() == EDIT_OFF) {
-    deckToastShow("Changes on this screen are locked", 2500);
+    deckToastShow(tx(L_T_SCREEN_LOCKED), 2500);
     return;
   }
-  pinPadAsk("Change this screen", [then]() {
+  pinPadAsk(tx(L_PIN_CHANGE_SCREEN), [then]() {
     s_unlocked = true;
     then();
   });
@@ -206,10 +206,10 @@ static void panelLockTick() {
   if (locked && !was && s_qp.open) closePanelAnimated();
   if (!ask || !locked || s_then) return;
   if (s_qpMode == QP_OFF) {
-    deckToastShow("The quick panel is off", 2000);
+    deckToastShow(tx(L_T_QP_OFF), 2000);
     return;
   }
-  pinPadAsk("Quick panel", []() {
+  pinPadAsk(tx(L_PIN_QUICK_PANEL), []() {
     s_unlocked = true;
     openPanelAnimated();
   });
@@ -232,10 +232,11 @@ void pinTick() {
       const uint32_t past = (now - s_lockMs) / 1000;
       if (past >= s_lockSecs) {
         s_lockSecs = 0;
-        lv_label_set_text(s_note, "Enter the PIN");
+        lv_label_set_text(s_note, tx(L_PIN_ENTER));
       } else {
-        const String text = "Too many wrong tries: " + String(s_lockSecs - past) + " s";
-        if (text != lv_label_get_text(s_note)) lv_label_set_text(s_note, text.c_str());
+        char text[64];
+        snprintf(text, sizeof(text), tx(L_PIN_TOO_MANY), (unsigned)(s_lockSecs - past));
+        if (strcmp(text, lv_label_get_text(s_note))) lv_label_set_text(s_note, text);
       }
     }
     if (dark || (now - s_openMs >= PAD_IDLE_MS && padIdleMs() >= PAD_IDLE_MS)) closeModal();

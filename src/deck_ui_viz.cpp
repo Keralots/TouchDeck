@@ -66,7 +66,7 @@ void makeVizContent(TileRt& r, lv_obj_t* t) {
   lv_obj_remove_style_all(r.viz);
   lv_obj_remove_flag(r.viz, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
   r.name = lv_label_create(t);
-  lv_label_set_text(r.name, "No audio");
+  lv_label_set_text(r.name, tx(L_NO_AUDIO));
   lv_obj_set_style_text_opa(r.name, LV_OPA_70, 0);
 }
 

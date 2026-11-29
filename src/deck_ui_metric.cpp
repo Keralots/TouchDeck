@@ -287,8 +287,11 @@ bool applyPcToTile(TileRt& r) {
   if (!m) {
     changed |= setText(r.sub, "--");
     changed |= setText(r.unit, "");
-    if (!d.label.length())
-      changed |= setText(r.name, pc ? (String(pc->name) + " offline").c_str() : "PC offline");
+    if (!d.label.length()) {
+      char off[64];
+      snprintf(off, sizeof(off), tx(L_NAME_OFFLINE), pc ? pc->name : "");
+      changed |= setText(r.name, pc ? off : tx(L_PC_OFFLINE));
+    }
     return setOpa(r.obj, LV_OPA_50) || changed;
   }
   changed |= setOpa(r.obj, LV_OPA_COVER);
@@ -474,7 +477,7 @@ void applyPcStateToTile(TileRt& r) {
   bool on = false;
   if (st && cmd == "volume_mute") {
     on = st->mute == 1;
-    sub = on ? String("Muted") : vol >= 0 ? String(vol) + "%" : String();
+    sub = on ? String(tx(L_MUTED)) : vol >= 0 ? String(vol) + "%" : String();
     if (st->mute >= 0) icon = on ? "volume-off" : "volume-high";
   } else if (st && (cmd == "volume_up" || cmd == "volume_down")) {
     if (st->vol >= 0) sub = String(st->vol) + "%";
@@ -533,10 +536,7 @@ void applyPcStateToTile(TileRt& r) {
 
 // Clock tile text; "--:--" until the time is synced.
 void applyClock(TileRt& r) {
-  static const char* const kDay[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-  static const char* const kMon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-  char h[4] = "--", m[4] = "--", date[20] = "";
+  char h[4] = "--", m[4] = "--", date[32] = "";
   const char* ap = "";
   const time_t epoch = time(nullptr);
   if (epoch >= 1609459200) {
@@ -546,7 +546,7 @@ void applyClock(TileRt& r) {
              netSettings.use24h ? lt.tm_hour : (lt.tm_hour + 11) % 12 + 1);
     snprintf(m, sizeof(m), "%02d", lt.tm_min);
     if (!netSettings.use24h) ap = lt.tm_hour < 12 ? "AM" : "PM";
-    snprintf(date, sizeof(date), "%s %d %s", kDay[lt.tm_wday], lt.tm_mday, kMon[lt.tm_mon]);
+    langFormatDate(date, sizeof(date), lt, false);
   }
   if (r.cfx) {
     applyClockFx(r, h, m, ap, date);

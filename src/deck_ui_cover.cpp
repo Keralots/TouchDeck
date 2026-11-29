@@ -19,8 +19,8 @@ static bool coverCan(const HaEntity& e, int32_t bit) { return e.features < 0 || 
 String coverText(const String& entity, const HaEntity& e) {
   const Wish* w = findWish(entity);
   if ((w && (w->on.active || w->level.active)) || !coverAvail(e)) return wishText(entity, e, false);
-  if (coverMoving(e)) return e.state == "opening" ? "Opening" : "Closing";
-  if (e.level >= 0) return e.level <= 0 ? "Closed" : e.level >= 100 ? "Open" : String(e.level) + "%";
+  if (coverMoving(e)) return tx(e.state == "opening" ? L_OPENING : L_CLOSING);
+  if (e.level >= 0) return e.level <= 0 ? tx(L_CLOSED) : e.level >= 100 ? tx(L_OPEN) : String(e.level) + "%";
   return prettyState("cover", e);
 }
 
@@ -63,12 +63,12 @@ void coverButtonsSync(lv_obj_t* const btns[3], const String& entity, const HaEnt
 
 void coverCommand(const String& entity, int button) {
   if (haLink() != HA_CONNECTED) {
-    deckToastShow("Home Assistant is offline", 1800);
+    deckToastShow(tx(L_T_HA_OFFLINE), 1800);
     return;
   }
   if (button == 1) {
     dropWish(entity);
-    if (!haCallService("cover", "stop_cover", entity, "")) deckToastShow("Home Assistant is busy, try again", 1800);
+    if (!haCallService("cover", "stop_cover", entity, "")) deckToastShow(tx(L_T_HA_BUSY), 1800);
     return;
   }
   setWish(entity, false, button == 0 ? 1 : 0);

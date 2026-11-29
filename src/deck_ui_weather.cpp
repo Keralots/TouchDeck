@@ -328,16 +328,22 @@ static int bigTemp(const Ink& k, float v, const lv_font_t* f, int x, int y, bool
   return dash + gap + nw + 1 + dw;
 }
 
-static const char* const WDAY[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-
 struct Slot {
-  char label[6];
+  char label[16];
   WeatherKind kind;
   bool day;
   float hi, lo;
   int8_t rain;
   bool hour;
 };
+
+// The forecast's label column: hours, or the widest day name of the language.
+static int labelW(bool hours, const lv_font_t* f) {
+  if (hours) return textW("00:00", f);
+  int w = 0;
+  for (int i = 0; i < 7; i++) w = std::max(w, textW(langDayShort(i), f));
+  return w;
+}
 
 // What the forecast shows: the days after today, or hours ahead spread over the room.
 static int slots(const WxRt& w, Slot* out, int room, bool minutes = false) {
@@ -362,7 +368,7 @@ static int slots(const WxRt& w, Slot* out, int room, bool minutes = false) {
   for (int i = 1; i < d.nDays && n < room; i++) {
     const WeatherDay& y = d.days[i];
     Slot& s = out[n++];
-    strlcpy(s.label, y.wday >= 0 && y.wday < 7 ? WDAY[y.wday] : "", sizeof(s.label));
+    strlcpy(s.label, langDayShort(y.wday), sizeof(s.label));
     s.kind = weatherKind(y.code);
     s.day = true;
     s.hi = y.hi;
@@ -425,7 +431,7 @@ static void rows(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
   const int rh = std::min(h / n, 52);
   const bool large = rh >= 44 && wd >= 300;
   const lv_font_t* f = large ? &deck_font_20 : rh >= 28 && wd >= 150 ? &deck_font_14 : &deck_font_12;
-  const int fh = lineH(f), lw = textW(s[0].hour ? "00:00" : "Wed", f) + 4, icon = std::min(rh - 2, large ? 38 : 26), tw = textW("-00\xC2\xB0", f) + 2;
+  const int fh = lineH(f), lw = labelW(s[0].hour, f) + 4, icon = std::min(rh - 2, large ? 38 : 26), tw = textW("-00\xC2\xB0", f) + 2;
   const bool bar = wd >= lw + icon + 2 * tw + 60 && !s[0].hour;
   float lo = s[0].lo, hi = s[0].hi;
   for (int i = 1; i < n; i++) {
@@ -528,12 +534,12 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
   // Extras on the right: feels like, humidity, wind.
   const lv_font_t* ef = h >= 92 ? &deck_font_14 : &deck_font_12;
   const int eh = lineH(ef), textEnd = tx + std::max(tw, std::max(textW(cond, cf), textW(hl, cf)));
-  char e[3][24];
+  char e[3][32];
   char deg[10];
   degText(d.feels, deg, sizeof(deg));
-  snprintf(e[0], sizeof(e[0]), "Feels %s", deg);
-  snprintf(e[1], sizeof(e[1]), "Humidity %d%%", d.humidity);
-  snprintf(e[2], sizeof(e[2]), "Wind %ld %s", lroundf(d.wind), s_cfg.weatherImperial ? "mph" : "km/h");
+  snprintf(e[0], sizeof(e[0]), "%s %s", ::tx(L_WX_FEELS), deg);
+  snprintf(e[1], sizeof(e[1]), "%s %d%%", ::tx(L_WX_HUMIDITY), d.humidity);
+  snprintf(e[2], sizeof(e[2]), "%s %ld %s", ::tx(L_WX_WIND), lroundf(d.wind), s_cfg.weatherImperial ? "mph" : "km/h");
   int ew = 0;
   for (int i = 0; i < 3; i++) ew = std::max(ew, textW(e[i], ef));
   if (x + wd - ew - 14 < textEnd || h < 3 * eh) return;
@@ -545,7 +551,7 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
 static void paint(const Ink& k, WxRt& w, const TileDef& def, int wd, int h) {
   w.flips = false;
   if (!w.shown) {
-    const char* text = !weatherPlaceSet() ? "Set a place" : "No data yet";
+    const char* text = tx(!weatherPlaceSet() ? L_WX_SET_PLACE : L_WX_NO_DATA);
     const lv_font_t* f = wd >= 110 ? &deck_font_14 : &deck_font_12;
     const int s = constrain(std::min(wd, h - lineH(f)) * 3 / 5, 0, 64);
     const int top = (h - s - lineH(f)) / 2;

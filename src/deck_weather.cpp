@@ -1,4 +1,5 @@
 #include "deck_weather.h"
+#include "lang/lang.h"
 #include "psram_json.h"
 #include <HTTPClient.h>
 #include <WiFi.h>
@@ -240,25 +241,25 @@ WeatherKind weatherKind(int code) {
 // WMO code 4677 as Open-Meteo reports it.
 const char* weatherText(int code) {
   switch (code) {
-    case 0: return "Clear";
-    case 1: return "Mostly clear";
-    case 2: return "Partly cloudy";
-    case 3: return "Overcast";
-    case 45: case 48: return "Fog";
-    case 51: case 53: case 55: return "Drizzle";
-    case 56: case 57: return "Freezing drizzle";
-    case 61: return "Light rain";
-    case 63: return "Rain";
-    case 65: return "Heavy rain";
-    case 66: case 67: return "Freezing rain";
-    case 71: return "Light snow";
-    case 73: return "Snow";
-    case 75: return "Heavy snow";
-    case 77: return "Snow grains";
-    case 80: case 81: case 82: return "Showers";
-    case 85: case 86: return "Snow showers";
-    case 95: return "Thunderstorm";
-    case 96: case 99: return "Storm with hail";
+    case 0: return tx(L_WX_CLEAR);
+    case 1: return tx(L_WX_MOSTLY_CLEAR);
+    case 2: return tx(L_WX_PARTLY_CLOUDY);
+    case 3: return tx(L_WX_OVERCAST);
+    case 45: case 48: return tx(L_WX_FOG);
+    case 51: case 53: case 55: return tx(L_WX_DRIZZLE);
+    case 56: case 57: return tx(L_WX_FREEZING_DRIZZLE);
+    case 61: return tx(L_WX_LIGHT_RAIN);
+    case 63: return tx(L_WX_RAIN);
+    case 65: return tx(L_WX_HEAVY_RAIN);
+    case 66: case 67: return tx(L_WX_FREEZING_RAIN);
+    case 71: return tx(L_WX_LIGHT_SNOW);
+    case 73: return tx(L_WX_SNOW);
+    case 75: return tx(L_WX_HEAVY_SNOW);
+    case 77: return tx(L_WX_SNOW_GRAINS);
+    case 80: case 81: case 82: return tx(L_WX_SHOWERS);
+    case 85: case 86: return tx(L_WX_SNOW_SHOWERS);
+    case 95: return tx(L_WX_THUNDERSTORM);
+    case 96: case 99: return tx(L_WX_HAIL_STORM);
     default: return "";
   }
 }

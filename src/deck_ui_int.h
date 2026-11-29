@@ -10,6 +10,7 @@
 #include "deck_sys.h"
 #include "deck_touch.h"
 #include "deck_wall.h"
+#include "lang/lang.h"
 #include "deck_weather.h"
 #include <src/misc/cache/instance/lv_image_cache.h>
 #include "display_ui.h"

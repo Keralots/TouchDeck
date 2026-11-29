@@ -1,4 +1,5 @@
 #include "deck_sys.h"
+#include "lang/lang.h"
 #include "deck_panel.h"
 #include "config.h"
 #include "settings.h"
@@ -106,14 +107,14 @@ void buildConnecting(lv_obj_t* col) {
   lv_obj_set_style_arc_color(sp, lv_color_hex(C_CHIP), LV_PART_MAIN);
   lv_obj_set_style_arc_color(sp, lv_color_hex(C_AMBER), LV_PART_INDICATOR);
   gap(col, 8);
-  text(col, "Connecting to WiFi", &deck_font_20, C_TITLE);
+  text(col, tx(L_SYS_CONNECTING_WIFI), &deck_font_20, C_TITLE);
   text(col, wifiSSID, &deck_font_14, C_AMBER);
 }
 
 void buildConnected(lv_obj_t* col) {
   badge(col, LV_SYMBOL_OK, C_TEAL, C_BG);
   gap(col, 6);
-  text(col, "Connected", &deck_font_20, C_TITLE);
+  text(col, tx(L_SYS_CONNECTED), &deck_font_20, C_TITLE);
   text(col, WiFi.localIP().toString().c_str(), &lv_font_montserrat_40, C_TEXT);
   if (netSettings.mdnsEnabled && netSettings.hostname[0]) {
     String host = String("http://") + netSettings.hostname + ".local";
@@ -143,20 +144,20 @@ void buildApSetup(lv_obj_t* root, bool landscape) {
   lv_obj_t* col = box(wrap, LV_FLEX_FLOW_COLUMN, 2);
   lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, landscape ? LV_FLEX_ALIGN_START : LV_FLEX_ALIGN_CENTER,
                         LV_FLEX_ALIGN_CENTER);
-  text(col, "WiFi setup", &deck_font_28, C_TITLE);
+  text(col, tx(L_SYS_WIFI_SETUP), &deck_font_28, C_TITLE);
   gap(col, 8);
-  text(col, "1. Join this network", &deck_font_14, C_DIM);
+  text(col, tx(L_SYS_JOIN), &deck_font_14, C_DIM);
   text(col, ssid.c_str(), &deck_font_20, C_AMBER);
-  text(col, "Password  " WIFI_AP_PASSWORD, &deck_font_14, C_TEXT);
+  text(col, (String(tx(L_SYS_PASSWORD)) + "  " WIFI_AP_PASSWORD).c_str(), &deck_font_14, C_TEXT);
   gap(col, 8);
-  text(col, "2. Open in a browser", &deck_font_14, C_DIM);
+  text(col, tx(L_SYS_OPEN), &deck_font_14, C_DIM);
   text(col, WiFi.softAPIP().toString().c_str(), &deck_font_20, C_AMBER);
   gap(col, 8);
-  text(col, "Or scan the code with a phone.", &deck_font_14, C_DIM);
+  text(col, tx(L_SYS_SCAN), &deck_font_14, C_DIM);
 }
 
 void buildOta(lv_obj_t* col, int w) {
-  s_otaTitle = text(col, "Updating firmware", &deck_font_28, C_TITLE);
+  s_otaTitle = text(col, tx(L_SYS_UPDATING), &deck_font_28, C_TITLE);
   s_otaPct = text(col, "0%", &lv_font_montserrat_40, C_AMBER);
   gap(col, 4);
   s_otaBar = lv_bar_create(col);
@@ -169,8 +170,8 @@ void buildOta(lv_obj_t* col, int w) {
   lv_obj_set_style_bg_color(s_otaBar, lv_color_hex(C_AMBER), LV_PART_INDICATOR);
   lv_obj_set_style_bg_opa(s_otaBar, LV_OPA_COVER, LV_PART_INDICATOR);
   gap(col, 4);
-  s_otaInfo = text(col, "Receiving", &deck_font_14, C_TEXT);
-  s_otaNote = text(col, "Keep the power on.", &deck_font_14, C_DIM);
+  s_otaInfo = text(col, tx(L_SYS_RECEIVING), &deck_font_14, C_TEXT);
+  s_otaNote = text(col, tx(L_SYS_KEEP_POWER), &deck_font_14, C_DIM);
   s_otaLastPct = -1;
 }
 
@@ -229,9 +230,9 @@ void sysOtaProgress(uint32_t done, uint32_t total) {
       s_otaLastPct = pct;
       lv_label_set_text_fmt(s_otaPct, "%d%%", pct > 100 ? 100 : pct);
     }
-    snprintf(buf, sizeof(buf), "%.1f of %.1f MB", done / 1048576.0f, total / 1048576.0f);
+    snprintf(buf, sizeof(buf), tx(L_SYS_MB_OF), done / 1048576.0f, total / 1048576.0f);
   } else {
-    snprintf(buf, sizeof(buf), "%.1f MB received", done / 1048576.0f);
+    snprintf(buf, sizeof(buf), tx(L_SYS_MB_RECEIVED), done / 1048576.0f);
   }
   lv_label_set_text(s_otaInfo, buf);
 }
@@ -239,18 +240,18 @@ void sysOtaProgress(uint32_t done, uint32_t total) {
 void sysOtaResult(bool ok, const char* message) {
   if (!s_otaBar) return;
   const uint32_t color = ok ? C_TEAL : C_RED;
-  lv_label_set_text(s_otaTitle, ok ? "Update complete" : "Update failed");
+  lv_label_set_text(s_otaTitle, tx(ok ? L_SYS_UPDATE_DONE : L_SYS_UPDATE_FAILED));
   lv_obj_set_style_text_color(s_otaPct, lv_color_hex(color), 0);
   lv_obj_set_style_bg_color(s_otaBar, lv_color_hex(color), LV_PART_INDICATOR);
   if (ok) {
     lv_label_set_text(s_otaPct, "100%");
     lv_bar_set_value(s_otaBar, 1000, LV_ANIM_OFF);
-    lv_label_set_text(s_otaInfo, "Restarting");
+    lv_label_set_text(s_otaInfo, tx(L_SYS_RESTARTING));
     lv_label_set_text(s_otaNote, "");
   } else {
     lv_label_set_text(s_otaPct, LV_SYMBOL_CLOSE);
-    lv_label_set_text(s_otaInfo, message && message[0] ? message : "The upload did not complete");
-    lv_label_set_text(s_otaNote, "The current firmware keeps running.");
+    lv_label_set_text(s_otaInfo, message && message[0] ? message : tx(L_SYS_UPLOAD_INCOMPLETE));
+    lv_label_set_text(s_otaNote, tx(L_SYS_FW_KEEPS));
   }
 }
 

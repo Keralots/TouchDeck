@@ -1,5 +1,6 @@
 // Guition deck: Bambu printer errors. See deck_hms.h.
 #include "deck_hms.h"
+#include "lang/lang.h"
 #include "deck_bambu.h"
 #include "settings.h"
 #include "error_tables/hms_table.h"
@@ -105,10 +106,10 @@ void hmsReport(PrinterState& s, HmsBaseline& base, const uint64_t* keys, size_t 
 
 const char* hmsSeverityLabel(uint8_t sev) {
   switch (sev) {
-    case 1: return "Fatal";
-    case 2: return "Serious";
-    case 3: return "Common";
-    default: return "Info";
+    case 1: return tx(L_HMS_FATAL);
+    case 2: return tx(L_HMS_SERIOUS);
+    case 3: return tx(L_HMS_COMMON);
+    default: return tx(L_HMS_INFO);
   }
 }
 
@@ -117,10 +118,10 @@ const char* hmsModuleLabel(uint32_t attr) {
   switch ((attr >> 24) & 0xFF) {
     case 0x07:
     case 0x18: return "AMS";
-    case 0x05: return "Mainboard";
-    case 0x03: return "Motion";
-    case 0x0C: return "Camera";
-    default: return "Printer";
+    case 0x05: return tx(L_HMS_MAINBOARD);
+    case 0x03: return tx(L_HMS_MOTION);
+    case 0x0C: return tx(L_HMS_CAMERA);
+    default: return tx(L_HMS_PRINTER);
   }
 }
 
@@ -222,7 +223,10 @@ String printerAlertText(const PrinterAlert& a) {
   if (!a.sev) return "";
   const char* t = a.printError ? printErrorText(a.code) : hmsText(a.attr, a.code);
   if (t && *t) return t;
-  return a.printError ? String("Print error") : String(hmsModuleLabel(a.attr)) + " error";
+  if (a.printError) return tx(L_PRN_PRINT_ERROR);
+  char b[48];
+  snprintf(b, sizeof(b), tx(L_PRN_MODULE_ERROR), hmsModuleLabel(a.attr));
+  return b;
 }
 
 }  // namespace deck

@@ -139,16 +139,9 @@ String formatTemp(float v) {
   return String(buf) + "\xC2\xB0";
 }
 
-static const char* climateWordAlias(const char* s) {
-  if (!s) return "";
-  if (!strcmp(s, "heat_cool")) return "Heat/Cool";
-  if (!strcmp(s, "fan_only")) return "Fan";
-  return nullptr;
-}
-
 // HVAC modes and actions as words: "heat_cool" -> "Heat/Cool".
 String climateWord(const String& s) {
-  if (const char* alias = climateWordAlias(s.c_str())) return alias;
+  if (const char* word = langState(s.c_str())) return word;
   String w = s;
   w.replace('_', ' ');
   if (w.length()) w.setCharAt(0, toupper(w[0]));
@@ -157,7 +150,7 @@ String climateWord(const String& s) {
 
 void climateWord(const char* s, char* out, size_t n) {
   if (!n) return;
-  if (const char* alias = climateWordAlias(s)) s = alias;
+  if (const char* word = langState(s)) s = word;
   snprintf(out, n, "%s", s);
   for (char* c = out; *c; ++c)
     if (*c == '_') *c = ' ';
@@ -180,9 +173,9 @@ String climateTarget(const HaEntity& e) {
 }
 
 String prettyState(const String& domain, const HaEntity& e, int8_t decimals) {
-  if (!e.known) return "Unavailable";
+  if (!e.known) return tx(L_UNAVAILABLE);
   const String& st = e.state;
-  if (st == "unavailable" || st == "unknown") return "Unavailable";
+  if (st == "unavailable" || st == "unknown") return tx(L_UNAVAILABLE);
   if (domain == "climate") {
     // "Heat 21.5°": the mode, then the setpoint while it is not off.
     const String t = st == "off" ? String() : climateTarget(e);
@@ -190,9 +183,9 @@ String prettyState(const String& domain, const HaEntity& e, int8_t decimals) {
   }
   if (domain == "light" && st == "on" && e.brightness >= 0)
     return String((e.brightness * 100 + 127) / 255) + "%";
-  if (domain == "scene") return "Scene";
-  if (domain == "script") return st == "on" ? "Running" : "Script";
-  if (domain == "button" || domain == "input_button") return "Press";
+  if (domain == "scene") return tx(L_SCENE);
+  if (domain == "script") return tx(st == "on" ? L_RUNNING : L_SCRIPT);
+  if (domain == "button" || domain == "input_button") return tx(L_PRESS);
   if (e.unit.length()) {
     char* end = nullptr;
     const float v = strtof(st.c_str(), &end);
@@ -205,6 +198,7 @@ String prettyState(const String& domain, const HaEntity& e, int8_t decimals) {
     }
     return st + " " + e.unit;
   }
+  if (const char* word = langState(st.c_str())) return word;
   String s = st;
   s.replace('_', ' ');
   if (s.length()) s.setCharAt(0, toupper(s[0]));
@@ -285,7 +279,7 @@ String sliderText(const String& d, const HaEntity& e, float frac) {
     snprintf(num, sizeof num, "%.4g", lo + (hi - lo) * frac);
     return e.unit.length() ? String(num) + " " + e.unit : String(num);
   }
-  if ((d == "light" || d == "fan") && frac <= 0) return "Off";
+  if ((d == "light" || d == "fan") && frac <= 0) return tx(L_OFF);
   return String((int)lroundf(frac * 100)) + "%";
 }
 
@@ -370,15 +364,15 @@ String wishText(const String& entity, const HaEntity& e, bool slider) {
   const Wish* w = findWish(entity);
   if (slider) {
     if (w && w->on.active && !w->on.value && domain != "media_player" &&
-        (!w->level.active || (int32_t)(w->on.order - w->level.order) > 0)) return "Off";
+        (!w->level.active || (int32_t)(w->on.order - w->level.order) > 0)) return tx(L_OFF);
     return sliderText(domain, e, wishFrac(entity, e));
   }
   if (w && w->on.active) {
     const bool on = w->on.value != 0;
-    if (domain == "lock") return on ? "Locked" : "Unlocked";
-    if (domain == "cover") return on ? "Open" : "Closed";
-    if (domain == "media_player") return on ? "Playing" : "Paused";
-    return on ? "On" : "Off";
+    if (domain == "lock") return tx(on ? L_LOCKED : L_UNLOCKED);
+    if (domain == "cover") return tx(on ? L_OPEN : L_CLOSED);
+    if (domain == "media_player") return tx(on ? L_PLAYING : L_PAUSED);
+    return tx(on ? L_ON : L_OFF);
   }
   if (w && w->level.active) return sliderText(domain, e, w->level.value);
   return prettyState(domain, e);
@@ -419,8 +413,7 @@ bool sendWish(Wish& w) {
   }
   if (!call) {
     clearWish(w);
-    deckToastShow(haLink() == HA_CONNECTED ? "Home Assistant is busy, try again" :
-                                          "Home Assistant is offline", 1800);
+    deckToastShow(tx(haLink() == HA_CONNECTED ? L_T_HA_BUSY : L_T_HA_OFFLINE), 1800);
     return false;
   }
   w.call = call;
@@ -504,7 +497,7 @@ void syncWishes() {
       clearWish(w);
       w.timedOut = true;
       changed = true;
-      deckToastShow("No answer from Home Assistant", 2000);
+      deckToastShow(tx(L_T_HA_NO_ANSWER), 2000);
     }
     if (!w.call && (w.on.dirty || w.level.dirty)) {
       sendWish(w);
@@ -714,7 +707,7 @@ void pcCmdSync() {
   PcCmdResult o;
   while (pcTakeCmdResult(o)) {
     if (o.ok && o.cmd.startsWith("volume_set:")) continue;  // the slider is the feedback
-    const String t = o.pcName + ": " + pcCmdLabel(o.cmd) + (o.ok ? "" : String(" - ") + (o.msg.length() ? o.msg : "failed"));
+    const String t = o.pcName + ": " + pcCmdLabel(o.cmd) + (o.ok ? "" : String(" - ") + (o.msg.length() ? o.msg : tx(L_PC_FAILED)));
     deckToastShow(t.c_str(), o.ok ? 1200 : 2500);
   }
 }
@@ -1042,13 +1035,13 @@ void runAction(TileRt& r, const TileAction& a) {
         break;
       }
       if (!haUp) {
-        deckToastShow("Home Assistant is offline", 1800);
+        deckToastShow(tx(L_T_HA_OFFLINE), 1800);
         break;
       }
       if (domain == "scene" || domain == "script" || domain == "button" || domain == "input_button") {
         String sd, svc;
         toggleService(domain, r.on, sd, svc);
-        if (!haCallService(sd, svc, entity, "")) deckToastShow("Home Assistant is busy, try again", 1800);
+        if (!haCallService(sd, svc, entity, "")) deckToastShow(tx(L_T_HA_BUSY), 1800);
       } else {
         HaEntity e;
         haGetEntity(entity, e);
@@ -1063,14 +1056,14 @@ void runAction(TileRt& r, const TileAction& a) {
       goToPage(a.page);
       break;
     case ACT_AGENT:
-      if (!agentAvailable()) deckToastShow("Turn the AI agent on in the portal first", 2200);
+      if (!agentAvailable()) deckToastShow(tx(L_T_AGENT_OFF), 2200);
       else agentToggle();
       break;
     case ACT_MORE_INFO:
       openModal((int)(&r - &s_tiles[0]));
       break;
     case ACT_HTTP:
-      if (!httpSend(a, tileLabel(*r.def))) deckToastShow("Busy, try again", 1500);
+      if (!httpSend(a, tileLabel(*r.def))) deckToastShow(tx(L_T_BUSY), 1500);
       break;
     case ACT_PC: {
       String err;
@@ -1078,17 +1071,17 @@ void runAction(TileRt& r, const TileAction& a) {
       break;
     }
     case ACT_CALL_SERVICE:
-      if (!haUp) deckToastShow("Home Assistant is offline", 1800);
+      if (!haUp) deckToastShow(tx(L_T_HA_OFFLINE), 1800);
       else if (!haCallService(a.domain, a.service, entity, a.data))
-        deckToastShow("Home Assistant is busy, try again", 1800);
+        deckToastShow(tx(L_T_HA_BUSY), 1800);
       break;
     default: {
       String svc;
       if (entity.length() && defaultActionService(domain, svc)) {
-        if (!haUp) deckToastShow("Home Assistant is offline", 1800);
-        else if (!haCallService(domain, svc, entity, "")) deckToastShow("Home Assistant is busy, try again", 1800);
+        if (!haUp) deckToastShow(tx(L_T_HA_OFFLINE), 1800);
+        else if (!haCallService(domain, svc, entity, "")) deckToastShow(tx(L_T_HA_BUSY), 1800);
       } else {
-        deckToastShow("No action set for this tile", 1500);
+        deckToastShow(tx(L_T_NO_ACTION), 1500);
       }
       break;
     }
@@ -1096,16 +1089,19 @@ void runAction(TileRt& r, const TileAction& a) {
 }
 
 const char* pcCmdLabel(const String& cmd) {
-  static const char* const kLabels[][2] = {
-      {"media_play_pause", "Play / pause"}, {"media_next", "Next track"}, {"media_prev", "Previous track"},
-      {"media_stop", "Stop"},               {"volume_up", "Volume up"},   {"volume_down", "Volume down"},
-      {"volume_mute", "Mute"},              {"lock", "Lock"},             {"sleep", "Sleep"},
-      {"restart", "Restart"},               {"shutdown", "Shut down"}};
+  static const struct {
+    const char* cmd;
+    LangKey key;
+  } kLabels[] = {
+      {"media_play_pause", L_PLAY_PAUSE}, {"media_next", L_PC_NEXT_TRACK}, {"media_prev", L_PC_PREV_TRACK},
+      {"media_stop", L_STOP},             {"volume_up", L_PC_VOLUME_UP},    {"volume_down", L_PC_VOLUME_DOWN},
+      {"volume_mute", L_PC_MUTE},         {"lock", L_DO_LOCK},              {"sleep", L_PC_SLEEP},
+      {"restart", L_PC_RESTART},          {"shutdown", L_PC_SHUTDOWN}};
   for (const auto& l : kLabels)
-    if (cmd == l[0]) return l[1];
-  if (cmd.startsWith("hotkey:")) return "Hotkey";
-  if (cmd.startsWith("volume_set:")) return "Volume";
-  return "Run";
+    if (cmd == l.cmd) return tx(l.key);
+  if (cmd.startsWith("hotkey:")) return tx(L_PC_HOTKEY);
+  if (cmd.startsWith("volume_set:")) return tx(L_QP_VOLUME);
+  return tx(L_RUN);
 }
 
 // Tile setting "confirm": "off" asks before an action that turns the tile off.
@@ -1124,25 +1120,25 @@ bool needsConfirm(const TileRt& r, const TileAction& a) {
 const char* actionVerb(const TileRt& r, const TileAction& a) {
   const String domain = entityDomain(r.def->entity);
   if (a.kind == ACT_TOGGLE) {
-    if (domain == "lock") return r.on ? "Unlock" : "Lock";
+    if (domain == "lock") return tx(r.on ? L_DO_UNLOCK : L_DO_LOCK);
     if (domain == "cover") {
       HaEntity e;
-      if (haGetEntity(r.def->entity, e) && coverMoving(e)) return "Stop";
-      return r.on ? "Close" : "Open";
+      if (haGetEntity(r.def->entity, e) && coverMoving(e)) return tx(L_STOP);
+      return tx(r.on ? L_DO_CLOSE : L_DO_OPEN);
     }
-    if (domain == "media_player") return "Play / pause";
-    if (domain == "scene" || domain == "script") return "Run";
-    if (domain == "button" || domain == "input_button") return "Press";
-    return r.on ? "Turn off" : "Turn on";
+    if (domain == "media_player") return tx(L_PLAY_PAUSE);
+    if (domain == "scene" || domain == "script") return tx(L_RUN);
+    if (domain == "button" || domain == "input_button") return tx(L_PRESS);
+    return tx(r.on ? L_DO_TURN_OFF : L_DO_TURN_ON);
   }
-  if (a.kind == ACT_HTTP) return "Send";
+  if (a.kind == ACT_HTTP) return tx(L_SEND);
   if (a.kind == ACT_PC) return pcCmdLabel(a.cmd);
   if (a.kind == ACT_CALL_SERVICE) {
-    if (a.service == "turn_off") return "Turn off";
-    if (a.service == "turn_on") return "Turn on";
+    if (a.service == "turn_off") return tx(L_DO_TURN_OFF);
+    if (a.service == "turn_on") return tx(L_DO_TURN_ON);
   }
-  if (domain == "button" || domain == "input_button") return "Press";
-  return "Run";
+  if (domain == "button" || domain == "input_button") return tx(L_PRESS);
+  return tx(L_RUN);
 }
 
 static void startAction(TileRt& r, bool hold) {

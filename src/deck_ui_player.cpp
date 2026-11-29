@@ -100,12 +100,12 @@ bool haCall(const char* service, const String& data = "") {
   TileRt* r = cardTile();
   if (!r) return false;
   if (haCallService("media_player", service, r->def->entity, data)) return true;
-  deckToastShow("Home Assistant is not connected", 2200);
+  deckToastShow(tx(L_T_HA_NOT_CONNECTED), 2200);
   return false;
 }
 
 void playIndex(int index) {
-  if (!deck::bluosCommand("/Play?id=" + String(index))) deckToastShow("The player does not answer", 2200);
+  if (!deck::bluosCommand("/Play?id=" + String(index))) deckToastShow(tx(L_T_PLAYER_NO_ANSWER), 2200);
   s_pc.sel = -1;
 }
 
@@ -133,7 +133,7 @@ void onLove(lv_event_t* e) {
   audioClick();
   const bool ban = lv_event_get_user_data(e) != nullptr;
   const String& url = ban ? s_pc.st.banUrl : s_pc.st.loveUrl;
-  if (url.length() && deck::bluosCommand(url)) deckToastShow(ban ? "Banned" : "Loved", 1200);
+  if (url.length() && deck::bluosCommand(url)) deckToastShow(tx(ban ? L_T_BANNED : L_T_LOVED), 1200);
 }
 
 void onSource(lv_event_t* e) {
@@ -194,7 +194,7 @@ void pageRow(bool later) {
   lv_obj_t* ic = lv_label_create(row);
   mediaGlyph(ic, later ? "chevron-down" : "chevron-up", later ? "v" : "^", 20);
   lv_obj_t* t = label(row, &deck_font_14, LV_OPA_70);
-  lv_label_set_text(t, later ? "Later tracks" : "Earlier tracks");
+  lv_label_set_text(t, tx(later ? L_PL_LATER : L_PL_EARLIER));
   lv_obj_add_event_cb(row, onPage, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)later);
   (later ? s_pc.more : s_pc.earlier) = row;
 }
@@ -376,7 +376,7 @@ void refresh(bool scroll) {
   HaEntity e;
   const bool known = haGetEntity(r->def->entity, e) && e.known;
   const bool playing = known && e.state == "playing";
-  setText(s_pc.title, known && e.mediaTitle.length() ? e.mediaTitle.c_str() : "Nothing playing");
+  setText(s_pc.title, known && e.mediaTitle.length() ? e.mediaTitle.c_str() : tx(L_NOTHING_PLAYING));
   String who = known ? e.mediaArtist : String();
   if (s_pc.bluos && s_pc.st.album.length()) who += (who.length() ? " \xC2\xB7 " : "") + s_pc.st.album;
   setText(s_pc.artist, who.c_str());
@@ -423,9 +423,9 @@ void refresh(bool scroll) {
   if (s_pc.bluos) {
     char head[96];
     if (queue && s_pc.q.length > 0)
-      snprintf(head, sizeof(head), "%s \xC2\xB7 %d of %d", s_pc.q.name.length() ? s_pc.q.name.c_str() : "Queue",
+      snprintf(head, sizeof(head), tx(L_PL_QUEUE_POS), s_pc.q.name.length() ? s_pc.q.name.c_str() : tx(L_PL_QUEUE),
                s_pc.st.song + 1, s_pc.q.length);
-    else snprintf(head, sizeof(head), "%s", queue ? "Loading the queue..." : "No queue for this source");
+    else snprintf(head, sizeof(head), "%s", tx(queue ? L_PL_QUEUE_LOADING : L_PL_NO_QUEUE));
     setText(s_pc.sub, head);
   }
   markPageStale(r->page);
@@ -594,7 +594,7 @@ void build(TileRt& r) {
     s_pc.head = label(c, &deck_font_20);
     lv_obj_set_pos(s_pc.head, rx, yy);
     lv_obj_set_width(s_pc.head, rw - 54);
-    lv_label_set_text(s_pc.head, s_pc.bluos ? "Up next" : "Source");
+    lv_label_set_text(s_pc.head, tx(s_pc.bluos ? L_PL_UP_NEXT : L_PL_SOURCE));
     s_pc.sub = label(c, &deck_font_12, LV_OPA_70);
     lv_obj_set_pos(s_pc.sub, rx, yy + 26);
     lv_obj_set_width(s_pc.sub, rw - 54);

@@ -155,13 +155,14 @@ void fitButton(TileRt& r, int cw, int ch) {
     lv_obj_align(r.name, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     // The state beside the icon, smaller or gone when "Off" would not fit.
     const int room = cw - o.chip - 6;
-    const lv_font_t* sf = o.chip >= 30 && textW("Off", &deck_font_14) <= room ? &deck_font_14 : &deck_font_12;
+    const char* off = tx(L_OFF);
+    const lv_font_t* sf = o.chip >= 30 && textW(off, &deck_font_14) <= room ? &deck_font_14 : &deck_font_12;
     setFont(r.sub, sf);
     lv_obj_set_size(r.sub, lv_pct(100), lineH(sf));
     lv_obj_set_style_pad_left(r.sub, icon ? o.chip + 6 : 0, 0);  // clear of the icon
     lv_obj_align(r.sub, LV_ALIGN_TOP_RIGHT, 0, (o.chip - lineH(sf)) / 2);
     showObj(r.name, true);
-    showObj(r.sub, textW("Off", sf) <= room);
+    showObj(r.sub, textW(off, sf) <= room);
     return;
   }
   r.nameFont = nullptr;
@@ -360,6 +361,7 @@ const lv_font_t* valueFont(const lv_font_t* from, const char* text, int room) {
   bool on = false;
   for (const lv_font_t* s : kSteps) {
     on = on || s == from;
+    if (s == &lv_font_montserrat_40 && !langAscii(text)) continue;  // no accented letters in it
     if (on && textW(text, s) <= room) return s;
   }
   return nullptr;

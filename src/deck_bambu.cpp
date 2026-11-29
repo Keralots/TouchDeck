@@ -1,5 +1,6 @@
 // Guition deck: Bambu LAN printers. See deck_bambu.h.
 #include "deck_bambu.h"
+#include "lang/lang.h"
 #include <ArduinoJson.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
@@ -892,65 +893,65 @@ bool printerLight(const String& id, bool on) {
 // gcode_state to PAUSE and are left out.
 const char* printerStageName(int stage) {
   switch (stage) {
-    case 1: return "Bed Leveling";
-    case 2: return "Preheating Bed";
-    case 3: return "Sweeping XY";
-    case 4: return "Changing Filament";
-    case 7: return "Heating Nozzle";
-    case 8: case 19: return "Calibrating Flow";
-    case 9: return "Scanning Bed";
-    case 10: return "Inspecting Layer 1";
-    case 11: return "Detecting Plate";
-    case 12: case 18: return "Calibrating Lidar";
-    case 13: return "Homing";
-    case 14: return "Cleaning Nozzle";
-    case 15: return "Checking Temp";
-    case 22: return "Unloading Filament";
-    case 24: return "Loading Filament";
-    case 25: case 31: return "Motor Noise Cali";
-    case 29: return "Cooling Chamber";
-    case 36: return "Accuracy Check";
-    case 37: return "Accuracy Cali";
-    case 38: return "Accuracy Verify";
-    case 39: return "Nozzle Offset Cali";
-    case 40: return "Hot Bed Leveling";
-    case 41: return "Quick Release Check";
-    case 42: return "Door Check";
-    case 43: return "Laser Cali";
-    case 44: return "Platform Check";
-    case 45: return "Camera Position Check";
-    case 46: return "Camera Cali";
-    case 47: return "Bed Leveling 1";
-    case 48: return "Bed Leveling 2";
-    case 49: return "Heating Chamber";
-    case 50: return "Cooling Bed";
-    case 51: return "Cali Lines";
-    case 52: return "Checking Material";
-    case 53: return "Live Camera Cali";
-    case 54: return "Waiting for Bed";
-    case 55: return "Material Position Check";
-    case 56: return "Cutter Offset Cali";
-    case 57: return "Measuring Surface";
-    case 58: return "Thermal Precondition";
-    case 59: return "Homing Blade";
-    case 60: return "Camera Offset Cali";
-    case 61: return "Blade Position Cali";
-    case 62: return "Hotend Test";
-    case 63: return "Chamber Temp Wait";
-    case 64: return "Preparing Hotend";
-    case 65: return "Nozzle Clump Cali";
-    case 66: return "Purifying Air";
-    case 67: return "Rotary Measure";
-    case 68: return "Moving to Purge";
-    case 69: return "Cooling Nozzle";
-    case 70: return "Centering Head";
-    case 71: return "Arc Fitting";
-    case 72: return "Hotend Detect";
-    case 73: return "Plate Align Check";
-    case 74: return "Foreign Object Check";
-    case 75: return "Bed Underside Check";
-    case 76: return "Pre-Extruding";
-    case 77: return "Preparing AMS";
+    case 1: return tx(L_STG_BED_LEVELING);
+    case 2: return tx(L_STG_PREHEATING_BED);
+    case 3: return tx(L_STG_SWEEPING_XY);
+    case 4: return tx(L_STG_CHANGING_FILAMENT);
+    case 7: return tx(L_STG_HEATING_NOZZLE);
+    case 8: case 19: return tx(L_STG_CALIBRATING_FLOW);
+    case 9: return tx(L_STG_SCANNING_BED);
+    case 10: return tx(L_STG_INSPECTING_LAYER1);
+    case 11: return tx(L_STG_DETECTING_PLATE);
+    case 12: case 18: return tx(L_STG_CALIBRATING_LIDAR);
+    case 13: return tx(L_STG_HOMING);
+    case 14: return tx(L_STG_CLEANING_NOZZLE);
+    case 15: return tx(L_STG_CHECKING_TEMP);
+    case 22: return tx(L_STG_UNLOADING_FILAMENT);
+    case 24: return tx(L_STG_LOADING_FILAMENT);
+    case 25: case 31: return tx(L_STG_MOTOR_NOISE_CALI);
+    case 29: return tx(L_STG_COOLING_CHAMBER);
+    case 36: return tx(L_STG_ACCURACY_CHECK);
+    case 37: return tx(L_STG_ACCURACY_CALI);
+    case 38: return tx(L_STG_ACCURACY_VERIFY);
+    case 39: return tx(L_STG_NOZZLE_OFFSET_CALI);
+    case 40: return tx(L_STG_HOT_BED_LEVELING);
+    case 41: return tx(L_STG_QUICK_RELEASE_CHECK);
+    case 42: return tx(L_STG_DOOR_CHECK);
+    case 43: return tx(L_STG_LASER_CALI);
+    case 44: return tx(L_STG_PLATFORM_CHECK);
+    case 45: return tx(L_STG_CAMERA_POSITION_CHECK);
+    case 46: return tx(L_STG_CAMERA_CALI);
+    case 47: return tx(L_STG_BED_LEVELING_1);
+    case 48: return tx(L_STG_BED_LEVELING_2);
+    case 49: return tx(L_STG_HEATING_CHAMBER);
+    case 50: return tx(L_STG_COOLING_BED);
+    case 51: return tx(L_STG_CALI_LINES);
+    case 52: return tx(L_STG_CHECKING_MATERIAL);
+    case 53: return tx(L_STG_LIVE_CAMERA_CALI);
+    case 54: return tx(L_STG_WAITING_FOR_BED);
+    case 55: return tx(L_STG_MATERIAL_POSITION_CHECK);
+    case 56: return tx(L_STG_CUTTER_OFFSET_CALI);
+    case 57: return tx(L_STG_MEASURING_SURFACE);
+    case 58: return tx(L_STG_THERMAL_PRECONDITION);
+    case 59: return tx(L_STG_HOMING_BLADE);
+    case 60: return tx(L_STG_CAMERA_OFFSET_CALI);
+    case 61: return tx(L_STG_BLADE_POSITION_CALI);
+    case 62: return tx(L_STG_HOTEND_TEST);
+    case 63: return tx(L_STG_CHAMBER_TEMP_WAIT);
+    case 64: return tx(L_STG_PREPARING_HOTEND);
+    case 65: return tx(L_STG_NOZZLE_CLUMP_CALI);
+    case 66: return tx(L_STG_PURIFYING_AIR);
+    case 67: return tx(L_STG_ROTARY_MEASURE);
+    case 68: return tx(L_STG_MOVING_TO_PURGE);
+    case 69: return tx(L_STG_COOLING_NOZZLE);
+    case 70: return tx(L_STG_CENTERING_HEAD);
+    case 71: return tx(L_STG_ARC_FITTING);
+    case 72: return tx(L_STG_HOTEND_DETECT);
+    case 73: return tx(L_STG_PLATE_ALIGN_CHECK);
+    case 74: return tx(L_STG_FOREIGN_OBJECT_CHECK);
+    case 75: return tx(L_STG_BED_UNDERSIDE_CHECK);
+    case 76: return tx(L_STG_PRE_EXTRUDING);
+    case 77: return tx(L_STG_PREPARING_AMS);
     default: return nullptr;
   }
 }

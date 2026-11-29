@@ -18,6 +18,7 @@
 #include "config.h"
 #include "web_assets.h"
 #include "deck_ui.h"
+#include "lang/lang.h"
 #include "deck_printers.h"
 #include "deck_bambu_ha.h"
 #include "deck_config.h"
@@ -396,6 +397,13 @@ static void handleApiConfig() {
   doc["advanced"]["header"] = deckHeaderVisible();
   doc["advanced"]["dots"] = deckPageDotsVisible();
   doc["advanced"]["quickPanel"] = quickPanelName(deckQuickPanel());
+  doc["advanced"]["language"] = langCode();
+  JsonArray langs = doc["advanced"]["languages"].to<JsonArray>();
+  for (size_t i = 0; i < langCount(); i++) {
+    JsonObject l = langs.add<JsonObject>();
+    l["code"] = langAt(i).code;
+    l["name"] = langAt(i).name;
+  }
   doc["advanced"]["fps60"] = deckRefreshClock();
   printerSettingsJson(doc["printers"].to<JsonObject>());
   mqttConfigJson(doc["mqtt"].to<JsonObject>(), true);
@@ -577,6 +585,8 @@ static void handleConfigExport() {
   out += deckPageDotsVisible() ? "true" : "false";
   out += ",\"quickPanel\":\"";
   out += quickPanelName(deckQuickPanel());
+  out += "\",\"language\":\"";
+  out += langCode();
   out += "\",\"config\":";
   out += deckText;
   out += "}}";
@@ -959,6 +969,16 @@ static void handleConfigImport() {
     sendJsonMessage(400, false, "deck.quickPanel must be open, pin or off");
     return;
   }
+  String nextLang = "en";
+  if (!deckIn["language"].isNull()) {
+    nextLang = deckIn["language"] | "";
+    bool known = false;
+    for (size_t i = 0; i < langCount(); i++) known |= nextLang == langAt(i).code;
+    if (!known) {
+      sendJsonMessage(400, false, "deck.language is not a language of this firmware");
+      return;
+    }
+  }
   bool nextPrinters = false;  // backups from before the Advanced page: the default
   JsonObjectConst advanced = root["advanced"].as<JsonObjectConst>();
   if (!advanced.isNull() && !advanced["printers"].isNull()) READ_BOOL(advanced, "printers", nextPrinters);
@@ -1145,6 +1165,7 @@ static void handleConfigImport() {
   deckSetHeader(nextHeader);
   deckSetPageDots(nextDots);
   deckSetQuickPanel(nextQp);
+  deckSetLanguage(nextLang.c_str());
 
   sendJsonMessage(200, true,
                   "Configuration restored. WiFi credentials were preserved. Restarting.",
@@ -1409,6 +1430,7 @@ static void handleSaveAdvanced() {
   deckSetHeader(server.hasArg("header"));
   deckSetPageDots(server.hasArg("dots"));
   deckSetQuickPanel(qp);
+  if (server.hasArg("language")) deckSetLanguage(server.arg("language").c_str());
   saveSettings();
   sendJsonMessage(200, true, "General settings applied.");
 }
@@ -3013,7 +3035,7 @@ static void handlePcPairConfirm() {
   String out;
   serializeJson(doc, out);
   server.send(200, "application/json", out);
-  deckToast("PC paired");
+  deckToast(tx(L_T_PC_PAIRED));
 }
 
 static void handlePcPairCancel() {
