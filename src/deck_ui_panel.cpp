@@ -49,10 +49,10 @@ uint8_t& lightLevelRef() {
 
 void qpSyncValues() {
   if (!s_qp.box) return;
-  lv_label_set_text(s_qp.screenLbl, nightWakeActive() || nightBrightnessActive() ? "Screen (night)" : "Screen");
+  lv_label_set_text(s_qp.screenLbl, nightWakeActive() || nightBrightnessActive() ? tx(L_QP_SCREEN_NIGHT) : tx(L_QP_SCREEN));
   lv_slider_set_value(s_qp.screenSlider, screenLevelRef(), LV_ANIM_OFF);
   lv_label_set_text_fmt(s_qp.screenVal, "%d%%", (screenLevelRef() * 100 + 127) / 255);
-  lv_label_set_text(s_qp.lightLbl, ledNightActive() ? "Light (night)" : "Light");
+  lv_label_set_text(s_qp.lightLbl, tx(ledNightActive() ? L_QP_LIGHT_NIGHT : L_QP_LIGHT));
   if (ledUsable()) {
     lv_obj_remove_state(s_qp.lightSlider, LV_STATE_DISABLED);
     const uint8_t lv = ledNightActive() ? ledSettings.nightBrightness : ledDayLevel();
@@ -61,7 +61,7 @@ void qpSyncValues() {
   } else {
     lv_obj_add_state(s_qp.lightSlider, LV_STATE_DISABLED);
     lv_slider_set_value(s_qp.lightSlider, 0, LV_ANIM_OFF);
-    lv_label_set_text(s_qp.lightVal, "off");
+    lv_label_set_text(s_qp.lightVal, tx(L_OFF));
   }
   if (s_qp.volSlider) {
     lv_slider_set_value(s_qp.volSlider, audioSettings.volume, LV_ANIM_OFF);
@@ -91,11 +91,16 @@ void qpUpdateStatus(bool force) {
   const int raw = wifi ? WiFi.RSSI() : 0;
   if (!s_qp.rssi || abs(raw - s_qp.rssi) > 5) s_qp.rssi = (raw / 5) * 5;
   const int rssi = s_qp.rssi;
-  setChip(s_qp.wifi, wifi ? String(LV_SYMBOL_WIFI " ") + rssi + " dBm" : String(LV_SYMBOL_WIFI " offline"), wifi);
+  setChip(s_qp.wifi, wifi ? String(LV_SYMBOL_WIFI " ") + rssi + " dBm" : String(LV_SYMBOL_WIFI " ") + tx(L_QP_OFFLINE), wifi);
   const int pcs = pcOnlineCount();
-  setChip(s_qp.pc, pcs > 1 ? String(pcs) + " PCs online" : pcs ? String("PC online") : String("PC offline"), pcs > 0);
+  char b[48];
+  snprintf(b, sizeof(b), tx(L_QP_PCS_ONLINE), pcs);
+  setChip(s_qp.pc, pcs > 1 ? String(b) : String(tx(pcs ? L_QP_PC_ONLINE : L_QP_PC_OFFLINE)), pcs > 0);
   const HaLink hl = haLink();
-  setChip(s_qp.ha, String("HA ") + haLinkName(hl), hl == HA_CONNECTED);
+  static const LangKey kHa[] = {L_HA_NOT_SET_UP, L_HA_WAITING_WIFI, L_HA_CONNECTING, L_HA_AUTHENTICATING,
+                                L_HA_CONNECTED, L_HA_TOKEN_REJECTED, L_HA_UNREACHABLE};
+  snprintf(b, sizeof(b), tx(L_QP_HA), (size_t)hl < sizeof(kHa) / sizeof(kHa[0]) ? tx(kHa[hl]) : "?");
+  setChip(s_qp.ha, b, hl == HA_CONNECTED);
   setChip(s_qp.ip, wifi ? WiFi.localIP().toString() : String("-"), wifi);
 }
 
@@ -153,7 +158,7 @@ void onLightSlider(lv_event_t* e) {
   } else if (code == LV_EVENT_RELEASED) {
     // By day a linked LED is set through its HA entity; the night level stays local.
     if (s_cfg.ledEntity.length() && !ledNightActive()) {
-      if (!ledToHa(v)) deckToastShow("Home Assistant is offline", 1800);
+      if (!ledToHa(v)) deckToastShow(tx(L_T_HA_OFFLINE), 1800);
       clearLedPreview();
       qpSyncValues();
       return;
@@ -487,9 +492,19 @@ void buildQuickPanel() {
   lv_obj_set_pos(box, 0, -(qh + QP_LIP + 8));  // parked above the screen
 
   const int y1 = y0 + s_qpChipExtra;  // the rows under the chips
-  const int labelW = 108, valW = 46;
+  // As wide as the language's longest label, at most a third of the screen.
+  int labelW = 0;
+  for (LangKey k : {L_QP_SCREEN_NIGHT, L_QP_LIGHT_NIGHT, L_QP_VOLUME})
+    labelW = std::max(labelW, textW(tx(k), &deck_font_14) + 14);
+  labelW = constrain(labelW, 92, w / 3);
+  const int valW = 46;
   const int slX = 16 + labelW, slW = w - slX - valW - 22;
+  auto rowLabel = [labelW](lv_obj_t* l) {
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_width(l, labelW - 8);
+  };
   s_qp.screenLbl = lv_label_create(box);
+  rowLabel(s_qp.screenLbl);
   lv_obj_set_pos(s_qp.screenLbl, 16, y1 + 58);
   s_qp.screenSlider = qpSlider(box, slX, y1 + 63, slW, C_SCREEN_ACCENT);
   s_qp.screenVal = lv_label_create(box);
@@ -498,7 +513,8 @@ void buildQuickPanel() {
   lv_obj_add_event_cb(s_qp.screenSlider, onScreenSlider, LV_EVENT_RELEASED, nullptr);
 
   s_qp.lightLbl = lv_label_create(box);
-  lv_label_set_text(s_qp.lightLbl, "Light");
+  rowLabel(s_qp.lightLbl);
+  lv_label_set_text(s_qp.lightLbl, tx(L_QP_LIGHT));
   lv_obj_set_pos(s_qp.lightLbl, 16, y1 + 98);
   s_qp.lightSlider = qpSlider(box, slX, y1 + 103, slW, C_LIGHT_ACCENT);
   lv_slider_set_range(s_qp.lightSlider, 0, 255);  // 0 = LED off (or the HA entity off)
@@ -510,7 +526,8 @@ void buildQuickPanel() {
   int by = y1 + 132;
   if (vol) {
     lv_obj_t* volLbl = lv_label_create(box);
-    lv_label_set_text(volLbl, "Volume");
+    rowLabel(volLbl);
+    lv_label_set_text(volLbl, tx(L_QP_VOLUME));
     lv_obj_set_pos(volLbl, 16, y1 + 138);
     s_qp.volSlider = qpSlider(box, slX, y1 + 143, slW, C_VOLUME_ACCENT);
     lv_slider_set_range(s_qp.volSlider, 0, 100);
@@ -521,17 +538,21 @@ void buildQuickPanel() {
     by += QP_ROW;
   }
 
-  // Four buttons; on a portrait screen they carry only their symbols.
+  // Four buttons; on a portrait screen, or with a word too long, they carry only their symbols.
   const int bw = (w - 16 * 2 - 3 * 10) / 4;
   const bool wide = w >= 400;
-  lv_obj_t* off = qpButton(box, 16, by, bw, wide ? LV_SYMBOL_POWER "  Off" : LV_SYMBOL_POWER, false);
+  auto cap = [wide, bw](const char* sym, LangKey k) {
+    const String t = String(sym) + "  " + tx(k);
+    return wide && textW(t.c_str(), &deck_font_14) <= bw - 16 ? t : String(sym);
+  };
+  lv_obj_t* off = qpButton(box, 16, by, bw, cap(LV_SYMBOL_POWER, L_OFF).c_str(), false);
   lv_obj_add_event_cb(off, onScreenOff, LV_EVENT_CLICKED, nullptr);
-  s_qp.nightBtn = qpButton(box, 16 + bw + 10, by, bw, wide ? LV_SYMBOL_EYE_CLOSE "  Night" : LV_SYMBOL_EYE_CLOSE, true);
+  s_qp.nightBtn = qpButton(box, 16 + bw + 10, by, bw, cap(LV_SYMBOL_EYE_CLOSE, L_QP_NIGHT).c_str(), true);
   lv_obj_add_event_cb(s_qp.nightBtn, onNight, LV_EVENT_VALUE_CHANGED, nullptr);
-  s_qp.headerBtn = qpButton(box, 16 + 2 * (bw + 10), by, bw, wide ? LV_SYMBOL_UP "  Top bar" : LV_SYMBOL_UP, true);
+  s_qp.headerBtn = qpButton(box, 16 + 2 * (bw + 10), by, bw, cap(LV_SYMBOL_UP, L_QP_TOP_BAR).c_str(), true);
   if (s_header) lv_obj_add_state(s_qp.headerBtn, LV_STATE_CHECKED);
   lv_obj_add_event_cb(s_qp.headerBtn, onHeaderBtn, LV_EVENT_VALUE_CHANGED, nullptr);
-  lv_obj_t* edit = qpButton(box, 16 + 3 * (bw + 10), by, bw, wide ? LV_SYMBOL_EDIT "  Edit" : LV_SYMBOL_EDIT, false);
+  lv_obj_t* edit = qpButton(box, 16 + 3 * (bw + 10), by, bw, cap(LV_SYMBOL_EDIT, L_QP_EDIT).c_str(), false);
   lv_obj_add_event_cb(edit, onEditBtn, LV_EVENT_CLICKED, nullptr);
 
   lv_obj_t* grip = lv_obj_create(box);

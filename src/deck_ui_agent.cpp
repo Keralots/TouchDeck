@@ -41,15 +41,15 @@ bool isAgentTile(const TileRt& r) { return r.def->type == TILE_AGENT || r.def->t
 }  // namespace
 
 String agentTileSub() {
-  if (!agentAvailable()) return langWord(W_OFF);
+  if (!agentAvailable()) return tx(L_OFF);
   switch (agentState()) {
-    case AGENT_CONNECTING: return "Connecting";
-    case AGENT_LISTENING: return "Listening";
-    case AGENT_THINKING: return "Thinking";
-    case AGENT_SPEAKING: return "Speaking";
-    case AGENT_MICTEST: return "Mic test";
-    case AGENT_ERROR: return "Error";
-    default: return "Tap to talk";
+    case AGENT_CONNECTING: return tx(L_CONNECTING);
+    case AGENT_LISTENING: return tx(L_AG_LISTENING);
+    case AGENT_THINKING: return tx(L_AG_THINKING);
+    case AGENT_SPEAKING: return tx(L_AG_SPEAKING);
+    case AGENT_MICTEST: return tx(L_AG_MIC_TEST);
+    case AGENT_ERROR: return tx(L_ERROR);
+    default: return tx(L_AG_TAP_TO_TALK);
   }
 }
 

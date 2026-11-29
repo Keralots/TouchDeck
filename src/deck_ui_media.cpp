@@ -286,7 +286,7 @@ void mediaVolEvent(lv_event_t* e) {
   if (r.sliding) return;
   const bool tap = code == LV_EVENT_SHORT_CLICKED, up = at * 2 >= len;
   if (!can) {
-    if (tap) deckToastShow(r.mediaHa ? "Home Assistant is not connected" : "The PC is offline", 2200);
+    if (tap) deckToastShow(tx(r.mediaHa ? L_T_HA_NOT_CONNECTED : L_T_PC_OFFLINE), 2200);
     return;
   }
   if (tap || !r.volHeld) {
@@ -332,7 +332,7 @@ bool mediaBadge(TileRt& r, const MediaNow& m) {
 void applyMedia(TileRt& r) {
   if (mediaChoose(r)) r.iconCp = 2;
   const MediaNow m = mediaNow(r);
-  const char* title = m.available && m.title.length() ? m.title.c_str() : "Nothing playing";
+  const char* title = m.available && m.title.length() ? m.title.c_str() : tx(L_NOTHING_PLAYING);
   const char* artist = m.available ? m.artist.c_str() : "";
   const uint32_t cp = m.playing ? 1 : 0;
   bool changed = strcmp(lv_label_get_text(r.name), title) || strcmp(lv_label_get_text(r.sub), artist);
@@ -403,7 +403,7 @@ void mediaEvent(lv_event_t* e) {
     static const char* const services[] = {"media_previous_track", "media_play_pause", "media_next_track",
                                            "media_play_pause"};
     if (!haCallService("media_player", services[button], r.def->entity, ""))
-      deckToastShow("Home Assistant is not connected", 2200);
+      deckToastShow(tx(L_T_HA_NOT_CONNECTED), 2200);
     return;
   }
   static const char* const cmds[] = {"media_prev", "media_play_pause", "media_next", "media_play_pause"};
@@ -433,7 +433,7 @@ void mediaActEvent(lv_event_t* e) {
   deck::BluosStatus st;
   if (deck::bluosHost() != r.def->bluos || !deck::bluosStatus(st)) return;
   if (tag % 4 == 0 && st.loveUrl.length()) {
-    if (deck::bluosCommand(st.loveUrl)) deckToastShow("Loved", 1200);
+    if (deck::bluosCommand(st.loveUrl)) deckToastShow(tx(L_T_LOVED), 1200);
   } else if (tag % 4 == 1) {
     deck::bluosCommand(String("/Shuffle?state=") + (st.shuffle ? "0" : "1"));
   } else if (tag % 4 == 2) {
@@ -443,6 +443,13 @@ void mediaActEvent(lv_event_t* e) {
 
 // The BluOS part of a tile: love by the title, shuffle and repeat in the row,
 // the next track on tall tiles.
+// "Next: <track>" in the language.
+static String nextText(const String& track) {
+  char b[160];
+  snprintf(b, sizeof(b), tx(L_MEDIA_NEXT), track.c_str());
+  return b;
+}
+
 bool mediaBluos(TileRt& r) {
   if (!r.actBtns[0]) return false;
   deck::BluosStatus st;
@@ -477,7 +484,7 @@ bool mediaBluos(TileRt& r) {
   if (r.nextRow) {
     if (peek != !lv_obj_has_flag(r.nextLabel, LV_OBJ_FLAG_HIDDEN)) changed = true;
     showObj(r.nextLabel, peek);
-    if (peek && setText(r.nextLabel, ("Next: " + next.title + (next.artist.length() ? " \xC2\xB7 " + next.artist : "")).c_str()))
+    if (peek && setText(r.nextLabel, nextText(next.title + (next.artist.length() ? " \xC2\xB7 " + next.artist : "")).c_str()))
       changed = true;
   }
   return changed;

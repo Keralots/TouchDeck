@@ -1445,7 +1445,7 @@ void deckTick() {
   static bool sdWarned = false;
   if (!sdWarned && !systemScreen && currentBacklightLevel() && !compOwnsScreen() && wallSdError()[0]) {
     sdWarned = true;
-    deckToastShow("microSD card not working, using internal storage", 6000);
+    deckToastShow(tx(L_T_SD_FAILED), 6000);
   }
 
   clockTimerTick(systemScreen);

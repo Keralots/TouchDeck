@@ -119,7 +119,7 @@ static void tappedEnd(lv_timer_t* t) {
 bool presetPress(const TileDef& d, int i) {
   if (i < 0 || i >= (int)d.presets.size()) return false;
   if (haLink() != HA_CONNECTED) {
-    deckToastShow("Home Assistant is offline", 1800);
+    deckToastShow(tx(L_T_HA_OFFLINE), 1800);
     return false;
   }
   const LightPreset& p = d.presets[i];
@@ -128,7 +128,7 @@ bool presetPress(const TileDef& d, int i) {
   else snprintf(data, sizeof data, "{\"rgb_color\":[%u,%u,%u]}", (unsigned)(p.rgb >> 16 & 255),
                 (unsigned)(p.rgb >> 8 & 255), (unsigned)(p.rgb & 255));
   if (!haCallService("light", "turn_on", d.entity, data)) {
-    deckToastShow("Home Assistant is busy, try again", 1800);
+    deckToastShow(tx(L_T_HA_BUSY), 1800);
     return false;
   }
   const String old = s_tapped.entity;

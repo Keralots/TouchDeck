@@ -511,8 +511,8 @@ void popupShow(Popup& p, int position, int edge, uint32_t now, const char* value
   p.valueTarget = percent;
   if (relayout || hasValueChanged || strcmp(p.valueText, value)) {
     const lv_font_t* font = percent >= 0 ? &deck_font_28 : &deck_font_14;
-    if (p.settings.style == ENCODER_POPUP_CARD && percent >= 0 &&
-        (value[strspn(value, "0123456789% .-K")] == '\0' || !strcmp(value, langWord(W_OFF))) &&
+    if (p.settings.style == ENCODER_POPUP_CARD && percent >= 0 && langAscii(value) &&
+        (value[strspn(value, "0123456789% .-K")] == '\0' || !strcmp(value, tx(L_OFF))) &&
         lv_font_get_line_height(&lv_font_montserrat_40) <= p.valueH &&
         textWidth(value, &lv_font_montserrat_40) <= p.valueWidth) font = &lv_font_montserrat_40;
     if (percent >= 0 && textWidth(value, font) > p.valueWidth) font = &deck_font_20;
@@ -610,7 +610,7 @@ void popupPreviewTick(uint32_t now, bool allowed, bool sleeping) {
   char text[6];
   snprintf(text, sizeof(text), "%d%%", value);
   popupShow(s_knobs[s_previewKnob].popup, s_preview.position, s_preview.edge, now,
-            text, "Preview", value, -1, true, s_preview.settings);
+            text, tx(L_EN_PREVIEW), value, -1, true, s_preview.settings);
 }
 
 bool haAvailable(const String& id, HaEntity& e) {
@@ -672,7 +672,7 @@ void lightAction(Popup& p, const EncoderSettings& s, const EncoderInput& in, boo
   char value[24];
   if (in.detents && in.turnWithKey) {
     if (e.kelvinMin <= 0 || e.kelvinMax < e.kelvinMin) {
-      popupShow(p, position, s.edge, now, "No white mode", name);
+      popupShow(p, position, s.edge, now, tx(L_EN_NO_WHITE), name);
       return;
     }
     HaTurn& t = haTurn(id);
@@ -715,7 +715,7 @@ void lightAction(Popup& p, const EncoderSettings& s, const EncoderInput& in, boo
     percent = next;
   }
   if (percent > 0) snprintf(value, sizeof(value), "%d%%", percent);
-  else strlcpy(value, langWord(W_OFF), sizeof(value));
+  else strlcpy(value, tx(L_OFF), sizeof(value));
   popupShow(p, position, s.edge, now, value, name, percent, e.rgb);
 }
 
@@ -729,7 +729,8 @@ bool trackAllowed(uint32_t now) {
 
 void volumePopup(Popup& p, const EncoderSettings& s, uint32_t now, const char* name, int percent,
                  const char* action, int targetOn = -1) {
-  char value[24] = "No volume";
+  char value[48];
+  strlcpy(value, tx(L_EN_NO_VOLUME), sizeof(value));
   if (percent >= 0) snprintf(value, sizeof(value), "%d%%", percent);
   popupShow(p, s.popupY, s.edge, now, action ? action : value, name, percent, -1, targetOn);
 }
@@ -744,10 +745,10 @@ void haMediaAction(Popup& p, const EncoderSettings& s, const EncoderInput& in, b
     if (!trackAllowed(now)) return;
     const bool next = in.detents > 0;
     service = next ? "media_next_track" : "media_previous_track";
-    action = next ? "Next" : "Previous";
+    action = tx(next ? L_NEXT : L_PREVIOUS);
   } else if (click) {
     service = "media_play_pause";
-    action = e.state == "playing" ? "Pause" : "Play";
+    action = tx(e.state == "playing" ? L_PAUSE : L_PLAY);
   } else {
     const int next = nextPercent(percent, in.detents, s.stepPct);
     if (percent != next) {
@@ -761,8 +762,7 @@ void haMediaAction(Popup& p, const EncoderSettings& s, const EncoderInput& in, b
     percent = next;
   }
   if (service && !haCallService("media_player", service, id, ""))
-    deckToastShow(haLink() == HA_CONNECTED ? "Home Assistant is busy, try again" :
-                 "Home Assistant is offline", HA_TOAST_MS);
+    deckToastShow(tx(haLink() == HA_CONNECTED ? L_T_HA_BUSY : L_T_HA_OFFLINE), HA_TOAST_MS);
   volumePopup(p, s, now, name, percent, action, e.state != "off" && e.state != "standby");
 }
 
@@ -772,7 +772,7 @@ void pcAction(Popup& p, const EncoderSettings& s, const EncoderInput& in, bool c
   const PcSource* source = pcSource(id);
   const char* name = source && source->name[0] ? source->name : "PC";
   if (!pcIsOnline(id)) {
-    popupShow(p, s.popupY, s.edge, now, "PC offline", name);
+    popupShow(p, s.popupY, s.edge, now, tx(L_PC_OFFLINE), name);
     return;
   }
   const PcState* state = pcStateOf(source);
@@ -784,11 +784,11 @@ void pcAction(Popup& p, const EncoderSettings& s, const EncoderInput& in, bool c
     if (!trackAllowed(now)) return;
     const bool next = in.detents > 0;
     cmd = next ? "media_next" : "media_prev";
-    action = next ? "Next" : "Previous";
+    action = tx(next ? L_NEXT : L_PREVIOUS);
   } else if (click) {
     const bool media = target.kind == TargetKind::PcMedia;
     cmd = media ? "media_play_pause" : "volume_mute";
-    if (media) action = state && state->media == PC_MEDIA_PLAYING ? "Pause" : "Play";
+    if (media) action = tx(state && state->media == PC_MEDIA_PLAYING ? L_PAUSE : L_PLAY);
   } else {
     const int next = nextPercent(percent, in.detents, s.stepPct);
     if (next != percent) {
@@ -802,7 +802,7 @@ void pcAction(Popup& p, const EncoderSettings& s, const EncoderInput& in, bool c
     if (!pcSendCommand(id, cmd, err)) deckToastShow(err.c_str(), PC_TOAST_MS);
     else if (targetOn >= 0 && !strcmp(cmd, "volume_mute")) targetOn = !targetOn;
   }
-  if (!action && want < 0 && state && state->mute == 1) action = "Muted";
+  if (!action && want < 0 && state && state->mute == 1) action = tx(L_MUTED);
   volumePopup(p, s, now, name, percent, action, targetOn);
 }
 
@@ -1005,7 +1005,7 @@ void pickTile(Knob& k, const EncoderSettings& s, int detents, bool click, uint32
   if (!count) {
     k.tile = -1;
     clearTileOutline(k.popup);
-    popupShow(k.popup, s.popupY, s.edge, now, "No tiles", "Tile picker");
+    popupShow(k.popup, s.popupY, s.edge, now, tx(L_EN_NO_TILES), tx(L_EN_TILE_PICKER));
     return;
   }
   std::sort(picks, picks + count, [](const Pick& a, const Pick& b) {
@@ -1021,8 +1021,8 @@ void pickTile(Knob& k, const EncoderSettings& s, int detents, bool click, uint32
   k.tile = picks[pos].tile;
   TileRt& r = s_tiles[k.tile];
   const TileDef& d = *r.def;
-  const char* label = d.label.length() ? d.label.c_str() : d.entity.length() ? d.entity.c_str() : "Tile";
-  popupItem(k.popup, s, now, label, "Tile", pos + 1, count);
+  const char* label = d.label.length() ? d.label.c_str() : d.entity.length() ? d.entity.c_str() : tx(L_TILE);
+  popupItem(k.popup, s, now, label, tx(L_TILE), pos + 1, count);
   showTileOutline(k.popup, k.tile);
   if (click && selected) {
     encoderFocus(r);
@@ -1034,11 +1034,11 @@ void pickTile(Knob& k, const EncoderSettings& s, int detents, bool click, uint32
 
 void pagePopup(Popup& p, const EncoderSettings& s, uint32_t now) {
   if (!s_count) {
-    popupShow(p, s.popupY, s.edge, now, "No pages", "Pages");
+    popupShow(p, s.popupY, s.edge, now, tx(L_EN_NO_PAGES), tx(L_EN_PAGES));
     return;
   }
   const PageDef& d = *s_pages[sh.active].def;
-  popupItem(p, s, now, d.name.length() ? d.name.c_str() : d.id.c_str(), "Page", sh.active + 1, s_count);
+  popupItem(p, s, now, d.name.length() ? d.name.c_str() : d.id.c_str(), tx(L_EN_PAGE), sh.active + 1, s_count);
 }
 
 void turnPage(Knob& k, int detents) {
@@ -1048,7 +1048,7 @@ void turnPage(Knob& k, int detents) {
 
 void deckLevelAction(Popup& p, const EncoderSettings& s, int detents, bool volume, uint32_t now) {
   if (volume && !qpWantVolume()) {
-    popupShow(p, s.popupY, s.edge, now, "Speaker off", "Volume");
+    popupShow(p, s.popupY, s.edge, now, tx(L_EN_SPEAKER_OFF), tx(L_QP_VOLUME));
     return;
   }
   uint8_t& level = volume ? audioSettings.volume : screenLevelRef();
@@ -1061,7 +1061,7 @@ void deckLevelAction(Popup& p, const EncoderSettings& s, int detents, bool volum
     if (!volume) refreshBacklightControl();
     qpSyncValues();
   }
-  volumePopup(p, s, now, volume ? "Volume" : "Screen", volume ? level : (level * 100 + 127) / 255, nullptr, true);
+  volumePopup(p, s, now, tx(volume ? L_QP_VOLUME : L_QP_SCREEN), volume ? level : (level * 100 + 127) / 255, nullptr, true);
 }
 
 const Target& knobTarget(const Knob& k, const EncoderSettings& s) {
@@ -1107,7 +1107,7 @@ void knobAction(Knob& k, const EncoderSettings& s, const EncoderInput& in, bool 
     }
     const String id = playerCardEntity();
     HaEntity e;
-    if (haAvailable(id, e)) haMediaAction(k.popup, s, in, click, now, id, e, e.name.length() ? e.name.c_str() : "Volume");
+    if (haAvailable(id, e)) haMediaAction(k.popup, s, in, click, now, id, e, e.name.length() ? e.name.c_str() : tx(L_QP_VOLUME));
     return;
   }
   switch (s.mode) {
@@ -1152,11 +1152,11 @@ void knobAction(Knob& k, const EncoderSettings& s, const EncoderInput& in, bool 
   }
   const Target& target = knobTarget(k, s);
   if (s.mode == ENCODER_FOLLOW && targetLocked(target)) {
-    popupShow(k.popup, s.popupY, s.edge, now, "Locked", "");
+    popupShow(k.popup, s.popupY, s.edge, now, tx(L_LOCKED), "");
     return;
   }
   if (target.kind == TargetKind::None) {
-    popupShow(k.popup, s.popupY, s.edge, now, "Tap a tile", "");
+    popupShow(k.popup, s.popupY, s.edge, now, tx(L_EN_TAP_A_TILE), "");
     return;
   }
   if (target.kind != TargetKind::Ha) {
@@ -1169,7 +1169,7 @@ void knobAction(Knob& k, const EncoderSettings& s, const EncoderInput& in, bool 
   const char* name = e.name.length() ? e.name.c_str() : id.c_str();
   if (!available) {
     char value[24];
-    strlcpy(value, langWord(W_UNAVAILABLE), sizeof(value));
+    strlcpy(value, tx(L_UNAVAILABLE), sizeof(value));
     if (id.startsWith("climate.") && e.known && e.state.length()) climateWord(e.state.c_str(), value, sizeof(value));
     popupShow(k.popup, s.popupY, s.edge, now, value, name);
   } else if (id.startsWith("light.")) lightAction(k.popup, s, in, click, now, id, e, name);

@@ -115,25 +115,25 @@ uint32_t showIcon(lv_obj_t* label, const TileDef& d, const HaEntity* e, bool on,
 
 String tileLabel(const TileDef& t) {
   if (t.label.length()) return t.label;
-  if (t.type == TILE_CLOCK) return "Clock";
-  if (t.type == TILE_MEDIA) return "Now playing";
-  if (t.type == TILE_VIZ) return "Audio";
-  if (t.type == TILE_WEATHER) return "Weather";
-  if (t.type == TILE_AGENT) return "AI Agent";
+  if (t.type == TILE_CLOCK) return tx(L_TILE_CLOCK);
+  if (t.type == TILE_MEDIA) return tx(L_TILE_NOW_PLAYING);
+  if (t.type == TILE_VIZ) return tx(L_TILE_AUDIO);
+  if (t.type == TILE_WEATHER) return tx(L_TILE_WEATHER);
+  if (t.type == TILE_AGENT) return tx(L_TILE_AI_AGENT);
   const int dot = t.entity.indexOf('.');
   if (dot > 0) return t.entity.substring(dot + 1);
-  return t.id.length() ? t.id : String("Tile");
+  return t.id.length() ? t.id : String(tx(L_TILE));
 }
 
 String tileSub(const TileRt& r) {
   const TileDef& t = *r.def;
   if (t.sub.length()) return t.sub;
-  if (t.type == TILE_TOGGLE) return langWord(r.on ? W_ON : W_OFF);
+  if (t.type == TILE_TOGGLE) return tx(r.on ? L_ON : L_OFF);
   if (t.type == TILE_AGENT) return agentTileSub();
   const String d = entityDomain(t.entity);
-  if (d == "scene") return langWord(W_SCENE);
-  if (d == "script") return langWord(W_SCRIPT);
-  if (d == "button" || d == "input_button") return langWord(W_PRESS);
+  if (d == "scene") return tx(L_SCENE);
+  if (d == "script") return tx(L_SCRIPT);
+  if (d == "button" || d == "input_button") return tx(L_PRESS);
   return "";
 }
 

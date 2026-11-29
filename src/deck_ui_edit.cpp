@@ -178,15 +178,15 @@ struct PickSpan {
   uint16_t idLen, nameLen, stLen;
 };
 struct PickDomain {
-  const char* label;
+  LangKey label;
   const char* domains;  // space separated
 };
 const PickDomain kPickDomains[] = {
-    {"Lights", "light"},          {"Switches", "switch input_boolean"}, {"Scenes", "scene"},
-    {"Scripts", "script"},        {"Covers", "cover"},                  {"Fans", "fan"},
-    {"Media", "media_player"},    {"Locks", "lock"},                    {"Climate", "climate"},
-    {"Buttons", "button input_button"}, {"Numbers", "input_number number"},
-    {"Sensors", "sensor"},        {"Binary", "binary_sensor"},          {"Automations", "automation"},
+    {L_ED_LIGHTS, "light"},         {L_ED_SWITCHES, "switch input_boolean"}, {L_ED_SCENES, "scene"},
+    {L_ED_SCRIPTS, "script"},       {L_ED_COVERS, "cover"},                  {L_ED_FANS, "fan"},
+    {L_ED_MEDIA, "media_player"},   {L_ED_LOCKS, "lock"},                    {L_ED_CLIMATE, "climate"},
+    {L_ED_BUTTONS, "button input_button"}, {L_ED_NUMBERS, "input_number number"},
+    {L_ED_SENSORS, "sensor"},       {L_ED_BINARY, "binary_sensor"},          {L_ED_AUTOMATIONS, "automation"},
 };
 constexpr int PICK_DOMAINS = sizeof(kPickDomains) / sizeof(kPickDomains[0]);
 constexpr size_t PICK_MAX = 50;  // rows per page of the list
@@ -386,7 +386,7 @@ bool edAdd(const String& entity, const String& name) {
       found = edCellFree(c);
     }
   if (!found || live >= MAX_PAGE_TILES) {
-    deckToastShow(found ? "This page has the most tiles it can" : "No free cell: remove or shrink a tile", 2200);
+    deckToastShow(tx(found ? L_T_PAGE_FULL : L_T_NO_FREE_CELL), 2200);
     return false;
   }
   TileDef d;
@@ -482,14 +482,14 @@ void pickFill(int dom, size_t first) {
   }
   lv_obj_clean(s_pickList);
   if (!total) {
-    lv_label_set_text(s_pickInfo, "None. The list comes from \"Update from HA\" in the portal.");
+    lv_label_set_text(s_pickInfo, tx(L_ED_NO_ENTITIES));
   } else if (total > PICK_MAX) {
-    lv_label_set_text_fmt(s_pickInfo, "%u-%u of %u", (unsigned)s_pickFirst + 1, (unsigned)last, (unsigned)total);
+    lv_label_set_text_fmt(s_pickInfo, tx(L_ED_RANGE), (unsigned)s_pickFirst + 1, (unsigned)last, (unsigned)total);
   } else {
     lv_label_set_text_fmt(s_pickInfo, "%u", (unsigned)total);
   }
   const int lw = lv_obj_get_content_width(s_pickList);
-  if (s_pickFirst) pickMoreRow(lw, PICK_PREV, LV_SYMBOL_UP " Previous");
+  if (s_pickFirst) pickMoreRow(lw, PICK_PREV, (String(LV_SYMBOL_UP " ") + tx(L_PREVIOUS)).c_str());
   for (size_t i = 0; i < s_pickRows.size(); i++) {
     const PickRow& row = s_pickRows[i];
     lv_obj_t* b = pickRowBox(lw, i);
@@ -515,7 +515,7 @@ void pickFill(int dom, size_t first) {
     lv_obj_set_style_text_color(st, lv_color_hex(C_DIM), 0);
     lv_obj_align(st, LV_ALIGN_RIGHT_MID, 0, 0);
   }
-  if (last < total) pickMoreRow(lw, PICK_NEXT, "Next " LV_SYMBOL_DOWN);
+  if (last < total) pickMoreRow(lw, PICK_NEXT, (String(tx(L_NEXT)) + " " LV_SYMBOL_DOWN).c_str());
   lv_obj_scroll_to_y(s_pickList, 0, LV_ANIM_OFF);
 }
 
@@ -536,7 +536,7 @@ void pickOpen(int dom) {
   lv_obj_add_flag(s_pick, LV_OBJ_FLAG_CLICKABLE);
 
   lv_obj_t* title = lv_label_create(s_pick);
-  lv_label_set_text(title, "Add a tile");
+  lv_label_set_text(title, tx(L_ED_ADD_TILE));
   lv_obj_set_style_text_font(title, &deck_font_20, 0);
   lv_obj_set_pos(title, 12, 13);
   s_pickInfo = lv_label_create(s_pick);
@@ -544,7 +544,7 @@ void pickOpen(int dom) {
   lv_label_set_long_mode(s_pickInfo, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_width(s_pickInfo, w - 140 - 96);
   lv_obj_set_pos(s_pickInfo, 140, 17);
-  lv_obj_t* close = qpButton(s_pick, w - 84 - 8, 4, 84, "Close", false);
+  lv_obj_t* close = qpButton(s_pick, w - 84 - 8, 4, 84, tx(L_CLOSE), false);
   lv_obj_add_event_cb(close, pickCloseEvent, LV_EVENT_CLICKED, nullptr);
 
   // Domain chips: one row that scrolls sideways.
@@ -558,7 +558,7 @@ void pickOpen(int dom) {
   lv_obj_set_scroll_dir(chips, LV_DIR_HOR);
   lv_obj_set_scrollbar_mode(chips, LV_SCROLLBAR_MODE_OFF);
   for (int i = 0; i < PICK_DOMAINS; i++) {
-    lv_obj_t* c = qpButton(chips, 0, 0, LV_SIZE_CONTENT, kPickDomains[i].label, false);
+    lv_obj_t* c = qpButton(chips, 0, 0, LV_SIZE_CONTENT, tx(kPickDomains[i].label), false);
     lv_obj_set_height(c, 34);
     lv_obj_set_style_pad_hor(c, 12, 0);
     lv_obj_add_event_cb(c, pickChipEvent, LV_EVENT_CLICKED, (void*)(uintptr_t)i);
@@ -591,7 +591,10 @@ String edTileName(const TileDef& d) {
     if (r.def == &d && r.name && *lv_label_get_text(r.name)) return lv_label_get_text(r.name);
   if (d.type != TILE_METRIC || d.label.length()) return tileLabel(d);
   const PcMetric* m = pcMetricFind(pcSource(d.pc), d.metric);
-  return m ? String(m->name) : "PC metric " + String(d.metric);
+  if (m) return m->name;
+  char b[40];
+  snprintf(b, sizeof(b), tx(L_ED_PC_METRIC), (int)d.metric);
+  return b;
 }
 
 void edMakeBox(int k, const TileDef& d) {
@@ -692,9 +695,9 @@ void edOpen(int page) {
   lv_obj_set_pos(s_ed.title, 12, 13);
   lv_obj_t* add = qpButton(root, w - 2 * BW - AW - 24, 4, AW, LV_SYMBOL_PLUS, false);
   lv_obj_add_event_cb(add, edAddEvent, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* cancel = qpButton(root, w - 2 * BW - 16, 4, BW, "Cancel", false);
+  lv_obj_t* cancel = qpButton(root, w - 2 * BW - 16, 4, BW, tx(L_CANCEL), false);
   lv_obj_add_event_cb(cancel, edCancelEvent, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* done = qpButton(root, w - BW - 8, 4, BW, LV_SYMBOL_OK " Done", false);
+  lv_obj_t* done = qpButton(root, w - BW - 8, 4, BW, (String(LV_SYMBOL_OK " ") + tx(L_DONE)).c_str(), false);
   lv_obj_set_style_bg_color(done, lv_color_hex(C_OK), 0);
   lv_obj_set_style_text_color(done, lv_color_hex(C_TEXT_ON), 0);
   lv_obj_add_event_cb(done, edDoneEvent, LV_EVENT_CLICKED, nullptr);
@@ -728,9 +731,10 @@ void edOpen(int page) {
   lv_obj_set_style_bg_opa(s_ed.ghost, LV_OPA_20, 0);
   lv_obj_add_flag(s_ed.ghost, LV_OBJ_FLAG_HIDDEN);
 
-  String t = "Edit " + s_ed.name;
-  if (hidden) t += " (" + String(hidden) + " not shown)";
-  lv_label_set_text(s_ed.title, t.c_str());
+  char t[160];
+  int n = snprintf(t, sizeof(t), tx(L_ED_EDIT), s_ed.name.c_str());
+  if (hidden && n > 0 && n < (int)sizeof(t)) snprintf(t + n, sizeof(t) - n, tx(L_ED_NOT_SHOWN), hidden);
+  lv_label_set_text(s_ed.title, t);
 
   setModalOpen(true);  // no swipes or quick panel under the editor
   panelSetPager(1, 0, 1, 0);  // and no page dots over it
@@ -834,11 +838,11 @@ void edFinish() {
   }
   String text, err;
   if (edBuild(text, err) && deckApplyConfig(text, err)) {
-    deckToastShow("Page saved", 1500);
+    deckToastShow(tx(L_T_PAGE_SAVED), 1500);
     return;
   }
   Serial.printf("Deck: edit not saved: %s\n", err.c_str());
-  deckToastShow("Not saved", 1800);
+  deckToastShow(tx(L_T_NOT_SAVED), 1800);
 }
 
 }  // namespace deckui

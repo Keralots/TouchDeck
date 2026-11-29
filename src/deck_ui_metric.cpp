@@ -287,8 +287,11 @@ bool applyPcToTile(TileRt& r) {
   if (!m) {
     changed |= setText(r.sub, "--");
     changed |= setText(r.unit, "");
-    if (!d.label.length())
-      changed |= setText(r.name, pc ? (String(pc->name) + " offline").c_str() : "PC offline");
+    if (!d.label.length()) {
+      char off[64];
+      snprintf(off, sizeof(off), tx(L_NAME_OFFLINE), pc ? pc->name : "");
+      changed |= setText(r.name, pc ? off : tx(L_PC_OFFLINE));
+    }
     return setOpa(r.obj, LV_OPA_50) || changed;
   }
   changed |= setOpa(r.obj, LV_OPA_COVER);
@@ -474,7 +477,7 @@ void applyPcStateToTile(TileRt& r) {
   bool on = false;
   if (st && cmd == "volume_mute") {
     on = st->mute == 1;
-    sub = on ? String("Muted") : vol >= 0 ? String(vol) + "%" : String();
+    sub = on ? String(tx(L_MUTED)) : vol >= 0 ? String(vol) + "%" : String();
     if (st->mute >= 0) icon = on ? "volume-off" : "volume-high";
   } else if (st && (cmd == "volume_up" || cmd == "volume_down")) {
     if (st->vol >= 0) sub = String(st->vol) + "%";

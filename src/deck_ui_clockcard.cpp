@@ -20,7 +20,7 @@ constexpr uint32_t RING_MS = 60000;          // the melody repeats this long
 constexpr uint32_t RING_GAP_MS = 300;        // between two plays
 constexpr uint32_t DONE_ARM_MS = 400;        // a stray tap must not silence the end
 constexpr int PRESETS[6] = {1, 3, 5, 10, 15, 30};
-constexpr const char* STYLE_NAMES[6] = {"Classic", "Roll", "Orbit", "Falling blocks", "Breakout", "Rocks"};
+constexpr LangKey STYLE_NAMES[6] = {L_CK_CLASSIC, L_CK_ROLL, L_CK_ORBIT, L_CK_BLOCKS, L_CK_BREAKOUT, L_CK_ROCKS};
 
 // --- Timer -------------------------------------------------------------------------
 enum TimerState : uint8_t { TM_IDLE, TM_RUN, TM_PAUSE, TM_DONE };
@@ -163,7 +163,7 @@ void clockStyleFlush() {
   }
   if (ok) return;
   Serial.printf("Deck: clock style not saved: %s\n", err.c_str());
-  deckToastShow("Clock style not saved", 1800);
+  deckToastShow(tx(L_T_CLOCK_NOT_SAVED), 1800);
 }
 
 // A new config came from elsewhere: it wins.
@@ -182,6 +182,13 @@ static lv_obj_t* actButton(lv_obj_t* p, int x, int y, int w, int h, const char* 
   }
   lv_obj_add_event_cb(b, onAct, LV_EVENT_CLICKED, (void*)(uintptr_t)act);
   return b;
+}
+
+// "+5 min" in the language.
+static String plusMin(int m) {
+  char b[24];
+  snprintf(b, sizeof(b), tx(L_CK_MIN), m);
+  return String("+") + b;
 }
 
 static lv_obj_t* text(lv_obj_t* p, const char* t, const lv_font_t* f, bool dim) {
@@ -316,7 +323,7 @@ static void fillStyles(lv_obj_t* c, int top, int bottom) {
     lv_obj_set_style_border_color(b, lv_color_hex(C_OK), 0);
     lv_obj_set_style_border_opa(b, i == r->def->clockStyle ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_t* l = lv_obj_get_child(b, 0);
-    lv_label_set_text(l, STYLE_NAMES[i]);
+    lv_label_set_text(l, tx(STYLE_NAMES[i]));
     lv_obj_set_style_text_font(l, f, 0);
     lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, s_big ? -5 : -2);
     lv_obj_t* t = lv_obj_create(b);
@@ -334,13 +341,13 @@ static void fillStyles(lv_obj_t* c, int top, int bottom) {
   const int n = orbit ? 3 : 1, y = s_ch - s_pad - s_btnH;
   if (orbit) {
     for (int i = 0; i < 2; i++) {
-      lv_obj_t* b = actButton(c, rowX(i, 3), y, rowW(3), s_btnH, i ? "Tick" : "Glide", i ? A_TICK : A_GLIDE);
+      lv_obj_t* b = actButton(c, rowX(i, 3), y, rowW(3), s_btnH, tx(i ? L_CK_TICK : L_CK_GLIDE), i ? A_TICK : A_GLIDE);
       if ((i == 1) != r->def->clockTick) continue;
       lv_obj_set_style_bg_color(b, lv_color_hex(C_OK), 0);
       lv_obj_set_style_text_color(b, lv_color_hex(0x0B1D17), 0);
     }
   }
-  actButton(c, rowX(n - 1, n), y, rowW(n), s_btnH, "Close", A_CLOSE);
+  actButton(c, rowX(n - 1, n), y, rowW(n), s_btnH, tx(L_CLOSE), A_CLOSE);
 }
 
 static void fillTimer(lv_obj_t* c, int top, int bottom) {
@@ -366,15 +373,15 @@ static void fillTimer(lv_obj_t* c, int top, int bottom) {
     lv_obj_set_width(s_ends, s_cw - 2 * s_pad);
     lv_obj_set_style_text_align(s_ends, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_pos(s_ends, s_pad, at + 8 + s_gap);
-    actButton(c, rowX(0, 3), y, rowW(3), s_btnH, "Cancel", A_CANCEL);
-    actButton(c, rowX(1, 3), y, rowW(3), s_btnH, "+1 min", A_PLUS);
-    actButton(c, rowX(2, 3), y, rowW(3), s_btnH, s_tm == TM_RUN ? "Pause" : "Resume", A_PAUSE, true);
+    actButton(c, rowX(0, 3), y, rowW(3), s_btnH, tx(L_CANCEL), A_CANCEL);
+    actButton(c, rowX(1, 3), y, rowW(3), s_btnH, plusMin(1).c_str(), A_PLUS);
+    actButton(c, rowX(2, 3), y, rowW(3), s_btnH, tx(s_tm == TM_RUN ? L_PAUSE : L_RESUME), A_PAUSE, true);
     return;
   }
   const int cols = s_narrow ? 3 : 6, h = s_big ? 54 : 40;
   for (int i = 0; i < 6; i++) {
-    char b[12];
-    snprintf(b, sizeof(b), "%d min", PRESETS[i]);
+    char b[24];
+    snprintf(b, sizeof(b), tx(L_CK_MIN), PRESETS[i]);
     s_chips[i] = actButton(c, rowX(i % cols, cols), top + i / cols * (h + s_gap), rowW(cols), h, b, A_PRESET + i);
     lv_obj_set_style_pad_hor(s_chips[i], 0, 0);
   }
@@ -387,8 +394,8 @@ static void fillTimer(lv_obj_t* c, int top, int bottom) {
   lv_obj_set_width(s_left, s_cw - 2 * (s_pad + s_gap + d));
   lv_obj_set_style_text_align(s_left, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_left, s_pad + s_gap + d, mid - lineH(f) / 2);
-  actButton(c, rowX(0, 2), y, rowW(2), s_btnH, "Close", A_CLOSE);
-  actButton(c, rowX(1, 2), y, rowW(2), s_btnH, "Start", A_START, true);
+  actButton(c, rowX(0, 2), y, rowW(2), s_btnH, tx(L_CLOSE), A_CLOSE);
+  actButton(c, rowX(1, 2), y, rowW(2), s_btnH, tx(L_START), A_START, true);
   showSet();
 }
 
@@ -399,7 +406,8 @@ static void bellAnim(void* o, int32_t v) {
 
 static void fillDone(lv_obj_t* c, int bottom) {
   const int d = s_big ? 76 : 56;
-  const lv_font_t* tf = s_big ? &lv_font_montserrat_40 : &deck_font_28;
+  // The 40 px font has no accented letters.
+  const lv_font_t* tf = s_big && langAscii(tx(L_CK_TIMES_UP)) ? &lv_font_montserrat_40 : &deck_font_28;
   const lv_font_t* sf = s_big ? &deck_font_20 : &deck_font_14;
   int at = (bottom - (d + lineH(tf) + lineH(sf) + 2 * s_gap)) / 2;
   lv_obj_t* o = lv_obj_create(c);
@@ -424,14 +432,14 @@ static void fillDone(lv_obj_t* c, int bottom) {
     lv_anim_start(&an);
   }
   at += d + s_gap;
-  lv_obj_align(text(c, "Time's up", tf, false), LV_ALIGN_TOP_MID, 0, at);
-  char b[16], t[32];
+  lv_obj_align(text(c, tx(L_CK_TIMES_UP), tf, false), LV_ALIGN_TOP_MID, 0, at);
+  char b[16], t[64];
   timerText(s_tmTotal, b, sizeof(b));
-  snprintf(t, sizeof(t), "%s timer", b);
+  snprintf(t, sizeof(t), tx(L_CK_TIMER_OF), b);
   lv_obj_align(text(c, t, sf, true), LV_ALIGN_TOP_MID, 0, at + lineH(tf) + s_gap);
   const int y = s_ch - s_pad - s_btnH;
-  actButton(c, rowX(0, 2), y, rowW(2), s_btnH, "+5 min", A_SNOOZE);
-  actButton(c, rowX(1, 2), y, rowW(2), s_btnH, "Stop", A_STOP, true);
+  actButton(c, rowX(0, 2), y, rowW(2), s_btnH, plusMin(5).c_str(), A_SNOOZE);
+  actButton(c, rowX(1, 2), y, rowW(2), s_btnH, tx(L_STOP), A_STOP, true);
 }
 
 static void cardLive() {
@@ -451,11 +459,11 @@ static void cardLive() {
   timerText(left, b, sizeof(b));
   setText(s_left, b);
   lv_bar_set_value(s_track, s_tmTotal ? (int32_t)((uint64_t)left * 1000 / s_tmTotal) : 0, LV_ANIM_OFF);
-  char total[16], end[16], t[64];
+  char total[16], end[16], t[96];
   timerText(s_tmTotal, total, sizeof(total));
   clockHm(time(nullptr) + left, end, sizeof(end));
-  if (s_tm == TM_PAUSE) snprintf(t, sizeof(t), "Paused, %s set", total);
-  else snprintf(t, sizeof(t), "of %s, ends at %s", total, end);
+  if (s_tm == TM_PAUSE) snprintf(t, sizeof(t), tx(L_CK_PAUSED_SET), total);
+  else snprintf(t, sizeof(t), tx(L_CK_ENDS), total, end);
   setText(s_ends, t);
 }
 
@@ -484,7 +492,7 @@ static void fillCard() {
   lv_obj_set_style_bg_opa(tabs, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(tabs, lv_color_hex(C_BUTTON), 0);
   for (int i = 0; i < 2; i++) {
-    lv_obj_t* b = actButton(tabs, 4 + i * tw, 4, tw, th - 8, i ? "Style" : "Timer", i ? A_STYLE : A_TIMER);
+    lv_obj_t* b = actButton(tabs, 4 + i * tw, 4, tw, th - 8, tx(i ? L_CK_STYLE : L_CK_TIMER), i ? A_STYLE : A_TIMER);
     lv_obj_set_style_radius(b, 10, 0);
     lv_obj_set_style_pad_hor(b, 0, 0);
     if (s_tabStyle == (i == 1))

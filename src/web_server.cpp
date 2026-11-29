@@ -3035,7 +3035,7 @@ static void handlePcPairConfirm() {
   String out;
   serializeJson(doc, out);
   server.send(200, "application/json", out);
-  deckToast("PC paired");
+  deckToast(tx(L_T_PC_PAIRED));
 }
 
 static void handlePcPairCancel() {

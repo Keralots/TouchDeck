@@ -537,9 +537,9 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
   char e[3][32];
   char deg[10];
   degText(d.feels, deg, sizeof(deg));
-  snprintf(e[0], sizeof(e[0]), "%s %s", langWord(W_FEELS), deg);
-  snprintf(e[1], sizeof(e[1]), "%s %d%%", langWord(W_HUMIDITY), d.humidity);
-  snprintf(e[2], sizeof(e[2]), "%s %ld %s", langWord(W_WIND), lroundf(d.wind), s_cfg.weatherImperial ? "mph" : "km/h");
+  snprintf(e[0], sizeof(e[0]), "%s %s", ::tx(L_WX_FEELS), deg);
+  snprintf(e[1], sizeof(e[1]), "%s %d%%", ::tx(L_WX_HUMIDITY), d.humidity);
+  snprintf(e[2], sizeof(e[2]), "%s %ld %s", ::tx(L_WX_WIND), lroundf(d.wind), s_cfg.weatherImperial ? "mph" : "km/h");
   int ew = 0;
   for (int i = 0; i < 3; i++) ew = std::max(ew, textW(e[i], ef));
   if (x + wd - ew - 14 < textEnd || h < 3 * eh) return;
@@ -551,7 +551,7 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
 static void paint(const Ink& k, WxRt& w, const TileDef& def, int wd, int h) {
   w.flips = false;
   if (!w.shown) {
-    const char* text = langWord(!weatherPlaceSet() ? W_SET_PLACE : W_NO_DATA);
+    const char* text = tx(!weatherPlaceSet() ? L_WX_SET_PLACE : L_WX_NO_DATA);
     const lv_font_t* f = wd >= 110 ? &deck_font_14 : &deck_font_12;
     const int s = constrain(std::min(wd, h - lineH(f)) * 3 / 5, 0, 64);
     const int top = (h - s - lineH(f)) / 2;

@@ -125,8 +125,8 @@ void dailyBarSync() {
     lv_obj_add_event_cb(s_dailyPill, dailySkipTap, LV_EVENT_CLICKED, nullptr);
     lv_label_create(s_dailyPill);
   }
-  char text[64];
-  snprintf(text, sizeof(text), "Daily pictures %d of %d, tap to skip", std::min(done + 1, total), total);
+  char text[96];
+  snprintf(text, sizeof(text), tx(L_CARD_DAILY), std::min(done + 1, total), total);
   lv_obj_t* label = lv_obj_get_child(s_dailyPill, 0);
   if (strcmp(lv_label_get_text(label), text)) lv_label_set_text(label, text);
   lv_obj_align(s_dailyPill, LV_ALIGN_TOP_MID, 0, 8);
@@ -219,8 +219,7 @@ constexpr uint32_t CLIMATE_SEND_MS = 700;
 constexpr uint32_t CLIMATE_SETTLE_MS = 5000;
 
 void climateCallFailed() {
-  deckToastShow(haLink() == HA_CONNECTED ? "Home Assistant is busy, try again" :
-                                        "Home Assistant is offline", 1800);
+  deckToastShow(tx(haLink() == HA_CONNECTED ? L_T_HA_BUSY : L_T_HA_OFFLINE), 1800);
 }
 
 bool modalTileOk() { return s_modalTile >= 0 && s_modalTile < (int)s_tiles.size(); }
@@ -377,7 +376,7 @@ void climateRefresh(const HaEntity* e) {
     low = NAN;
   }
   String big;
-  if (!known || !e->known || e->state == "unavailable" || e->state == "unknown") big = langWord(W_UNAVAILABLE);
+  if (!known || !e->known || e->state == "unavailable" || e->state == "unknown") big = tx(L_UNAVAILABLE);
   else if (isfinite(low)) {
     if (isfinite(high)) {
       char lo[16];
@@ -393,7 +392,11 @@ void climateRefresh(const HaEntity* e) {
   }
   // "Now 20.5°  ·  Heating"
   String info;
-  if (known && isfinite(e->current)) info = "Now " + formatTemp(e->current);
+  if (known && isfinite(e->current)) {
+    char now[48];
+    snprintf(now, sizeof(now), tx(L_CL_NOW), formatTemp(e->current).c_str());
+    info = now;
+  }
   if (known && e->hvacAction.length()) {
     if (info.length()) info += "  \xE2\x80\xA2  ";
     info += climateWord(e->hvacAction);
@@ -607,9 +610,8 @@ void refreshModal() {
     if (numeric) {
       char range[128];
       if (isfinite(s_modalMin))
-        snprintf(range, sizeof(range), "Last %u h    Min %.3g    Max %.3g %s",
-                 s_modalHours, s_modalMin, s_modalMax, e.unit.c_str());
-      else snprintf(range, sizeof(range), "Last %u h    No history yet", s_modalHours);
+        snprintf(range, sizeof(range), tx(L_CARD_HISTORY), s_modalHours, s_modalMin, s_modalMax, e.unit.c_str());
+      else snprintf(range, sizeof(range), tx(L_CARD_NO_HISTORY), s_modalHours);
       lv_label_set_text(s_modalRange, range);
     }
   }
@@ -701,7 +703,7 @@ void openModal(int tileIdx) {
   lv_obj_set_size(name, cw - 88, lv_font_get_line_height(&deck_font_20));
   lv_obj_set_pos(name, 72, 15);
   lv_obj_t* ent = lv_label_create(c);
-  lv_label_set_text(ent, d.entity.length() ? d.entity.c_str() : "No entity");
+  lv_label_set_text(ent, d.entity.length() ? d.entity.c_str() : tx(L_CARD_NO_ENTITY));
   lv_obj_set_style_text_color(ent, lv_color_hex(C_DIM), 0);
   lv_label_set_long_mode(ent, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_size(ent, cw - 88, lv_font_get_line_height(&deck_font_14));
@@ -770,13 +772,13 @@ void openModal(int tileIdx) {
   lv_obj_set_style_bg_color(primary, lv_color_hex(accent), 0);
   lv_obj_set_style_text_color(primary, lv_color_hex(C_TEXT_ON), 0);
   s_modalBtnLbl = lv_obj_get_child(primary, 0);
-  lv_label_set_text(s_modalBtnLbl, "Run");
+  lv_label_set_text(s_modalBtnLbl, tx(L_RUN));
   lv_obj_add_event_cb(primary, onModalPrimary, LV_EVENT_CLICKED, nullptr);
   // Nothing to run when the tap only opens this card (sensors, numbers).
   const ActionKind pk = cardAction(d).kind;
   const bool noPrimary = d.type == TILE_SENSOR || pk == ACT_MORE_INFO || pk == ACT_NOTHING || cover;
   if (noPrimary) lv_obj_add_flag(primary, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_t* close = qpButton(c, noPrimary ? 16 : 16 + bw + 10, by, noPrimary ? cw - 32 : bw, "Close", false);
+  lv_obj_t* close = qpButton(c, noPrimary ? 16 : 16 + bw + 10, by, noPrimary ? cw - 32 : bw, tx(L_CLOSE), false);
   lv_obj_set_height(close, 44);
   lv_obj_add_event_cb(close, onModalScrim, LV_EVENT_CLICKED, nullptr);
 
@@ -882,7 +884,7 @@ void openConfirm(int tileIdx, bool hold) {
 
   const int bw = (cw - 16 * 2 - 10) / 2;
   const int by = ch - 16 - 44;
-  lv_obj_t* cancel = qpButton(c, 16, by, bw, "Cancel", false);
+  lv_obj_t* cancel = qpButton(c, 16, by, bw, tx(L_CANCEL), false);
   lv_obj_set_height(cancel, 44);
   lv_obj_add_event_cb(cancel, onModalScrim, LV_EVENT_CLICKED, nullptr);
   lv_obj_t* ok = qpButton(c, 16 + bw + 10, by, bw, verb, false);
@@ -963,7 +965,7 @@ void openPrinterErrors(const String& title, const PrinterState& s) {
   if (s.printError && !printErrorIsCancel(s.printError)) {
     printErrorFormatCode(s.printError, code, sizeof(code));
     const char* t = printErrorText(s.printError);
-    entry(1, "Print error", code, t ? t : "No description published for this code");
+    entry(1, tx(L_PRN_PRINT_ERROR), code, t ? t : tx(L_PRN_NO_DESCRIPTION));
   }
   for (uint8_t i = 0; i < s.hmsCount; i++) {
     const PrinterHms& e = s.hms[i];
@@ -971,12 +973,12 @@ void openPrinterErrors(const String& title, const PrinterState& s) {
     hmsFormatCode(e.attr, e.code, code, sizeof(code));
     const char* t = hmsText(e.attr, e.code);
     String head = String(hmsSeverityLabel(sev)) + " - " + hmsModuleLabel(e.attr);
-    if (e.quiet) head += " (handled)";
-    entry(sev >= 1 && sev <= 3 ? sev : 0, head, code, t ? t : "No description published for this code");
+    if (e.quiet) head += String(" ") + tx(L_PRN_HANDLED);
+    entry(sev >= 1 && sev <= 3 ? sev : 0, head, code, t ? t : tx(L_PRN_NO_DESCRIPTION));
   }
   if (s.hmsTotal > s.hmsCount) {
     lv_obj_t* more = lv_label_create(c);
-    lv_label_set_text_fmt(more, "+%u more on the printer", (unsigned)(s.hmsTotal - s.hmsCount));
+    lv_label_set_text_fmt(more, tx(L_PRN_MORE_ERRORS), (unsigned)(s.hmsTotal - s.hmsCount));
     lv_obj_set_style_text_font(more, &deck_font_12, 0);
     lv_obj_set_style_text_opa(more, LV_OPA_60, 0);
   }
@@ -1043,7 +1045,7 @@ void pairSync() {
   lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_t* t = lv_label_create(c);
-  lv_label_set_text_fmt(t, "Pair %s", name.c_str());
+  lv_label_set_text_fmt(t, tx(L_CARD_PAIR), name.c_str());
   lv_obj_set_style_text_font(t, &deck_font_20, 0);
   lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_width(t, cw - 32);
@@ -1051,16 +1053,16 @@ void pairSync() {
   if (!code.length()) {
     // Tap mode: the companion waits for this answer.
     lv_obj_t* q = lv_label_create(c);
-    lv_label_set_text_fmt(q, "Let this deck control %s: media, volume, lock, power and hotkeys?", name.c_str());
+    lv_label_set_text_fmt(q, tx(L_CARD_PAIR_ASK), name.c_str());
     lv_label_set_long_mode(q, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_width(q, cw - 32);
     lv_obj_set_style_text_color(q, lv_color_hex(C_DIM), 0);
     lv_obj_set_pos(q, 16, 52);
     const int bw = (cw - 40) / 2;
-    lv_obj_t* deny = qpButton(c, 16, 196 - 16 - 44, bw, "Deny", false);
+    lv_obj_t* deny = qpButton(c, 16, 196 - 16 - 44, bw, tx(L_DENY), false);
     lv_obj_set_height(deny, 44);
     lv_obj_add_event_cb(deny, onPairCancel, LV_EVENT_CLICKED, nullptr);
-    lv_obj_t* allow = qpButton(c, 24 + bw, 196 - 16 - 44, bw, "Allow", false);
+    lv_obj_t* allow = qpButton(c, 24 + bw, 196 - 16 - 44, bw, tx(L_ALLOW), false);
     lv_obj_set_height(allow, 44);
     lv_obj_add_state(allow, LV_STATE_CHECKED);  // the accent look
     lv_obj_add_event_cb(allow, onPairAllow, LV_EVENT_CLICKED, nullptr);
@@ -1074,10 +1076,10 @@ void pairSync() {
   lv_obj_set_style_text_letter_space(k, 4, 0);
   lv_obj_align(k, LV_ALIGN_TOP_MID, 0, 50);
   lv_obj_t* hint = lv_label_create(c);
-  lv_label_set_text(hint, "Enter this code in TouchDeck Companion");
+  lv_label_set_text(hint, tx(L_CARD_PAIR_CODE));
   lv_obj_set_style_text_color(hint, lv_color_hex(C_DIM), 0);
   lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 94);
-  lv_obj_t* cancel = qpButton(c, 16, 196 - 16 - 44, cw - 32, "Cancel", false);
+  lv_obj_t* cancel = qpButton(c, 16, 196 - 16 - 44, cw - 32, tx(L_CANCEL), false);
   lv_obj_set_height(cancel, 44);
   lv_obj_add_event_cb(cancel, onPairCancel, LV_EVENT_CLICKED, nullptr);
   setModalOpen(true);  // no swipes under it

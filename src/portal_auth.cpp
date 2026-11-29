@@ -1,4 +1,5 @@
 #include "portal_auth.h"
+#include "lang/lang.h"
 #include "pin_lock.h"
 #include "config.h"
 #include "deck_ui.h"
@@ -262,7 +263,7 @@ void portalAuthTick() {
   const bool ok = pinRemove();
   if (ok) clearSessions();
   Serial.printf("\n@TD {\"pin\":\"%s\"}\n", ok ? "cleared" : "failed");
-  if (ok) deckToast("PIN removed over USB");
+  if (ok) deckToast(tx(L_T_PIN_REMOVED));
 }
 
 void portalAuthBegin(WebServer& server) {

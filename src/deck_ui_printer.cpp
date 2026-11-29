@@ -216,7 +216,7 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
       lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
       lv_obj_set_style_pad_column(top, 5, 0);
       r.name = prnLabel(top, &deck_font_12, LV_OPA_70);
-      lv_label_set_text(r.name, "Filament");
+      lv_label_set_text(r.name, tx(L_PRN_FILAMENT));
       r.chip = prnSwatch(top, LV_RADIUS_CIRCLE);
       lv_obj_set_size(r.chip, 8, 8);
       r.sub = prnLabel(top, &deck_font_12, LV_OPA_COVER);
@@ -317,7 +317,7 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
       r.unit = prnLabel(top, &deck_font_12, LV_OPA_70);  // printer name
       lv_label_set_text(r.unit, printerDef(d.printer) ? printerDef(d.printer)->name.c_str() : "");
       r.px[3] = prnBadgeLabel(top);  // door, while open
-      lv_label_set_text(r.px[3], "DOOR OPEN");
+      lv_label_set_text(r.px[3], tx(L_PRN_B_DOOR_OPEN));
       lv_obj_set_style_bg_color(r.px[3], lv_color_hex(C_PRN_HEAT), 0);
       lv_obj_add_flag(r.px[3], LV_OBJ_FLAG_HIDDEN);
       lv_obj_t* mid = prnBox(t, LV_FLEX_FLOW_ROW);
@@ -424,7 +424,7 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
         lv_label_set_text(r.icon, u);
       }
       r.name = prnLabel(t, &deck_font_12, LV_OPA_70);
-      lv_label_set_text(r.name, "Layer");
+      lv_label_set_text(r.name, tx(L_PRN_LAYER));
       lv_obj_set_flex_grow(r.name, 1);
       r.sub = prnLabel(t, &deck_font_20, LV_OPA_COVER);
       r.unit = prnLabel(t, &deck_font_12, LV_OPA_60);
@@ -455,7 +455,7 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
       lv_obj_set_size(fill, 1, 1);
       lv_obj_set_flex_grow(fill, 1);
       r.name = prnLabel(t, &deck_font_14, LV_OPA_COVER);
-      lv_label_set_text(r.name, "Light");
+      lv_label_set_text(r.name, tx(L_QP_LIGHT));
       r.sub = prnLabel(t, &deck_font_12, LV_OPA_70);
       break;
     }
@@ -710,10 +710,14 @@ String prnUnitName(uint8_t id, bool shortName = false) {
 
 // "AMS C, slot 4" for an ams[] index.
 String prnSlotName(const PrinterState& s, uint8_t unit, uint8_t slot) {
-  if (unit == 254) return "External spool";
+  if (unit == 254) return tx(L_PRN_EXTERNAL_SPOOL);
   if (unit >= s.amsCount) return "";
   String n = prnUnitName(s.ams[unit].id);
-  if (s.ams[unit].slots > 1) n += ", slot " + String(slot + 1);
+  if (s.ams[unit].slots > 1) {
+    char b[32];
+    snprintf(b, sizeof(b), tx(L_PRN_SLOT), slot + 1);
+    n += b;
+  }
   return n;
 }
 
@@ -892,7 +896,7 @@ void applyPrinterToTile(TileRt& r) {
   if (key == r.prnKey) return;
   r.prnKey = key;
   lv_opa_t opa = online || d.show == PS_HERO ? LV_OPA_COVER : LV_OPA_50;
-  char b[48];
+  char b[64];
   switch (d.show) {
     case PS_AMS: {
       const int u = d.amsUnit - 1;
@@ -955,7 +959,7 @@ void applyPrinterToTile(TileRt& r) {
         String name = tray.type;
         if (room > 0 && textW(name.c_str(), tf) > room) name = prnShortType(tray.type);
         if (room > 0 && textW(name.c_str(), tf) > room && name.indexOf(' ') > 0) name = name.substring(0, name.indexOf(' '));
-        lv_label_set_text(type, !tray.present ? "Empty" : name.c_str());
+        lv_label_set_text(type, !tray.present ? tx(L_PRN_EMPTY) : name.c_str());
         lv_obj_set_style_text_opa(type, tray.present ? LV_OPA_COVER : LV_OPA_70, 0);
         if (!tray.present) b[0] = 0;
         else if (tray.remain < 0) strcpy(b, "?");
@@ -968,11 +972,11 @@ void applyPrinterToTile(TileRt& r) {
     case PS_SLOTS: {
       const PrinterTray* active = online ? prnTray(*s, s->activeUnit, s->activeSlot) : nullptr;
       showObj(r.chip, active);
-      String feeding = online ? "Not feeding" : "--";
+      String feeding = online ? tx(L_PRN_NOT_FEEDING) : "--";
       if (active) {
         lv_obj_set_style_bg_color(r.chip, lv_color_hex(active->rgb), 0);
         lv_obj_set_style_bg_opa(r.chip, active->alpha < 128 ? LV_OPA_50 : LV_OPA_COVER, 0);
-        feeding = s->activeUnit == 254 ? String("External") : prnUnitName(s->ams[s->activeUnit].id, true);
+        feeding = s->activeUnit == 254 ? String(tx(L_PRN_EXTERNAL)) : prnUnitName(s->ams[s->activeUnit].id, true);
         if (s->activeUnit < s->amsCount && s->ams[s->activeUnit].slots > 1) feeding += String(s->activeSlot + 1);
         feeding += " " + String(active->type);
       }
@@ -1013,10 +1017,10 @@ void applyPrinterToTile(TileRt& r) {
       const char* stage = running ? printerStageName(s->stage) : nullptr;
       const PrinterAlert alert = powered && online ? printerAlert(*s) : PrinterAlert{};
       const bool canceled = powered && online && printerCanceled(*s);
-      const char* state = !powered ? "Off" : !online ? "Connecting" : alert.sev ? "Error" : paused ? "Paused" :
-                          running ? (starting || st != "RUNNING" ? "Preparing" : "Printing") :
-                          st == "FINISH" ? "Done" : canceled ? "Canceled" : st == "FAILED" ? "Failed" :
-                          st == "IDLE" ? "Ready" : "Connecting";
+      const char* state = tx(!powered ? L_OFF : !online ? L_CONNECTING : alert.sev ? L_ERROR : paused ? L_PAUSED :
+                             running ? (starting || st != "RUNNING" ? L_PRN_PREPARING : L_PRN_PRINTING) :
+                             st == "FINISH" ? L_PRN_DONE : canceled ? L_PRN_CANCELED : st == "FAILED" ? L_PRN_FAILED :
+                             st == "IDLE" ? L_PRN_READY : L_CONNECTING);
       const uint32_t color = !powered || !online ? 0x9AA3B2 : alert.sev ? hmsSeverityColor(alert.sev) :
                              paused ? C_PRN_HEAT : running ? C_PRN_OK : canceled ? 0x9AA3B2 :
                              st == "FAILED" ? C_CRIT : st == "IDLE" || st == "FINISH" ? C_PRN_BLUE : 0x9AA3B2;
@@ -1029,7 +1033,7 @@ void applyPrinterToTile(TileRt& r) {
         lv_obj_set_style_bg_opa(r.px[2], tray->alpha < 128 ? LV_OPA_50 : LV_OPA_COVER, 0);
       }
       const bool progress = running || paused;
-      if (running && (stage || starting)) lv_label_set_text(r.sub, stage ? stage : "Starting");
+      if (running && (stage || starting)) lv_label_set_text(r.sub, stage ? stage : tx(L_PRN_STARTING));
       else if (progress) {
         snprintf(b, sizeof(b), "%u%%", s->progress);
         lv_label_set_text(r.sub, b);
@@ -1056,7 +1060,7 @@ void applyPrinterToTile(TileRt& r) {
       const bool running = st == "RUNNING" || st == "PREPARE" || st == "SLICING";
       const bool paused = st == "PAUSE";
       if (!online) {
-        prnBadge(r, s && s->link == PRN_FAILED ? "OFFLINE" : "CONNECTING", 0x9AA3B2);
+        prnBadge(r, tx(s && s->link == PRN_FAILED ? L_PRN_B_OFFLINE : L_PRN_B_CONNECTING), 0x9AA3B2);
         showObj(r.px[3], false);
         lv_obj_remove_flag(r.obj, LV_OBJ_FLAG_CLICKABLE);
         lv_label_set_text(r.sub, s && s->link == PRN_FAILED ? s->err : "");
@@ -1070,15 +1074,16 @@ void applyPrinterToTile(TileRt& r) {
       const char* stage = running ? printerStageName(s->stage) : nullptr;
       const bool starting = running && !s->layer && !s->progress;
       if (running && (stage || starting)) {
-        prnBadge(r, starting ? "PREPARING" : "PRINTING", C_PRN_OK);
+        prnBadge(r, tx(starting ? L_PRN_B_PREPARING : L_PRN_B_PRINTING), C_PRN_OK);
         lv_label_set_text(r.sub, s->job);
-        lv_label_set_text(r.px[0], stage ? stage : "Starting");
+        lv_label_set_text(r.px[0], stage ? stage : tx(L_PRN_STARTING));
         lv_label_set_text(r.px[1], "");
         snprintf(b, sizeof(b), "%u%%", s->progress);
         lv_label_set_text(r.px[2], starting ? "" : b);
         prnHeroSet(r, s->progress, C_PRN_OK);
       } else if (running || paused) {
-        prnBadge(r, paused ? "PAUSED" : st == "RUNNING" ? "PRINTING" : "PREPARING", paused ? C_PRN_HEAT : C_PRN_OK);
+        prnBadge(r, tx(paused ? L_PRN_B_PAUSED : st == "RUNNING" ? L_PRN_B_PRINTING : L_PRN_B_PREPARING),
+                 paused ? C_PRN_HEAT : C_PRN_OK);
         lv_label_set_text(r.sub, s->job);
         lv_label_set_text(r.px[0], prnDuration(s->remainingMin).c_str());
         const time_t now = time(nullptr);
@@ -1093,8 +1098,8 @@ void applyPrinterToTile(TileRt& r) {
             langFormatDate(day, sizeof(day) - 1, lt, false);
             strcat(day, " ");
           }
-          if (netSettings.use24h) snprintf(b, sizeof(b), "ETA %s%02d:%02d", day, lt.tm_hour, lt.tm_min);
-          else snprintf(b, sizeof(b), "ETA %s%d:%02d %s", day, (lt.tm_hour + 11) % 12 + 1, lt.tm_min, lt.tm_hour < 12 ? "AM" : "PM");
+          if (netSettings.use24h) snprintf(b, sizeof(b), "%s %s%02d:%02d", tx(L_PRN_ETA), day, lt.tm_hour, lt.tm_min);
+          else snprintf(b, sizeof(b), "%s %s%d:%02d %s", tx(L_PRN_ETA), day, (lt.tm_hour + 11) % 12 + 1, lt.tm_min, lt.tm_hour < 12 ? "AM" : "PM");
         }
         lv_label_set_text(r.px[1], b);
         snprintf(b, sizeof(b), "%u%%", s->progress);
@@ -1102,10 +1107,10 @@ void applyPrinterToTile(TileRt& r) {
         prnHeroSet(r, s->progress, paused ? C_PRN_HEAT : C_PRN_OK);
       } else {
         const bool done = st == "FINISH", failed = st == "FAILED", canceled = printerCanceled(*s);
-        prnBadge(r, done ? "DONE" : canceled ? "CANCELED" : failed ? "FAILED" : "READY",
+        prnBadge(r, tx(done ? L_PRN_B_DONE : canceled ? L_PRN_B_CANCELED : failed ? L_PRN_B_FAILED : L_PRN_B_READY),
                  done ? C_PRN_BLUE : failed && !canceled ? C_CRIT : 0x9AA3B2);
         lv_label_set_text(r.sub, done || failed ? s->job : "");
-        lv_label_set_text(r.px[0], done ? "Finished" : canceled ? "Canceled" : failed ? "Stopped" : "Ready");
+        lv_label_set_text(r.px[0], tx(done ? L_PRN_FINISHED : canceled ? L_PRN_CANCELED : failed ? L_PRN_STOPPED : L_PRN_READY));
         lv_label_set_text(r.px[1], done || failed ? prnEnergyText(prnLastKwh(d.printer, *s)).c_str() : "");
         lv_label_set_text(r.px[2], done ? "100%" : "");
         prnHeroSet(r, done ? 100 : 0, C_PRN_BLUE);
@@ -1113,7 +1118,7 @@ void applyPrinterToTile(TileRt& r) {
       // An error takes the badge and the job line; the tile opens the list.
       const PrinterAlert alert = printerAlert(*s);
       if (alert.sev) {
-        prnBadge(r, "ERROR", hmsSeverityColor(alert.sev));
+        prnBadge(r, tx(L_PRN_B_ERROR), hmsSeverityColor(alert.sev));
         lv_label_set_text(r.sub, printerAlertText(alert).c_str());
       }
       showObj(r.px[3], s->door == 1);
@@ -1125,14 +1130,14 @@ void applyPrinterToTile(TileRt& r) {
     case PS_BED:
     case PS_CHAMBER: {
       float now = NAN, target = NAN;
-      const char* label = d.show == PS_BED ? "Bed" : d.show == PS_CHAMBER ? "Chamber" : "Nozzle";
+      const char* label = tx(d.show == PS_BED ? L_PRN_BED : d.show == PS_CHAMBER ? L_PRN_CHAMBER : L_PRN_NOZZLE);
       bool active = false;
       if (s && d.show == PS_NOZZLE) {
         const uint8_t n = s->dualNozzle ? d.nozzle : 0;
         now = s->nozzle[n];
         target = s->nozzleTarget[n];
         if (s->dualNozzle) {
-          label = r.besideName ? (n ? "Left" : "Right") : n ? "Left nozzle" : "Right nozzle";
+          label = tx(r.besideName ? (n ? L_PRN_LEFT : L_PRN_RIGHT) : n ? L_PRN_LEFT_NOZZLE : L_PRN_RIGHT_NOZZLE);
           active = online && s->activeNozzle == n;
         }
       } else if (s && d.show == PS_BED) {
@@ -1165,7 +1170,10 @@ void applyPrinterToTile(TileRt& r) {
         lv_obj_set_style_bg_color(r.chip, lv_color_hex(t->rgb), 0);
         lv_obj_set_style_bg_opa(r.chip, t->alpha < 128 ? LV_OPA_50 : LV_OPA_COVER, 0);
         const bool wide = lv_obj_get_content_width(r.obj) >= 300;
-        lv_label_set_text(r.name, ((wide ? String("Feeding from ") : String("")) + prnSlotName(*s, s->activeUnit, s->activeSlot)).c_str());
+        const String slot = prnSlotName(*s, s->activeUnit, s->activeSlot);
+        char from[96];
+        snprintf(from, sizeof(from), tx(L_PRN_FEEDING_FROM), slot.c_str());
+        lv_label_set_text(r.name, wide ? from : slot.c_str());
         lv_label_set_text(r.sub, t->type);
         showObj(r.viz, t->remain >= 0);
         lv_bar_set_value(r.viz, t->remain >= 0 ? t->remain : 0, LV_ANIM_OFF);
@@ -1173,9 +1181,9 @@ void applyPrinterToTile(TileRt& r) {
       } else {
         lv_obj_set_style_bg_color(r.chip, lv_color_white(), 0);
         lv_obj_set_style_bg_opa(r.chip, LV_OPA_10, 0);
-        snprintf(b, sizeof(b), "%u AMS unit%s", online ? s->amsCount : 0, online && s->amsCount == 1 ? "" : "s");
+        snprintf(b, sizeof(b), tx(online && s->amsCount == 1 ? L_PRN_AMS_UNIT : L_PRN_AMS_UNITS), online ? s->amsCount : 0);
         lv_label_set_text(r.name, online ? b : "");
-        lv_label_set_text(r.sub, online ? "Not feeding" : "--");
+        lv_label_set_text(r.sub, online ? tx(L_PRN_NOT_FEEDING) : "--");
         showObj(r.viz, false);
       }
       // Up to three other filaments the job uses, in slicer order.
@@ -1194,25 +1202,26 @@ void applyPrinterToTile(TileRt& r) {
       for (int i = shown; i < 3; i++) showObj(r.px[i], false);
       const bool feeding = t && (!strcmp(s->gcodeState, "RUNNING") || !strcmp(s->gcodeState, "PAUSE"));
       prnFilamentSet(r, t, t ? t->rgb : 0, t && t->alpha < 128, feeding, t && prnPrinting(s),
-                     t ? t->type : online ? "Not feeding" : "--");
+                     t ? t->type : online ? tx(L_PRN_NOT_FEEDING) : "--");
       break;
     }
     case PS_LAYER: {
       if (online && s->totalLayers) {
         snprintf(b, sizeof(b), "%u", s->layer);
         lv_label_set_text(r.sub, b);
-        static const char* const kSpeed[] = {"", "Silent", "Std", "Sport", "Ludicrous"};
+        static const LangKey kSpeed[] = {L_PRN_STANDARD, L_PRN_SILENT, L_PRN_STANDARD, L_PRN_SPORT, L_PRN_LUDICROUS};
         if (r.besideName) {
           // Four-digit counts: the total goes before the current layer is cut.
           char c[8];
           snprintf(c, sizeof(c), "%u", s->layer);
           snprintf(b, sizeof(b), "/%u", s->totalLayers);
-          const int lead = r.chip ? lv_obj_get_style_width(r.chip, LV_PART_MAIN) : textW("Layer", &deck_font_12);
+          const int lead = r.chip ? lv_obj_get_style_width(r.chip, LV_PART_MAIN) : textW(tx(L_PRN_LAYER), &deck_font_12);
           const int need = lead + textW(c, lv_obj_get_style_text_font(r.sub, LV_PART_MAIN)) + textW(b, &deck_font_12) + 12;
           if (need > lv_obj_get_content_width(r.obj)) b[0] = 0;
         } else {
-          snprintf(b, sizeof(b), "of %u%s%s", s->totalLayers, s->speedLevel ? " - " : "",
-                   kSpeed[s->speedLevel < 5 ? s->speedLevel : 0]);
+          const int n = snprintf(b, sizeof(b), tx(L_PRN_LAYER_OF), s->totalLayers);
+          if (s->speedLevel && s->speedLevel < 5 && n > 0 && n < (int)sizeof(b))
+            snprintf(b + n, sizeof(b) - n, " - %s", tx(kSpeed[s->speedLevel]));
         }
         lv_label_set_text(r.unit, b);
       } else {
@@ -1224,7 +1233,7 @@ void applyPrinterToTile(TileRt& r) {
     case PS_LIGHT: {
       const bool on = online && s->light == 1;
       setTileOn(r, on);
-      lv_label_set_text(r.sub, !online ? "--" : s->light < 0 ? "Unknown" : langWord(on ? W_ON : W_OFF));
+      lv_label_set_text(r.sub, !online ? "--" : s->light < 0 ? tx(L_UNKNOWN) : tx(on ? L_ON : L_OFF));
       break;
     }
   }
@@ -1257,11 +1266,11 @@ void printerTap(TileRt& r) {
   if (d.show != PS_LIGHT) return;
   const PrinterState* s = printerFor(d);
   if (!s || s->link != PRN_ONLINE || !printerLight(d.printer, s->light != 1)) {
-    deckToastShow("Printer not connected", 1800);
+    deckToastShow(tx(L_T_PRN_NOT_CONNECTED), 1800);
     return;
   }
   setTileOn(r, s->light != 1);  // optimistic; the next report confirms it
-  lv_label_set_text(r.sub, langWord(s->light != 1 ? W_ON : W_OFF));
+  lv_label_set_text(r.sub, tx(s->light != 1 ? L_ON : L_OFF));
   markPageStale(r.page);
 }
 

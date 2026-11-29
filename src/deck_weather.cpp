@@ -241,25 +241,25 @@ WeatherKind weatherKind(int code) {
 // WMO code 4677 as Open-Meteo reports it.
 const char* weatherText(int code) {
   switch (code) {
-    case 0: return langWeather(WT_CLEAR);
-    case 1: return langWeather(WT_MOSTLY_CLEAR);
-    case 2: return langWeather(WT_PARTLY_CLOUDY);
-    case 3: return langWeather(WT_OVERCAST);
-    case 45: case 48: return langWeather(WT_FOG);
-    case 51: case 53: case 55: return langWeather(WT_DRIZZLE);
-    case 56: case 57: return langWeather(WT_FREEZING_DRIZZLE);
-    case 61: return langWeather(WT_LIGHT_RAIN);
-    case 63: return langWeather(WT_RAIN);
-    case 65: return langWeather(WT_HEAVY_RAIN);
-    case 66: case 67: return langWeather(WT_FREEZING_RAIN);
-    case 71: return langWeather(WT_LIGHT_SNOW);
-    case 73: return langWeather(WT_SNOW);
-    case 75: return langWeather(WT_HEAVY_SNOW);
-    case 77: return langWeather(WT_SNOW_GRAINS);
-    case 80: case 81: case 82: return langWeather(WT_SHOWERS);
-    case 85: case 86: return langWeather(WT_SNOW_SHOWERS);
-    case 95: return langWeather(WT_THUNDERSTORM);
-    case 96: case 99: return langWeather(WT_HAIL_STORM);
+    case 0: return tx(L_WX_CLEAR);
+    case 1: return tx(L_WX_MOSTLY_CLEAR);
+    case 2: return tx(L_WX_PARTLY_CLOUDY);
+    case 3: return tx(L_WX_OVERCAST);
+    case 45: case 48: return tx(L_WX_FOG);
+    case 51: case 53: case 55: return tx(L_WX_DRIZZLE);
+    case 56: case 57: return tx(L_WX_FREEZING_DRIZZLE);
+    case 61: return tx(L_WX_LIGHT_RAIN);
+    case 63: return tx(L_WX_RAIN);
+    case 65: return tx(L_WX_HEAVY_RAIN);
+    case 66: case 67: return tx(L_WX_FREEZING_RAIN);
+    case 71: return tx(L_WX_LIGHT_SNOW);
+    case 73: return tx(L_WX_SNOW);
+    case 75: return tx(L_WX_HEAVY_SNOW);
+    case 77: return tx(L_WX_SNOW_GRAINS);
+    case 80: case 81: case 82: return tx(L_WX_SHOWERS);
+    case 85: case 86: return tx(L_WX_SNOW_SHOWERS);
+    case 95: return tx(L_WX_THUNDERSTORM);
+    case 96: case 99: return tx(L_WX_HAIL_STORM);
     default: return "";
   }
 }
