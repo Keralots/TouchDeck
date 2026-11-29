@@ -22,6 +22,7 @@ bool s_pageDots = true;               // NVS "deckui"/"dots"
 QuickPanelMode s_qpMode = QP_OPEN;    // NVS "deckui"/"qp"
 
 QuickPanel s_qp = {};
+int s_qpChipExtra = 0;  // a second row of status chips (portrait), set by buildQuickPanel
 uint32_t s_frostGen = 0;  // see PanelFrost
 
 void qpMarkStale() { s_qp.stale = true; }
@@ -40,7 +41,7 @@ bool ledUsable() { return ledSettings.enabled && ledPinValid(); }
 // The Volume row: the speaker is on, or the AI agent talks through it.
 bool qpWantVolume() { return audioSettings.enabled || agentAvailable(); }
 
-int qpH() { return QP_H_BASE + (s_qp.volSlider ? QP_ROW : 0); }
+int qpH() { return QP_H_BASE + s_qpChipExtra + (s_qp.volSlider ? QP_ROW : 0); }
 
 uint8_t& lightLevelRef() {
   return ledNightActive() ? ledSettings.nightBrightness : ledSettings.brightness;
@@ -453,12 +454,9 @@ void buildQuickPanel() {
   lv_obj_add_event_cb(s_qp.scrim, onScrim, LV_EVENT_CLICKED, nullptr);
 
   const bool vol = qpWantVolume();
-  const int qh = QP_H_BASE + (vol ? QP_ROW : 0);
   lv_obj_t* box = lv_obj_create(top);
   s_qp.box = box;
   lv_obj_remove_style_all(box);
-  lv_obj_set_size(box, w, qh + QP_LIP);
-  lv_obj_set_pos(box, 0, -(qh + QP_LIP + 8));  // parked above the screen
   lv_obj_set_style_bg_color(box, lv_color_hex(C_PANEL), 0);
   lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(box, 20, 0);
@@ -480,36 +478,44 @@ void buildQuickPanel() {
   s_qp.pc = qpChip(chips);
   s_qp.ha = qpChip(chips);
   s_qp.ip = qpChip(chips);
+  // Narrow screens wrap the chips; room for two rows whatever their text says later.
+  qpUpdateStatus(true);
+  lv_obj_update_layout(chips);
+  s_qpChipExtra = w < 400 ? lv_obj_get_height(s_qp.wifi) + 6 : 0;
+  const int qh = QP_H_BASE + s_qpChipExtra + (vol ? QP_ROW : 0);
+  lv_obj_set_size(box, w, qh + QP_LIP);
+  lv_obj_set_pos(box, 0, -(qh + QP_LIP + 8));  // parked above the screen
 
+  const int y1 = y0 + s_qpChipExtra;  // the rows under the chips
   const int labelW = 108, valW = 46;
   const int slX = 16 + labelW, slW = w - slX - valW - 22;
   s_qp.screenLbl = lv_label_create(box);
-  lv_obj_set_pos(s_qp.screenLbl, 16, y0 + 58);
-  s_qp.screenSlider = qpSlider(box, slX, y0 + 63, slW, C_SCREEN_ACCENT);
+  lv_obj_set_pos(s_qp.screenLbl, 16, y1 + 58);
+  s_qp.screenSlider = qpSlider(box, slX, y1 + 63, slW, C_SCREEN_ACCENT);
   s_qp.screenVal = lv_label_create(box);
-  lv_obj_set_pos(s_qp.screenVal, w - valW - 10, y0 + 58);
+  lv_obj_set_pos(s_qp.screenVal, w - valW - 10, y1 + 58);
   lv_obj_add_event_cb(s_qp.screenSlider, onScreenSlider, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(s_qp.screenSlider, onScreenSlider, LV_EVENT_RELEASED, nullptr);
 
   s_qp.lightLbl = lv_label_create(box);
   lv_label_set_text(s_qp.lightLbl, "Light");
-  lv_obj_set_pos(s_qp.lightLbl, 16, y0 + 98);
-  s_qp.lightSlider = qpSlider(box, slX, y0 + 103, slW, C_LIGHT_ACCENT);
+  lv_obj_set_pos(s_qp.lightLbl, 16, y1 + 98);
+  s_qp.lightSlider = qpSlider(box, slX, y1 + 103, slW, C_LIGHT_ACCENT);
   lv_slider_set_range(s_qp.lightSlider, 0, 255);  // 0 = LED off (or the HA entity off)
   s_qp.lightVal = lv_label_create(box);
-  lv_obj_set_pos(s_qp.lightVal, w - valW - 10, y0 + 98);
+  lv_obj_set_pos(s_qp.lightVal, w - valW - 10, y1 + 98);
   lv_obj_add_event_cb(s_qp.lightSlider, onLightSlider, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(s_qp.lightSlider, onLightSlider, LV_EVENT_RELEASED, nullptr);
 
-  int by = y0 + 132;
+  int by = y1 + 132;
   if (vol) {
     lv_obj_t* volLbl = lv_label_create(box);
     lv_label_set_text(volLbl, "Volume");
-    lv_obj_set_pos(volLbl, 16, y0 + 138);
-    s_qp.volSlider = qpSlider(box, slX, y0 + 143, slW, C_VOLUME_ACCENT);
+    lv_obj_set_pos(volLbl, 16, y1 + 138);
+    s_qp.volSlider = qpSlider(box, slX, y1 + 143, slW, C_VOLUME_ACCENT);
     lv_slider_set_range(s_qp.volSlider, 0, 100);
     s_qp.volVal = lv_label_create(box);
-    lv_obj_set_pos(s_qp.volVal, w - valW - 10, y0 + 138);
+    lv_obj_set_pos(s_qp.volVal, w - valW - 10, y1 + 138);
     lv_obj_add_event_cb(s_qp.volSlider, onVolumeSlider, LV_EVENT_VALUE_CHANGED, nullptr);
     lv_obj_add_event_cb(s_qp.volSlider, onVolumeSlider, LV_EVENT_RELEASED, nullptr);
     by += QP_ROW;
