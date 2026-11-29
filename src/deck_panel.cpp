@@ -70,6 +70,7 @@ struct State {
   Src a = {nullptr, 0, true};
   Src b = {nullptr, 0, true};
   int pageA = 0;
+  int pageB = 1;  // dot index of B; pageA + 1 unless a far page slides in
   int off = 0;
   int lastSentOff = 0;
   bool sentAny = false;
@@ -1556,7 +1557,7 @@ bool decide(Frame& f) {
           s.dotsForce = false;
           s.dotsUntil = now + DOTS_HOLD_US + DOTS_FADE_US;
           int& act = s.kind == KIND_VSTRIP ? s.vActive : s.pageActive;
-          if (s.landing) act = s.pageA + (s.landing > 0 ? 1 : 0);
+          if (s.landing) act = s.landing > 0 ? s.pageB : s.pageA;
         }
       } else {
         const float p = t <= 0 ? 0.0f : (float)t / (float)s.durUs;
@@ -1579,11 +1580,11 @@ bool decide(Frame& f) {
       f.overlayOnly = held && overlayDue && !give;
       if (s.kind == KIND_HSTRIP) {
         f.off = off < 0 ? 0 : (off > w ? w : off);
-        f.dotActive = (uint8_t)(s.pageA + (f.off * 2 >= w ? 1 : 0));
+        f.dotActive = (uint8_t)(f.off * 2 >= w ? s.pageB : s.pageA);
         f.dim = 0;
       } else if (s.kind == KIND_VSTRIP) {
         f.off = off < 0 ? 0 : (off > h ? h : off);
-        f.dotActive = (uint8_t)(s.pageA + (f.off * 2 >= h ? 1 : 0));
+        f.dotActive = (uint8_t)(f.off * 2 >= h ? s.pageB : s.pageA);
         f.dim = 0;
       } else {
         const int ph = f.a.h;
@@ -1870,7 +1871,7 @@ void panelOverlayCaptureRow(const PanelOverlayCapture& capture, uint16_t* row, i
   }
 }
 
-bool compBeginDrag(const Src& a, const Src& b, int off, int pageA, bool vertical) {
+bool compBeginDrag(const Src& a, const Src& b, int off, int pageA, bool vertical, int pageB) {
   bool ok = false;
   portENTER_CRITICAL(&s_mux);
   if (s.mode == COMP_NONE && s.lvLatest >= 0) {
@@ -1881,6 +1882,7 @@ bool compBeginDrag(const Src& a, const Src& b, int off, int pageA, bool vertical
     s.a = a;
     s.b = b;
     s.pageA = pageA;
+    s.pageB = pageB >= 0 ? pageB : pageA + 1;
     s.off = off;
     s.sentAny = false;
     s.landedPending = false;

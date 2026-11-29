@@ -157,9 +157,9 @@ inline uint32_t frameTilesMs(int count) { return count ? FRAME_TILE_MS + (count 
 // Sources stay immutable until panelQuiesce. count == 0 is a picture crossfade.
 bool compBeginFrame(const FrameScene& scene, uint32_t durationMs);
 
-// Page strip, horizontal (columns) or vertical (pages of a column); pageA is
-// the dot index of A on that axis.
-bool compBeginDrag(const Src& a, const Src& b, int off, int pageA, bool vertical);
+// Page strip, horizontal (columns) or vertical (pages of a column); pageA and
+// pageB are the dot indexes of A and B on that axis (-1: pageA + 1).
+bool compBeginDrag(const Src& a, const Src& b, int off, int pageA, bool vertical, int pageB = -1);
 // Vertical: `panel` (panel.h rows, full width) pulled down over `page`, which
 // is dimmed as the panel opens. off = visible panel rows, 0..panel.h.
 bool compBeginPanel(const Src& panel, const Src& page, int off);

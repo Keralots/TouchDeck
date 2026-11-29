@@ -154,6 +154,40 @@ void indevRead(lv_indev_t* indev, lv_indev_data_t* data) {
 
 // --- Navigation -------------------------------------------------------------------------
 void switchTo(int page);
+bool slideTo(int page);
+
+// Under s_mux: the strip from the shown page to `target`, which comes in from
+// side dir; idxA / idxB are the dot indexes of A and B.
+bool beginStripLocked(int target, int dir, bool vertical, int idxCur, int idxTarget, Src& a, Src& b,
+                      int& startOff, int& idxA, int& idxB) {
+  if (!sh.swipeEnabled || sh.owned || sh.panelOpen || sh.modalOpen || target < 0 || !sh.valid[target] ||
+      sh.busy[target])
+    return false;
+  const int cur = sh.active;
+  sh.owned = true;
+  sh.gesture = Shared::GEST_PAGE;
+  sh.target = target;
+  // The live LVGL frame; both carry their page's grid for the cascade.
+  const Src live = {nullptr, 0, true, 0, sh.gridCols[cur], sh.gridTop[cur], sh.gridCuts[cur]};
+  Src img = sh.src[target];
+  img.cols = sh.gridCols[target];
+  img.top = sh.gridTop[target];
+  img.cuts = sh.gridCuts[target];
+  if (dir > 0) {
+    a = live;
+    b = img;
+    startOff = 0;
+    idxA = idxCur;
+    idxB = idxTarget;
+  } else {
+    a = img;
+    b = live;
+    startOff = vertical ? logicalH() : logicalW();
+    idxA = idxTarget;
+    idxB = idxCur;
+  }
+  return true;
+}
 
 // Slide one column (or, vertical, one page of the column) toward dir through
 // the compositor, as a fling would.
@@ -201,7 +235,8 @@ void goToPage(const String& id) {
     const int dc = sh.col[i] - sh.col[a];
     if (dc == 0 && (i - a == 1 || i - a == -1) && slideBy(i - a, true)) return;
     if ((dc == 1 || dc == -1) && sh.colCur[sh.col[i]] == i && slideBy(dc, false)) return;
-    switchTo(i);  // not a neighbour (or images not ready): jump
+    if (slideTo(i)) return;
+    switchTo(i);  // no image for it: jump
     return;
   }
 }
@@ -653,7 +688,7 @@ void refreshOneSnapshot() {
                         a > 0 && sh.col[a - 1] == c ? a - 1 : -1};
   // The shown page swipes from the live frame; only closing the panel slides
   // off its image (showPanel marks it), so then it goes first. Pages further
-  // away jump (goToPage), so their old image stands until they are neighbours.
+  // away get a fresh image when goToPage slides to them, so their old one stands.
   auto near = [&](int p) { return p == a || p == order[0] || p == order[1] || p == order[2] || p == order[3]; };
   auto due = [&](int p) {
     return p >= 0 && s_pages[p].stale && !s_pages[p].wallBake && (p != a || s_qp.open) && (!sh.valid[p] || near(p)) &&
@@ -803,6 +838,34 @@ bool snapPage(int pick) {
   pg.stale = !ok;
   pg.snapMs = s_lastSnapMs = millis();
   return ok;
+}
+
+// Slide from the shown page straight to page i (goToPage further than one
+// gesture): its image is taken first if it is old, about one snapshot of delay.
+bool slideTo(int i) {
+  const int a = sh.active;
+  if (i == a || s_pages[i].wallBake) return false;
+  if (s_pages[i].stale || !sh.valid[i]) {
+    if (s_band.page == i) bandCancel();
+    if (!snapPage(i)) return false;
+  }
+  const int c = sh.col[a], ci = sh.col[i];
+  const bool vertical = c == ci;
+  const int dir = vertical ? (i > a ? 1 : -1) : (ci > c ? 1 : -1);
+  const int idxCur = vertical ? a - sh.colFirst[c] : c;
+  const int idxTarget = vertical ? i - sh.colFirst[c] : ci;
+  Src sa, sb;
+  int so, idxA, idxB;
+  portENTER_CRITICAL(&s_mux);
+  const bool ok = beginStripLocked(i, dir, vertical, idxCur, idxTarget, sa, sb, so, idxA, idxB);
+  portEXIT_CRITICAL(&s_mux);
+  if (!ok) return false;
+  if (!compBeginDrag(sa, sb, so, idxA, vertical, idxB)) {
+    releaseSwipe();
+    return false;
+  }
+  compRelease(dir > 0 ? (vertical ? logicalH() : logicalW()) : 0, SLIDE_MS, (int8_t)dir);
+  return true;
 }
 
 void bakeWallpaperPage(int index) {
@@ -2009,7 +2072,6 @@ bool deckTestPanel(bool open) {
 namespace deck {
 
 bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int& idxA) {
-  bool ok = false;
   portENTER_CRITICAL(&s_mux);
   const int cur = sh.active;
   const int c = cur < sh.count ? sh.col[cur] : 0;
@@ -2024,32 +2086,8 @@ bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int&
     idxCur = c;
     idxTarget = c + dir;
   }
-  if (sh.swipeEnabled && !sh.owned && !sh.panelOpen && !sh.modalOpen &&
-      target >= 0 && sh.valid[target] && !sh.busy[target]) {
-    sh.owned = true;
-    sh.gesture = Shared::GEST_PAGE;
-    sh.target = target;
-    // The live LVGL frame; both carry their page's grid for the cascade.
-    const Src live = {nullptr, 0, true, 0, sh.gridCols[cur], sh.gridTop[cur], sh.gridCuts[cur]};
-    if (dir > 0) {
-      a = live;
-      b = sh.src[target];
-      b.cols = sh.gridCols[target];
-      b.top = sh.gridTop[target];
-      b.cuts = sh.gridCuts[target];
-      startOff = 0;
-      idxA = idxCur;
-    } else {
-      a = sh.src[target];
-      a.cols = sh.gridCols[target];
-      a.top = sh.gridTop[target];
-      a.cuts = sh.gridCuts[target];
-      b = live;
-      startOff = vertical ? logicalH() : logicalW();
-      idxA = idxTarget;
-    }
-    ok = true;
-  }
+  int idxB;
+  const bool ok = deckui::beginStripLocked(target, dir, vertical, idxCur, idxTarget, a, b, startOff, idxA, idxB);
   portEXIT_CRITICAL(&s_mux);
   return ok;
 }
