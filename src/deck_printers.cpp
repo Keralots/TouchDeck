@@ -35,7 +35,7 @@ void printersApply(const DeckConfig& cfg) {
   std::vector<PrinterConn> list;
   std::vector<PrinterHaDef> haList;
   std::vector<String> ids;  // both sources, in config order
-  if (advSettings.printers) {  // else switched off on the Advanced page
+  if (advSettings.printers) {  // else switched off on the General page
     for (const PrinterDef& d : cfg.printers) {
       if (d.ha) {
         haList.push_back({d.id, d.serial});

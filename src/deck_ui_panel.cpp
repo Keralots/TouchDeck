@@ -18,6 +18,8 @@ constexpr uint32_t C_VOLUME_ACCENT = 0x7CC8FF;
 
 // Top bar (page name, WiFi, clock) shown; owner setting, NVS "deckui"/"hdr".
 bool s_header = true;
+bool s_pageDots = true;               // NVS "deckui"/"dots"
+QuickPanelMode s_qpMode = QP_OPEN;    // NVS "deckui"/"qp"
 
 QuickPanel s_qp = {};
 uint32_t s_frostGen = 0;  // see PanelFrost
@@ -629,6 +631,20 @@ void closePanelAnimated() {
     releaseSwipe();
   }
   showPanel(false);  // images not ready: close without the slide
+}
+
+void openPanelAnimated() {
+  if (!s_qp.box || s_qp.open) return;
+  Src panel, page;
+  int so, ph;
+  if (uiTryBeginPanel(true, panel, page, so, ph)) {
+    if (compBeginPanel(panel, page, so)) {
+      compRelease(ph, 240, 1);
+      return;
+    }
+    releaseSwipe();
+  }
+  showPanel(true);
 }
 
 }  // namespace deckui

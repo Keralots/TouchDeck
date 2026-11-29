@@ -19,7 +19,7 @@ bool deckBegin(uint8_t rotation);
 void deckTick();
 // Short message pill above the page dots (loop task only).
 void deckToast(const char* text);
-// The panel has a refresh clock, so animations can run every refresh (Advanced 60 fps options).
+// The panel has a refresh clock, so animations can run every refresh (the 60 fps options under Appearance).
 bool deckRefreshClock();
 // Wake the screen and restart the presence sleep timer (loop task only).
 void deckPresenceWake();
@@ -74,12 +74,19 @@ bool deckRemoveBrand(String& err);
 String deckPrintersJson();
 // Re-read the printers' secrets after the portal stored new ones.
 void deckPrintersReapply();
-// Advanced page switch: printers off drops their connections and hides their
+// General page switch: printers off drops their connections and hides their
 // pages and tiles (deck.json and secrets stay); rebuilds the pages.
 void deckSetPrinters(bool on);
 // Top bar (page name, WiFi, clock) on the tiles pages; persisted.
 void deckSetHeader(bool on);
 bool deckHeaderVisible();
+// Page dots over the pages; persisted.
+void deckSetPageDots(bool on);
+bool deckPageDotsVisible();
+// The quick panel from the top edge: open, behind the PIN (open while none is set), or off.
+enum QuickPanelMode : uint8_t { QP_OPEN = 0, QP_PIN, QP_OFF };
+void deckSetQuickPanel(QuickPanelMode mode);
+QuickPanelMode deckQuickPanel();
 // Bench hook (/api/deck/swipe): run one full slide toward dir (to the next
 // column, or vertical to the next page of the column) as if a finger had
 // flung it. False when that page is not reachable right now.
@@ -134,6 +141,8 @@ bool uiSideEdge(int x);
 // panel height in rows.
 bool uiTryBeginPanel(bool opening, Src& panel, Src& page, int& startOff, int& panelH);
 bool uiPanelIsOpen();
+// Touch task: the quick panel may not be pulled down now; the deck then asks for the PIN.
+bool uiPanelLocked();
 }  // namespace deck
 
 #endif  // DECK_UI_H

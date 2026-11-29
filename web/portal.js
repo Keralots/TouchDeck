@@ -778,6 +778,10 @@
     setCheck("smoothDisplay", adv.smoothDisplay);
     $("smoothDisplayRow").classList.toggle("hidden", !adv.smoothDisplayOption);
     $("fps60Card").classList.toggle("hidden", !adv.fps60);
+    setVal("quickPanel", adv.quickPanel || "open");
+    setCheck("showHeader", adv.header !== false);
+    setCheck("pageDots", adv.dots !== false);
+    if (window.dkHeaderSync) window.dkHeaderSync(adv.header !== false);
     const mqtt = c.mqtt || {};
     setCheck("mqttEnabled", mqtt.enabled);
     setVal("mqttHost", mqtt.host || "");

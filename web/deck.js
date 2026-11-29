@@ -76,7 +76,6 @@
 <div id="dkPrn"></div><div class="dk-row"><button type="button" class="btn" id="dkPrnAdd">+ Add printer</button></div></div>
 <div class="dk-save"><span class="dk-msg" id="dkPrnMsg">No changes</span><button type="button" class="btn btn-accent" id="dkPrnSave">Save to device</button></div></div>
 <div class="card" id="dkPagesCard"><div class="card-head"><h2 class="card-title">Editor</h2></div>
-<label class="check-row standalone" style="margin-bottom:14px"><input type="checkbox" id="dkHeader"><span class="check-box"></span><span class="check-text"><strong>Show the top bar</strong><span class="ct-hint">Page name, WiFi and clock above the tiles. Also switchable in the quick panel on the device.</span></span></label>
 <div class="dk-tabs" id="dkTabs"></div><div id="dkPage"><p class="dk-empty">Loading, please wait...</p></div>
 <div class="dk-save"><span class="dk-msg" id="dkMsg">No changes</span><button type="button" class="btn btn-accent" id="dkSave">Save to device</button></div></div>
 <div class="card"><div class="card-head"><h2 class="card-title">Icons</h2><span class="tag" id="dkIcTag">-</span></div>
@@ -156,6 +155,7 @@
     cover: "#9DB8FF",
   };
   let deck = null,
+    headerOn = true /* the top bar, set on the General page */,
     cur = 0,
     ents = null,
     entMap = {},
@@ -2028,7 +2028,7 @@
     dirty = v;
     $("dkMsg").textContent = $("dkPrnMsg").textContent = v ? "Unsaved changes" : "Saved";
   }
-  /* Printers off (Advanced page, window.snPrn from portal.js): printer pages and
+  /* Printers off (General page, window.snPrn from portal.js): printer pages and
    tiles stay in deck.json but are left out here, as the firmware does. */
   const prnOn = () => !!window.snPrn,
     offT = (t) => t.type === "printer" && !prnOn();
@@ -3212,7 +3212,7 @@
           "/" +
           (2 * x + 1) +
           '/span 2/span 2"></div>';
-    const hd = $("dkHeader").checked ? 30 : 0;
+    const hd = headerOn ? 30 : 0;
     /* Wide windows: grid preview (sticky) left, tile list right; narrow: stacked. */
     h +=
       '<div class="dk-split"><div class="dk-left"><div class="dk-grid' +
@@ -5213,14 +5213,9 @@
     if (e.target === $("dkIcPick")) $("dkIcPick").classList.remove("show");
   };
 
-  $("dkHeader").onchange = async (e) => {
-    const b = new URLSearchParams();
-    b.set("header", e.target.checked ? "1" : "0");
-    try {
-      await api("/api/deck/prefs", { method: "POST", body: b });
-    } catch (x) {
-      alert(x.message);
-    }
+  window.dkHeaderSync = (on) => {
+    if (on === headerOn) return;
+    headerOn = on;
     if (deck) renderPage();
   };
 
@@ -5269,7 +5264,7 @@
       ori = ori || "landscape";
       deck = r.deck;
       deck.pages = deck.pages.filter((p) => p.type !== "metrics");
-      $("dkHeader").checked = r.header !== false;
+      headerOn = r.header !== false;
       render();
     } catch (e) {
       $("dkPage").innerHTML = '<p class="dk-empty">' + esc(e.message) + "</p>";

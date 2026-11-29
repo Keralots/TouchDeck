@@ -148,7 +148,9 @@ void touchTask(void*) {
           // between the pages of a column.
           const bool open = uiPanelIsOpen();
           state = G_PASS;
-          if ((!open && dy > 0 && y0 < EDGE_PX) || (open && dy < 0)) {
+          if (!open && dy > 0 && y0 < EDGE_PX && uiPanelLocked()) {
+            state = G_EAT;
+          } else if ((!open && dy > 0 && y0 < EDGE_PX) || (open && dy < 0)) {
             Src panel, page;
             int so, ph;
             if (uiTryBeginPanel(!open, panel, page, so, ph)) {
