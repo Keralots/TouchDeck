@@ -298,6 +298,7 @@ void shown() {
 void wake() {
   frameCatchUp();
   if (!frameActive()) return;
+  wallpaperWake();
   lv_obj_move_foreground(s_root);  // a rebuild adds pages above it
   free(s_page); free(s_base); free(s_rects); free(s_runs);
   s_page = s_base = nullptr;
@@ -344,6 +345,7 @@ bool enter() {
 }  // namespace
 
 bool frameActive() { return s_state != FRAME_OFF; }
+bool frameIdle() { return s_state == FRAME_IDLE; }
 
 void frameAbort() {
   if (!frameActive()) return;

@@ -65,7 +65,10 @@ void wallInvalidateJobs();
 // rotate false: no automatic change starts and a finished one is dropped;
 // the picture on screen still follows the time of day.
 // makeRoom: called before a job starts, to free PSRAM the UI can rebuild.
-bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeRoom)() = nullptr);
+// hidden: the deck is not seen (photo frame, dark screen): only the night picture
+// and the light follow the clock, and the result goes in at once on wake.
+bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeRoom)() = nullptr,
+              bool hidden = false);
 void wallCommit();
 // The automatic change interval starts again (the photo frame covered the wallpaper).
 void wallRestartTimer();

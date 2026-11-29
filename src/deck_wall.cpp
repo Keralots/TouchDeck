@@ -45,6 +45,7 @@ struct WallJob {
   bool ok, automatic;
   bool redraw;  // the picture on screen again, in its new light: into the loaded buffers
   bool night;   // the night picture: the day one stays current
+  bool hidden;  // made while the deck was not seen: no wait for idle after wake
   ArtTime art;
 };
 WallJob s_job = {};
@@ -936,12 +937,12 @@ void wallGalleryChanged(bool portrait) {
   wallRequest(portrait, next);
 }
 
-bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeRoom)()) {
+bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeRoom)(), bool hidden) {
   const bool p = w < h;
   const uint32_t now = millis();
   if (jobState() == JOB_READY && s_job.redraw) {
     // The buffers hold the new light already, whatever changed meanwhile.
-    if (s_job.ok) return canSwitch && (idle || !s_job.automatic || s_request[p]);
+    if (s_job.ok) return canSwitch && (idle || !s_job.automatic || s_job.hidden || s_request[p]);
     s_retryMs = now;
     discardJob();
   }
@@ -951,7 +952,7 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeR
       if (!s_job.ok) s_retryMs = now;
       discardJob();
     } else {
-      if (!canSwitch || (s_job.automatic && !idle)) return false;
+      if (!canSwitch || (s_job.automatic && !idle && !s_job.hidden)) return false;
       if (!s_job.name[0] || wallExists(p, s_job.name)) return true;
       discardJob();
     }
@@ -959,6 +960,7 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeR
   if (jobState() != JOB_IDLE || dispSettings.theme != THEME_GLASS || !canSwitch) return false;
   if (s_retryMs && now - s_retryMs < 30000) return false;
   initGallery(p);
+  if (s_request[p] && hidden) return false;
   if (s_request[p] && s_automatic[p] && !rotate) s_request[p] = false;
   if (s_request[p] && s_automatic[p] && !idle) return false;
   bool redraw = false, late = false, change = false;
@@ -973,7 +975,7 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeR
       // Night picture in or out, like an automatic change.
       if (!rotate || !idle) return false;
       change = true;
-    } else if (!s_nightOn[p] && rotate && idle && dispSettings.wallEvery &&
+    } else if (!s_nightOn[p] && rotate && idle && !hidden && dispSettings.wallEvery &&
                now - s_changedMs >= (uint32_t)dispSettings.wallEvery * 60000 && wallFiles(p).size() > 1) {
       wallNext(p);
       s_automatic[p] = true;
@@ -996,6 +998,7 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeR
   job.requestId = s_requestId[p];
   job.automatic = redraw ? !late : change || s_automatic[p];
   job.redraw = redraw;
+  job.hidden = hidden;
   job.night = redraw ? s_loadedNight : s_nightOn[p];
   strlcpy(job.name, redraw ? s_loadedName.c_str() : change ? wanted.c_str() : s_requested[p].c_str(), sizeof(job.name));
   job.art = redraw ? art : artTime(job.name, job.night);
