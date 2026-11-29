@@ -148,6 +148,7 @@ static const LangEntry kDe[] = {
   {L_QP_NIGHT, "Nacht"},
   {L_QP_TOP_BAR, "Kopfzeile"},
   {L_QP_EDIT, "Bearbeiten"},
+  {L_QP_SCREEN_OFF, "Aus"},
   {L_QP_OFFLINE, "offline"},
   {L_QP_PC_ONLINE, "PC online"},
   {L_QP_PCS_ONLINE, "PCs online: %d"},

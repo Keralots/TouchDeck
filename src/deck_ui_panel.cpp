@@ -545,7 +545,7 @@ void buildQuickPanel() {
     const String t = String(sym) + "  " + tx(k);
     return wide && textW(t.c_str(), &deck_font_14) <= bw - 16 ? t : String(sym);
   };
-  lv_obj_t* off = qpButton(box, 16, by, bw, cap(LV_SYMBOL_POWER, L_OFF).c_str(), false);
+  lv_obj_t* off = qpButton(box, 16, by, bw, cap(LV_SYMBOL_POWER, L_QP_SCREEN_OFF).c_str(), false);
   lv_obj_add_event_cb(off, onScreenOff, LV_EVENT_CLICKED, nullptr);
   s_qp.nightBtn = qpButton(box, 16 + bw + 10, by, bw, cap(LV_SYMBOL_EYE_CLOSE, L_QP_NIGHT).c_str(), true);
   lv_obj_add_event_cb(s_qp.nightBtn, onNight, LV_EVENT_VALUE_CHANGED, nullptr);

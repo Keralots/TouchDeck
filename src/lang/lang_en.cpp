@@ -150,6 +150,7 @@ static const LangEntry kEn[] = {
   {L_QP_NIGHT, "Night"},
   {L_QP_TOP_BAR, "Top bar"},
   {L_QP_EDIT, "Edit"},
+  {L_QP_SCREEN_OFF, "Off"},
   {L_QP_OFFLINE, "offline"},  // after the WiFi symbol
   {L_QP_PC_ONLINE, "PC online"},
   {L_QP_PCS_ONLINE, "%d PCs online"},

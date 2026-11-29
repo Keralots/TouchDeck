@@ -5,7 +5,8 @@ the quick panel, cards, the clock card, the page editor on the device, rotary en
 print stages, short messages, and the WiFi setup and update screens. The web portal stays in English.
 
 Names that come from Home Assistant, the printer or the PC (entity names, error descriptions published by Bambu
-Lab, track titles) are shown as they arrive.
+Lab, track titles) are shown as they arrive. So are printer connection errors such as "Invalid LAN credentials":
+the portal shows the same text.
 
 ## Adding a language
 
