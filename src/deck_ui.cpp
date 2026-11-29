@@ -641,6 +641,17 @@ void stopGestures() {
   releaseSwipe();
 }
 
+// After stopGestures: the photo frame needs their PSRAM; snapPage takes them again.
+void freePageImages() {
+  bandCancel();
+  for (int i = 0; i < s_built; i++) {
+    if (!s_pages[i].snap) continue;
+    lv_draw_buf_destroy(s_pages[i].snap);
+    s_pages[i].snap = nullptr;
+    s_pages[i].stale = true;
+  }
+}
+
 bool bandRun(uint32_t now);
 bool bandStart(int pick);
 bool s_animDrewPass = false;  // this loop pass drew an animation frame
