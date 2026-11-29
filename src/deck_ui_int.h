@@ -384,6 +384,7 @@ void encoderClimatePreview(const String& entity, float& low, float& high, const 
 #endif
 void collectEntities();
 void stopGestures();
+void freePageImages();
 bool frameActive();
 bool frameIdle();
 void frameAbort();

@@ -325,6 +325,7 @@ bool enter() {
   cardUnderFree();
   fxCardPicFree();
   stopGestures();
+  freePageImages();
   s_width = logicalW();
   s_height = logicalH();
   s_source = wallSource();
