@@ -289,6 +289,18 @@ static void agentSettingsJson(JsonObject o) {
   o["chimes"] = agentSettings.chimes;
 }
 
+static const char* quickPanelName(QuickPanelMode m) {
+  return m == QP_PIN ? "pin" : m == QP_OFF ? "off" : "open";
+}
+
+static bool quickPanelParse(const char* text, QuickPanelMode& out) {
+  if (!strcmp(text, "open")) out = QP_OPEN;
+  else if (!strcmp(text, "pin")) out = QP_PIN;
+  else if (!strcmp(text, "off")) out = QP_OFF;
+  else return false;
+  return true;
+}
+
 static void handleApiConfig() {
   JsonDocument doc(psramJson());
   doc["product"] = PRODUCT_NAME;
@@ -381,6 +393,9 @@ static void handleApiConfig() {
   doc["advanced"]["clock60"] = advSettings.clock60;
   doc["advanced"]["smoothDisplay"] = advSettings.smoothDisplay;
   doc["advanced"]["smoothDisplayOption"] = deck::panelScanRingOption();
+  doc["advanced"]["header"] = deckHeaderVisible();
+  doc["advanced"]["dots"] = deckPageDotsVisible();
+  doc["advanced"]["quickPanel"] = quickPanelName(deckQuickPanel());
   doc["advanced"]["fps60"] = deckRefreshClock();
   printerSettingsJson(doc["printers"].to<JsonObject>());
   mqttConfigJson(doc["mqtt"].to<JsonObject>(), true);
@@ -558,7 +573,11 @@ static void handleConfigExport() {
   out.reserve(out.length() + deckText.length() + 48);
   out += ",\"deck\":{\"header\":";
   out += deckHeaderVisible() ? "true" : "false";
-  out += ",\"config\":";
+  out += ",\"dots\":";
+  out += deckPageDotsVisible() ? "true" : "false";
+  out += ",\"quickPanel\":\"";
+  out += quickPanelName(deckQuickPanel());
+  out += "\",\"config\":";
   out += deckText;
   out += "}}";
   server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -933,6 +952,13 @@ static void handleConfigImport() {
   }
 
   READ_BOOL(deckIn, "header", nextHeader);
+  bool nextDots = true;  // older backups: the defaults
+  if (!deckIn["dots"].isNull()) READ_BOOL(deckIn, "dots", nextDots);
+  QuickPanelMode nextQp = QP_OPEN;
+  if (!deckIn["quickPanel"].isNull() && !quickPanelParse(deckIn["quickPanel"] | "", nextQp)) {
+    sendJsonMessage(400, false, "deck.quickPanel must be open, pin or off");
+    return;
+  }
   bool nextPrinters = false;  // backups from before the Advanced page: the default
   JsonObjectConst advanced = root["advanced"].as<JsonObjectConst>();
   if (!advanced.isNull() && !advanced["printers"].isNull()) READ_BOOL(advanced, "printers", nextPrinters);
@@ -1117,6 +1143,8 @@ static void handleConfigImport() {
   deckEncodersApply();
 #endif
   deckSetHeader(nextHeader);
+  deckSetPageDots(nextDots);
+  deckSetQuickPanel(nextQp);
 
   sendJsonMessage(200, true,
                   "Configuration restored. WiFi credentials were preserved. Restarting.",
@@ -1370,14 +1398,19 @@ static void handleSaveMqtt() {
   sendJsonMessage(200, true, "MQTT settings applied.");
 }
 
+// General page (posts to the old /save/advanced).
 static void handleSaveAdvanced() {
+  QuickPanelMode qp = deckQuickPanel();
+  if (server.hasArg("quickPanel") && !quickPanelParse(server.arg("quickPanel").c_str(), qp)) {
+    sendJsonMessage(400, false, "Unknown quick panel setting");
+    return;
+  }
   deckSetPrinters(server.hasArg("printers"));
-  advSettings.weather60 = server.hasArg("weather60");
-  advSettings.charts60 = server.hasArg("charts60");
-  advSettings.clock60 = server.hasArg("clock60");
-  advSettings.smoothDisplay = server.hasArg("smoothDisplay");
+  deckSetHeader(server.hasArg("header"));
+  deckSetPageDots(server.hasArg("dots"));
+  deckSetQuickPanel(qp);
   saveSettings();
-  sendJsonMessage(200, true, "Advanced settings applied.");
+  sendJsonMessage(200, true, "General settings applied.");
 }
 
 static void handleLedPreview() {
@@ -1821,6 +1854,10 @@ static void handleSaveDisplay() {
   dispSettings.fxToggle = (uint8_t)clampedArg("fxToggle", dispSettings.fxToggle, 0, 5);
   dispSettings.fxPage = (uint8_t)clampedArg("fxPage", dispSettings.fxPage, 0, 4);
   dispSettings.fxCard = (uint8_t)clampedArg("fxCard", dispSettings.fxCard, 0, 3);
+  advSettings.weather60 = server.hasArg("weather60");
+  advSettings.charts60 = server.hasArg("charts60");
+  advSettings.clock60 = server.hasArg("clock60");
+  advSettings.smoothDisplay = server.hasArg("smoothDisplay");
 
   saveSettings();
   if (dispSettings.rotation != oldRotation || dispSettings.theme != oldTheme) applyDisplaySettings();

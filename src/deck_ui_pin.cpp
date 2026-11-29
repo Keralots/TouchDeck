@@ -188,6 +188,33 @@ void tileGuard(TileRt& r, std::function<void(TileRt&)> then) {
   });
 }
 
+// --- The quick panel lock ---------------------------------------------------------
+
+static bool panelAllowed() {
+  return s_qpMode == QP_OPEN || (s_qpMode == QP_PIN && (!pinIsSet() || s_unlocked));
+}
+
+// Mirrors the lock for the touch task and answers a pull-down that hit it.
+static void panelLockTick() {
+  const bool locked = !panelAllowed();
+  portENTER_CRITICAL(&s_mux);
+  const bool was = sh.panelLocked;
+  sh.panelLocked = locked;
+  const bool ask = sh.panelAsk;
+  sh.panelAsk = false;
+  portEXIT_CRITICAL(&s_mux);
+  if (locked && !was && s_qp.open) closePanelAnimated();
+  if (!ask || !locked || s_then) return;
+  if (s_qpMode == QP_OFF) {
+    deckToastShow("The quick panel is off", 2000);
+    return;
+  }
+  pinPadAsk("Quick panel", []() {
+    s_unlocked = true;
+    openPanelAnimated();
+  });
+}
+
 static void tileRelock(uint32_t now, bool dark) {
   const bool card = s_modalCard && s_modalTile >= 0 && s_modalTile < (int)s_tiles.size() &&
                     tileKey(s_tiles[s_modalTile]) == s_openTile;
@@ -219,6 +246,7 @@ void pinTick() {
     // An editor left open would stay usable for the next person.
     if (!editAllowed()) edClose();
   }
+  panelLockTick();
 }
 
 bool deckTestPinKeys(const String& keys) {

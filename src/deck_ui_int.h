@@ -196,6 +196,8 @@ struct Shared {
   bool modalOpen = false;  // detail card up: no swipes or panel
   bool panelValid = false;
   bool panelBusy = false;
+  bool panelLocked = false;  // quick panel off or behind the PIN (deck_ui_pin.cpp)
+  bool panelAsk = false;     // a pull-down hit the lock
   Src panelSrc = {};
   // Slider tiles of the shown page: a touch starting on one is a slider drag,
   // never a page swipe.
@@ -260,7 +262,7 @@ constexpr int SPARK_FRAME_MS = 33;
 // One clock for the animated tiles, so they share a frame: animDue says this
 // loop pass draws one, animMs is the time it shows (see animClockTick).
 extern bool s_animDue, s_animPainted;
-extern bool s_animFastDue;  // every refresh, for the Advanced 60 fps options
+extern bool s_animFastDue;  // every refresh, for the 60 fps options under Appearance
 extern uint32_t s_animMs;
 bool tilesShowing();
 
@@ -406,6 +408,8 @@ void sliderEvent(lv_event_t* e);
 
 // deck_ui_panel.cpp
 extern bool s_header;
+extern bool s_pageDots;
+extern QuickPanelMode s_qpMode;
 extern QuickPanel s_qp;
 void qpMarkStale();
 // The page under the panel changed: also drops a frost being made.
@@ -426,6 +430,7 @@ void hidePanelNow();
 // False when it did nothing (no panel, not stale, frost still on the worker).
 bool refreshPanelSnapshot();
 void closePanelAnimated();
+void openPanelAnimated();
 
 // deck_ui_card.cpp
 extern lv_obj_t* s_modalCard;

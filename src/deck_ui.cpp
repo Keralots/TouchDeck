@@ -487,6 +487,7 @@ void buildPages() {
 }
 
 void setPager(int page) {
+  if (!s_pageDots) return panelSetPager(1, 0, 1, 0);
   const int c = sh.col[page];
   panelSetPager(sh.nCols, c, sh.colLen[c], page - sh.colFirst[c]);
 }
@@ -1321,6 +1322,9 @@ bool deckBegin(uint8_t rotation) {
     Preferences prefs;
     if (prefs.begin("deckui", true)) {
       s_header = prefs.getBool("hdr", true);
+      s_pageDots = prefs.getBool("dots", true);
+      const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
+      s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
       prefs.end();
     }
   }
@@ -1735,6 +1739,32 @@ void deckSetHeader(bool on) {
 
 bool deckHeaderVisible() { return s_header; }
 
+void deckSetPageDots(bool on) {
+  if (!s_disp || on == s_pageDots) return;
+  s_pageDots = on;
+  Preferences prefs;
+  if (prefs.begin("deckui", false)) {
+    prefs.putBool("dots", on);
+    prefs.end();
+  }
+  if (s_count && !s_ed.root) setPager(sh.active);  // the editor shows none
+}
+
+bool deckPageDotsVisible() { return s_pageDots; }
+
+void deckSetQuickPanel(QuickPanelMode mode) {
+  if (!s_disp || mode > QP_OFF || mode == s_qpMode) return;
+  s_qpMode = mode;
+  Preferences prefs;
+  if (prefs.begin("deckui", false)) {
+    prefs.putUChar("qp", mode);
+    prefs.end();
+  }
+  pinTick();  // closes an open panel that is locked now
+}
+
+QuickPanelMode deckQuickPanel() { return s_qpMode; }
+
 bool deckInstallIcons(const char* uploaded, String& err) {
   if (!s_disp) {
     err = "display not running";
@@ -2066,6 +2096,14 @@ bool uiPanelIsOpen() {
   const bool open = sh.panelOpen;
   portEXIT_CRITICAL(&s_mux);
   return open;
+}
+
+bool uiPanelLocked() {
+  portENTER_CRITICAL(&s_mux);
+  const bool locked = sh.panelLocked && sh.swipeEnabled && !sh.modalOpen && !sh.panelOpen;
+  if (locked) sh.panelAsk = true;
+  portEXIT_CRITICAL(&s_mux);
+  return locked;
 }
 
 }  // namespace deck
