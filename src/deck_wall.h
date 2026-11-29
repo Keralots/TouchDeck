@@ -62,12 +62,11 @@ bool wallNext(bool portrait);
 void wallGalleryChanged(bool portrait);
 void wallInvalidateJobs();
 // Poll/start work, then commit only after the UI has stopped gestures.
-// rotate false: no automatic change starts and a finished one is dropped;
-// the picture on screen still follows the time of day.
-// makeRoom: called before a job starts, to free PSRAM the UI can rebuild.
+// makeRoom(picture): called before a job starts, to free PSRAM the UI can rebuild;
+// picture false = only the light of the shown picture is drawn again (small).
 // hidden: the deck is not seen (photo frame, dark screen): only the night picture
 // and the light follow the clock, and the result goes in at once on wake.
-bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeRoom)() = nullptr,
+bool wallPoll(int w, int h, bool idle, bool canSwitch, void (*makeRoom)(bool picture) = nullptr,
               bool hidden = false);
 void wallCommit();
 // The automatic change interval starts again (the photo frame covered the wallpaper).
@@ -92,6 +91,7 @@ uint32_t wallGeneration();
 int wallLiveScene(ArtTime& at, int& dimPct);
 // A new wallpaper or new light is being made or waits to go in.
 bool wallBusy();
+bool wallJobRunning();
 // The picture (RGB565, dimmed for the text on it) and its blurred copy
 // (RGB888, so the glass keeps its precision until wallDither565);
 // nullptr when not loaded.
