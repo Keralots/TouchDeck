@@ -382,10 +382,13 @@ void encoderClimatePreview(const String& entity, float& low, float& high, const 
 void collectEntities();
 void stopGestures();
 bool frameActive();
+bool frameIdle();
 void frameAbort();
 bool frameSleep(bool sleep);
 void frameTick();
 void frameCatchUp();
+void tickWallpaper(bool underFrame);
+void wallpaperWake();
 void presenceTick();
 void presenceWake();
 void presenceRestart();

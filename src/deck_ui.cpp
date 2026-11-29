@@ -816,12 +816,13 @@ void bakeWallpaperPage(int index) {
   Serial.printf("Deck: wallpaper page %d bake %lu ms\n", index, (unsigned long)(millis() - start));
 }
 
-void tickWallpaper() {
+// underFrame: the photo frame covers the pages; with the screen dark the deck is not seen either.
+void tickWallpaper(bool underFrame) {
+  const bool hidden = underFrame || displaySleepingForTouch() || manualDisplayOff() || !currentBacklightLevel();
   const bool safe = s_count && s_theme == THEME_GLASS && getScreenState() == SCREEN_DECK &&
-                    !displaySleepingForTouch() && !manualDisplayOff() && currentBacklightLevel() &&
                     !touchIsDown() && !s_qp.open && !s_modalCard && !s_ed.root &&
                     s_ed.pending == EditState::P_NONE && compMode() == COMP_NONE && !sh.owned;
-  const bool idle = millis() - touchLastActivity() >= WALL_IDLE_MS;
+  const bool idle = hidden || millis() - touchLastActivity() >= WALL_IDLE_MS;
   // On small PSRAM boards printer pages leave too little for a reliable change.
   const bool rotate = !(BOARD_WALL_PRINTER_PAUSE && s_prnPagesUp);
   bool baking = false;
@@ -832,11 +833,14 @@ void tickWallpaper() {
     cardUnderFree();
     fxCardPicFree();
   };
-  if (wallPoll(logicalW(), logicalH(), idle, safe && !baking, rotate, makeRoom)) {
+  if (wallPoll(logicalW(), logicalH(), idle, safe && !baking, rotate, makeRoom, hidden)) {
+    s_frameSync = underFrame;  // the frame stays up
     stopGestures();
+    s_frameSync = false;
     for (int i = 0; i < s_count; i++) s_pages[i].stale = true;
     // A touch may have started while the compositor was being quiesced.
-    if (!wallPoll(logicalW(), logicalH(), millis() - touchLastActivity() >= WALL_IDLE_MS, !touchIsDown(), rotate))
+    if (!wallPoll(logicalW(), logicalH(), hidden || millis() - touchLastActivity() >= WALL_IDLE_MS, !touchIsDown(),
+                  rotate, nullptr, hidden))
       return;
     glassBakeStop();
     wallCommit();
@@ -875,6 +879,13 @@ void tickWallpaper() {
   if (glassBakeStart(next)) return;
   bakeWallpaperPage(next);
   shown(next);
+}
+
+// Frame wake: the page that flies back in shows the wallpaper made under the picture.
+void wallpaperWake() {
+  if (s_theme != THEME_GLASS || sh.active >= s_built || !s_pages[sh.active].wallBake) return;
+  glassBakeStop();
+  bakeWallpaperPage(sh.active);
 }
 
 // The colon of the shown page's clocks blinks with the second; other pages
@@ -1442,6 +1453,7 @@ void deckTick() {
     printerWatch();
     frameTick();
     if (!compOwnsScreen()) {
+      if (frameIdle()) tickWallpaper(true);
       dailyBarSync();
       lv_timer_handler();
     }
@@ -1457,7 +1469,7 @@ void deckTick() {
     t = n;
   };
   if (s_ed.pending != EditState::P_NONE) edFinish();
-  tickWallpaper();
+  tickWallpaper(false);
   dailyBarSync();
   updateHeaders();
   blinkClocks();
