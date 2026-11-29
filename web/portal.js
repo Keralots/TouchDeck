@@ -782,6 +782,7 @@
       .join("");
     setVal("language", adv.language || "en");
     setCheck("showHeader", adv.header !== false);
+    setVal("headerWas", adv.header !== false ? "1" : "0");
     setCheck("pageDots", adv.dots !== false);
     if (window.dkHeaderSync) window.dkHeaderSync(adv.header !== false);
     const mqtt = c.mqtt || {};
