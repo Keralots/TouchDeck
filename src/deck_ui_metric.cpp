@@ -8,8 +8,11 @@ constexpr float SPARK_LINE = 2.0f;  // line thickness, px
 constexpr float SPARK_EASE_MS = 250.0f;
 constexpr int SPARK_MAX_W = MAX_DIM;  // a full-width chart
 
-constexpr float SPARK_SYNC_MS = 400.0f;
-constexpr int SPARK_SPAN = PC_HISTORY_LEN - 2;  // sample intervals across the chart
+constexpr float SPARK_SYNC_MS = 1500.0f;
+// The glide trails the packet clock by this much (samples), so a late packet
+// never finds it waiting at the newest sample.
+constexpr float SPARK_LAG = 0.2f;
+constexpr int SPARK_SPAN = PC_HISTORY_LEN - 3;  // sample intervals across the chart, room for the lag
 
 uint32_t s_sparkPaintMs = 0;  // last glide frame of the shown page
 
@@ -143,18 +146,23 @@ bool sparkStep(Spark& s, int w, int h, uint32_t now, bool ease, uint32_t dtMs) {
     s.viewLo += (s.lo - s.viewLo) * a;
     s.viewHi += (s.hi - s.viewHi) * a;
   }
-  // The packet clock says one sample behind the newest at arrival, the newest
-  // one interval later; the glide runs at that rate and eases onto it.
-  const float target = std::min(0.0f, -1.0f + (float)(now - s.rxMs) / (float)s.gapMs);
-  if (!dispSettings.smoothCharts || s.n < 3) s.off = 0;
-  else if (!ease) s.off = target;
-  else s.off += std::max(0.0f, (float)dtMs / (float)s.gapMs + (target - s.off) * std::min(1.0f, (float)dtMs / SPARK_SYNC_MS));
+  // The packet clock says one sample (plus the lag) behind the newest at
+  // arrival; the glide runs at that rate and eases onto it.
+  const float target = std::min(0.0f, -1.0f - SPARK_LAG + (float)(now - s.rxMs) / (float)s.gapMs);
+  if (!dispSettings.smoothCharts || s.n < 3) {
+    s.off = 0;
+  } else if (!ease) {
+    s.off = target;
+  } else {
+    const float run = (float)dtMs / (float)s.gapMs;
+    s.off += std::max(0.0f, run + (target - s.off - run) * std::min(1.0f, (float)dtMs / SPARK_SYNC_MS));
+  }
   s.off = std::min(s.off, 0.0f);
   danim(DA_SPARK, (int32_t)(s.off * 1e4f), (int32_t)(target * 1e4f), (int32_t)dtMs | (ease ? 0 : 0x40000000),
         (int32_t)(((uintptr_t)&s >> 4) & 0xffff));
-  // Left edge on data, once a spare sample allows: with none it would push
-  // the glide a whole sample ahead of the packet clock.
-  if (s.n >= SPARK_SPAN + 2) s.off = std::max(s.off, (float)(SPARK_SPAN + 1 - s.n));
+  // Left edge on data, once spare samples allow: with fewer it would push
+  // the glide ahead of the packet clock and the lag.
+  if (s.n >= SPARK_SPAN + 3) s.off = std::max(s.off, (float)(SPARK_SPAN + 1 - s.n));
   const int32_t key = (int32_t)floorf(s.off * (float)(w - 1) / SPARK_SPAN * 4);
   const float tol = (s.hi - s.lo) / 400;
   if (!s.dirty && key == s.key && fabsf(s.viewLo - s.paintLo) <= tol && fabsf(s.viewHi - s.paintHi) <= tol)
@@ -231,7 +239,7 @@ bool sparkFeed(TileRt& r, const PcSource& pc, const SlotHistory& hs, int n, floa
     } else {
       for (int i = 0; i < n; i++) s.v[i] = sparkSample(hs, i, i ? s.v[i - 1] : 0.0f);
       s.n = (uint8_t)n;
-      s.off = -1;
+      s.off = -1 - SPARK_LAG;
     }
     s.head = hs.head;
     s.cnt = hs.count;
