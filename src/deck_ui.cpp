@@ -96,7 +96,8 @@ portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 Shared sh;
 int s_zonesPage = -1;     // page the zones were taken from
 bool s_zonesDirty = true;  // tiles rebuilt or moved: take them again
-static bool s_prnPagesUp = false;  // a printer page is built: no automatic wallpaper change
+static bool s_prnPagesUp = false;  // a printer page is built
+static bool s_wallRoom = false;    // page images freed for a wallpaper job
 
 // --- LVGL glue ---------------------------------------------------------------------
 uint32_t tickCb() { return panelFrameClockMs(); }
@@ -675,6 +676,8 @@ bool passBusy(uint32_t now) {
 
 void refreshOneSnapshot() {
   if (touchIsDown() || compMode() != COMP_NONE) return;
+  if (s_wallRoom && wallJobRunning()) return;  // its buffers are being allocated
+  s_wallRoom = false;
   const uint32_t now = millis();
   if (!s_qp.open && passBusy(now)) return;
   if (bandRun(now)) return;
@@ -898,24 +901,29 @@ void tickWallpaper(bool underFrame) {
                     !touchIsDown() && !s_qp.open && !s_modalCard && !s_ed.root &&
                     s_ed.pending == EditState::P_NONE && compMode() == COMP_NONE && !sh.owned;
   const bool idle = hidden || millis() - touchLastActivity() >= WALL_IDLE_MS;
-  // On small PSRAM boards printer pages leave too little for a reliable change.
-  const bool rotate = !(BOARD_WALL_PRINTER_PAUSE && s_prnPagesUp);
   bool baking = false;
   for (int i = 0; i < s_built; i++) baking |= s_pages[i].wallBake;
   // A job starts only when safe: no card is open, so its two screen sized
   // buffers can make room for the new wallpaper.
-  auto makeRoom = [] {
+  auto makeRoom = [](bool picture) {
     cardUnderFree();
     fxCardPicFree();
+    // Small PSRAM with printer pages up: the new picture needs the page images' room.
+    // The commit invalidates them anyway; under the frame they are freed already.
+    if (picture && BOARD_WALL_ROOM_FROM_PAGES && s_prnPagesUp && !frameActive()) {
+      stopGestures();
+      freePageImages();
+      s_wallRoom = true;
+    }
   };
-  if (wallPoll(logicalW(), logicalH(), idle, safe && !baking, rotate, makeRoom, hidden)) {
+  if (wallPoll(logicalW(), logicalH(), idle, safe && !baking, makeRoom, hidden)) {
     s_frameSync = underFrame;  // the frame stays up
     stopGestures();
     s_frameSync = false;
     for (int i = 0; i < s_count; i++) s_pages[i].stale = true;
     // A touch may have started while the compositor was being quiesced.
     if (!wallPoll(logicalW(), logicalH(), hidden || millis() - touchLastActivity() >= WALL_IDLE_MS, !touchIsDown(),
-                  rotate, nullptr, hidden))
+                  nullptr, hidden))
       return;
     glassBakeStop();
     wallCommit();

@@ -719,6 +719,7 @@ const lv_image_dsc_t* wallBlur() { return s_blur ? &s_blurDsc : nullptr; }
 uint32_t wallGeneration() { return s_generation; }
 
 bool wallBusy() { return jobState() != JOB_IDLE; }
+bool wallJobRunning() { return jobState() == JOB_RUNNING; }
 
 int wallLiveScene(ArtTime& at, int& dimPct) {
   if (!s_sharp || (jobState() != JOB_IDLE && s_job.redraw)) return -1;
@@ -940,7 +941,7 @@ void wallGalleryChanged(bool portrait) {
   wallRequest(portrait, next);
 }
 
-bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeRoom)(), bool hidden) {
+bool wallPoll(int w, int h, bool idle, bool canSwitch, void (*makeRoom)(bool picture), bool hidden) {
   const bool p = w < h;
   const uint32_t now = millis();
   if (jobState() == JOB_READY && s_job.redraw) {
@@ -951,7 +952,7 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeR
   }
   if (jobState() == JOB_READY) {
     if (s_job.epoch != s_epoch || s_job.requestId != s_requestId[p] || s_job.settings != settingsKey() ||
-        s_job.w != w || s_job.h != h || !s_job.ok || (s_job.automatic && !rotate) || s_job.night != s_nightOn[p]) {
+        s_job.w != w || s_job.h != h || !s_job.ok || s_job.night != s_nightOn[p]) {
       if (!s_job.ok) s_retryMs = now;
       discardJob();
     } else {
@@ -964,7 +965,6 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeR
   if (s_retryMs && now - s_retryMs < 30000) return false;
   initGallery(p);
   if (s_request[p] && hidden) return false;
-  if (s_request[p] && s_automatic[p] && !rotate) s_request[p] = false;
   if (s_request[p] && s_automatic[p] && !idle) return false;
   bool redraw = false, late = false, change = false;
   ArtTime art = {};
@@ -976,9 +976,9 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeR
     wanted = wantedName(p);
     if ((s_nightOn[p] || s_loadedNight) && s_loadedName != wanted && wallExists(p, wanted)) {
       // Night picture in or out, like an automatic change.
-      if (!rotate || !idle) return false;
+      if (!idle) return false;
       change = true;
-    } else if (!s_nightOn[p] && rotate && idle && !hidden && dispSettings.wallEvery &&
+    } else if (!s_nightOn[p] && idle && !hidden && dispSettings.wallEvery &&
                now - s_changedMs >= (uint32_t)dispSettings.wallEvery * 60000 && wallFiles(p).size() > 1) {
       wallNext(p);
       s_automatic[p] = true;
@@ -990,7 +990,7 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, bool rotate, void (*makeR
       if (!redraw || !(idle || late)) return false;
     }
   }
-  if (makeRoom) makeRoom();
+  if (makeRoom) makeRoom(!redraw);
   WallJob job = {};
   job.w = w;
   job.h = h;

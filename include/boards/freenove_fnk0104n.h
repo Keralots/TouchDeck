@@ -40,7 +40,7 @@
 #define BOARD_GRID_PICK_PORTRAIT_ROWS 6
 #define BOARD_MAX_PAGE_TILES 24
 #define BOARD_MEDIA_ART_MAX 200
-#define BOARD_WALL_PRINTER_PAUSE 1  // same 8 MB PSRAM as the Guition
+#define BOARD_WALL_ROOM_FROM_PAGES 1  // same 8 MB PSRAM as the Guition
 
 // --- Touch: ST77922 TDDI over I2C, polled (deck_touch_st77922.cpp) ---
 // 16-bit register addressing, address 0x55. INT and RST are wired on the board
