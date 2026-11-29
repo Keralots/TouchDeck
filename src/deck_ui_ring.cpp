@@ -155,9 +155,55 @@ void ringStroke(lv_layer_t* L, const Ring& c, int ox, int oy, float d0, float d1
   }
 }
 
+// Discs at a sub-pixel offset as A8 coverage, made once per radius and offset
+// and never changed, so queued draw tasks can keep pointing at them.
+constexpr int DISC_Q = 8;  // offset steps per pixel
+struct Disc {
+  int16_t ri;
+  uint8_t qx, qy;
+  lv_draw_buf_t* buf;
+};
+static Disc s_disc[128];
+static int s_discN = 0;
+
+static const lv_draw_buf_t* disc(int ri, int qx, int qy) {
+  for (int i = 0; i < s_discN; i++)
+    if (s_disc[i].ri == ri && s_disc[i].qx == qx && s_disc[i].qy == qy) return s_disc[i].buf;
+  if (s_discN == (int)(sizeof(s_disc) / sizeof(s_disc[0]))) return nullptr;
+  const int S = ri + 2, n = 2 * S + 1;
+  lv_draw_buf_t* b = lv_draw_buf_create(n, n, LV_COLOR_FORMAT_A8, 0);
+  if (!b) return nullptr;
+  const float R = ri + 0.5f, cx = S + (float)qx / DISC_Q, cy = S + (float)qy / DISC_Q;
+  for (int y = 0; y < n; y++) {
+    uint8_t* row = b->data + y * b->header.stride;
+    for (int x = 0; x < n; x++) row[x] = (uint8_t)(clampf(R + 0.5f - hypotf(x - cx, y - cy), 0, 1) * 255);
+  }
+  s_disc[s_discN++] = {(int16_t)ri, (uint8_t)qx, (uint8_t)qy, b};
+  return b;
+}
+
+// The size of an LVGL circle of radius r, at a sub-pixel centre so a slow head glides.
 static void dot(lv_layer_t* L, float x, float y, float r, lv_color_t col, lv_opa_t opa) {
-  const int ri = LV_MAX(1, (int)lroundf(r)), cx = (int)lroundf(x), cy = (int)lroundf(y);
-  fillRect(L, {cx - ri, cy - ri, cx + ri, cy + ri}, col, LV_RADIUS_CIRCLE, opa);
+  const int ri = LV_MAX(1, (int)lroundf(r)), S = ri + 2;
+  int bx = (int)floorf(x), by = (int)floorf(y);
+  int qx = (int)lroundf((x - bx) * DISC_Q), qy = (int)lroundf((y - by) * DISC_Q);
+  if (qx == DISC_Q) qx = 0, bx++;
+  if (qy == DISC_Q) qy = 0, by++;
+  const lv_area_t a = {bx - S, by - S, bx + S, by + S};
+  if (!areaHits(a, L->_clip_area)) return;
+  const lv_draw_buf_t* b = disc(ri, qx, qy);
+  if (!b) {
+    const int cx = (int)lroundf(x), cy = (int)lroundf(y);
+    fillRect(L, {cx - ri, cy - ri, cx + ri, cy + ri}, col, LV_RADIUS_CIRCLE, opa);
+    return;
+  }
+  lv_draw_image_dsc_t d;
+  lv_draw_image_dsc_init(&d);
+  d.src = b;
+  d.recolor = col;
+  d.recolor_opa = LV_OPA_COVER;
+  d.opa = opa;
+  lv_draw_image(L, &d, &a);
 }
 
 // A gradient on the sides, steps on the arcs.

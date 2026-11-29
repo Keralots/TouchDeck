@@ -10,6 +10,7 @@ enum : uint8_t {
   DA_WX = 4,       // weather icon frame: a=animation ms, b=1 every second refresh / 2 every refresh
   DA_LVFLUSH = 5,  // LVGL frame handed to the panel: a=buffer
   DA_AREA = 7,     // LVGL area drawn: a=x1 | y1 << 16, b=x2 | y2 << 16
+  DA_RING = 8,     // Orbit clock head moved: a=head px*100, b=frame ms, c=frame ms minus loop ms, d=ring px
 };
 
 void danim(uint8_t type, int32_t a = 0, int32_t b = 0, int32_t c = 0, int32_t d = 0);

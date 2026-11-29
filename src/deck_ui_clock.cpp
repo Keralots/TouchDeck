@@ -38,7 +38,7 @@ struct ClockFx : Ring {
   int16_t dateY, dateW;  // date line box top, -1 = no date; its width
   lv_area_t timeArea;
   // Orbit.
-  int32_t head;    // px along the ring as last drawn, -1 = none yet
+  float head;      // px along the ring as last drawn, < 0 = none yet
   int32_t minute;  // epoch minute last applied while shown
 };
 
@@ -191,7 +191,7 @@ static bool outlined(const ClockFx& c) {
 static void drawRing(lv_layer_t* L, const ClockFx& c, int ox, int oy, lv_color_t text) {
   const lv_color_t acc = lv_color_hex(c.accent);
   if (!outlined(c)) ringStroke(L, c, ox, oy, 0, c.len, LV_MAX(1, c.lw / 2), text, LV_OPA_20);
-  const float head = c.head < 0 ? 0 : (float)c.head;
+  const float head = c.head < 0 ? 0 : c.head;
   const float tail = LV_MIN(head, c.len * TAIL_PART);
   ringStroke(L, c, ox, oy, 0, head - tail, c.lw, acc, LV_OPA_40);
   ringTail(L, c, ox, oy, head - tail, head, acc);
@@ -558,6 +558,13 @@ void clockFxTick() {
   const bool showing = tilesShowing();
   struct timeval tv;
   gettimeofday(&tv, nullptr);
+  // The time on the glass: this frame shows at now, a refresh or two ahead of the loop.
+  const int32_t lead = (int32_t)(now - millis());
+  if (lead > -100 && lead < 200) {
+    const int64_t us = (int64_t)tv.tv_usec + lead * 1000;
+    tv.tv_sec += (time_t)(us >= 1000000 ? 1 : us < 0 ? -1 : 0);
+    tv.tv_usec = (suseconds_t)(us >= 1000000 ? us - 1000000 : us < 0 ? us + 1000000 : us);
+  }
   const bool synced = tv.tv_sec >= 1609459200;
   const bool lit = !synced || tv.tv_usec < 500000;
   bool painted = false;
@@ -616,8 +623,8 @@ void clockFxTick() {
     if (synced && c->len > 0) {
       float sec = (float)(tv.tv_sec % 60) + tv.tv_usec / 1e6f;
       if (c->tick) sec = floorf(sec) + easeOutCubic(clampf((sec - floorf(sec)) / 0.3f, 0, 1));
-      const int32_t head = (int32_t)(sec / 60 * c->len);
-      if (head != c->head) {
+      const float head = sec / 60 * c->len;
+      if (c->head < 0 || fabsf(head - c->head) >= 1.0f / 8) {
         const float tail = c->len * TAIL_PART;
         if (c->head < 0 || head < c->head || head - c->head > c->len / 4)
           ringInvalidate(c->obj, *c, 0, c->len);
@@ -625,6 +632,7 @@ void clockFxTick() {
           ringInvalidate(c->obj, *c, c->head - tail - 2, head + 1);
         c->head = head;
         painted = true;
+        danim(DA_RING, (int32_t)(head * 100), (int32_t)now, lead, (int32_t)c->len);
       }
     }
   }
