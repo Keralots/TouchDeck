@@ -1426,7 +1426,9 @@ static void handleSaveAdvanced() {
     return;
   }
   deckSetPrinters(server.hasArg("printers"));
-  deckSetHeader(server.hasArg("header"));
+  // headerWas: the value the portal loaded; untouched, it must not undo a quick panel switch.
+  const bool header = server.hasArg("header");
+  if (!server.hasArg("headerWas") || header != (server.arg("headerWas") == "1")) deckSetHeader(header);
   deckSetPageDots(server.hasArg("dots"));
   deckSetQuickPanel(qp);
   if (server.hasArg("language")) deckSetLanguage(server.arg("language").c_str());
