@@ -165,6 +165,7 @@
     dirty = false,
     pickFor = -1,
     pickAuto = false,
+    pickKeep = false,
     dom = "",
     pcm = [],
     ori = null,
@@ -1480,6 +1481,30 @@
     if (RISKY.includes(c[0])) t.confirm = "always";
     else if (old && RISKY.includes(old[0]) && t.confirm === "always") delete t.confirm;
   }
+  const pageName = (id) => {
+    const q = pages().find((x) => x.id === id);
+    return q ? q.name || q.id : id;
+  };
+  /* What a tap or hold does, for the tile row. */
+  function actText(a) {
+    if (a.action === "page") return "open page " + pageName(a.page);
+    if (a.action === "more-info") return "open its card";
+    if (a.action === "http") return "HTTP " + (a.method || "GET") + " " + (a.url || "");
+    if (a.action === "pc") return "PC " + (PCCMD.find((c) => c[0] === a.cmd) || [0, a.cmd])[1];
+    if (a.action === "call-service") return "service " + a.domain + "." + a.service;
+    return a.action === "none" ? "nothing" : a.action || "";
+  }
+  /* Labels and icons the editor set itself; a user's own stay when the action changes. */
+  const PAGE_ICON = "mdi:chevron-right";
+  const autoLabel = (t) =>
+    !t.label || t.label === "HTTP" || PCCMD.some((c) => c[1] === t.label) || pages().some((q) => (q.name || q.id) === t.label);
+  const autoIcon = (t) =>
+    !t.icon || t.icon === "mdi:web" || t.icon === PAGE_ICON || PCCMD.some((c) => "mdi:" + c[2] === t.icon);
+  function pageAuto(t) {
+    if (t.entity || !t.tap || t.tap.action !== "page") return;
+    if (autoLabel(t)) t.label = pageName(t.tap.page);
+    if (autoIcon(t)) t.icon = PAGE_ICON;
+  }
   const tapName = (a) =>
     a.action === "page"
       ? "Open page " + a.page
@@ -1627,6 +1652,20 @@
         (kk === "keep" ? opt("keep", tapName(tp), true) : "") +
         "</select></div>";
       if (kk === "page") h += pageField(t, i, "tap");
+      if (t.type === "action") {
+        const en = t.entity && entMap[t.entity];
+        const ha = kk === "" || kk === "toggle" || kk === "more-info";
+        h +=
+          '<div class="field">' +
+          lbl("Entity", ha ? "" : "Optional with this action.") +
+          '<div class="dk-row" style="margin:0;flex-wrap:nowrap"><span class="dk-tsub" style="margin:0;flex:1">' +
+          esc(t.entity ? (en && en.name ? en.name + " (" + t.entity + ")" : t.entity) : "None") +
+          '</span><button type="button" class="btn" data-ep="' +
+          i +
+          '">Choose</button>' +
+          (t.entity ? '<button type="button" class="btn" data-ex="' + i + '" title="Remove">&#215;</button>' : "") +
+          "</div></div>";
+      }
       if (kk === "pc") {
         wideAct = true;
         const tg = pcs.find((x) => x.id === (tp.pc || "")) || (!tp.pc && pcs[0]);
@@ -3278,6 +3317,9 @@
           const en = entMap[t.entity];
           const nm = en && en.name ? en.name : t.entity || (isHttpSensor(t) ? "HTTP sensor" : "No entity");
           const cp = iconOptional(t) ? iconCp(t.icon) : tileCp(t);
+          const acts = isHttpSensor(t)
+            ? ""
+            : [t.tap && "Tap: " + actText(t.tap), t.hold && "Hold: " + actText(t.hold)].filter(Boolean).join(" \u00b7 ");
           return (
             '<div class="dk-tile' +
             (i === sel ? " sel" : "") +
@@ -3300,16 +3342,12 @@
             '"><div class="dk-tsub">' +
             esc(
               t.entity ||
-                (isHttpSensor(t)
-                  ? "HTTP sensor" + (t.http.path ? ": " + t.http.path : "")
-                  : isHttp(t)
-                    ? "HTTP " + (t.tap.method || "GET") + " " + (t.tap.url || "")
-                    : isPcCmd(t)
-                      ? "PC command: " + (PCCMD.find((c) => c[0] === t.tap.cmd) || [0, t.tap.cmd])[1]
-                      : "no entity"),
+                (isHttpSensor(t) ? "HTTP sensor" + (t.http.path ? ": " + t.http.path : "") : acts || "no entity"),
             ) +
             (en && en.state ? " - " + esc(en.state) + (en.unit ? " " + esc(en.unit) : "") : "") +
-            "</div></div>" +
+            "</div>" +
+            (t.entity && acts ? '<div class="dk-tsub" style="margin-top:2px">' + esc(acts) + "</div>" : "") +
+            "</div>" +
             '<div class="dk-tact">' +
             (isHttpSensor(t)
               ? "<span>HTTP sensor</span>"
@@ -3332,7 +3370,9 @@
                   : "") +
                 "</select>") +
             sizeSel(t, i) +
-            (isHttpSensor(t) ? "" : '<button type="button" class="btn" data-e="' + i + '">Entity</button>') +
+            (isHttpSensor(t) || t.type === "action"
+              ? ""
+              : '<button type="button" class="btn" data-e="' + i + '">Entity</button>') +
             '<button type="button" class="btn' +
             (i === more ? " on" : "") +
             '" data-mo="' +
@@ -3690,6 +3730,15 @@
         }),
     );
     el.querySelectorAll("[data-e]").forEach((x) => (x.onclick = () => openPicker(+x.dataset.e)));
+    el.querySelectorAll("[data-ep]").forEach((x) => (x.onclick = () => openPicker(+x.dataset.ep, false, true)));
+    el.querySelectorAll("[data-ex]").forEach(
+      (x) =>
+        (x.onclick = () => {
+          delete p.tiles[+x.dataset.ex].entity;
+          setDirty(true);
+          renderPage();
+        }),
+    );
     el.querySelectorAll("[data-ic]").forEach((x) => (x.onclick = () => openIcons(+x.dataset.ic)));
     el.querySelectorAll("[data-u]").forEach(
       (x) =>
@@ -3818,8 +3867,11 @@
     el.querySelectorAll("[data-apg]").forEach(
       (x) =>
         (x.onchange = (e) => {
-          p.tiles[+x.dataset.apg][x.dataset.akey].page = e.target.value;
+          const t = p.tiles[+x.dataset.apg];
+          t[x.dataset.akey].page = e.target.value;
+          pageAuto(t);
           setDirty(true);
+          renderPage();
         }),
     );
     el.querySelectorAll("[data-tg]").forEach(
@@ -4314,12 +4366,20 @@
           const t = tapOf(x),
             v = e.target.value;
           if (v === "keep") return;
+          if (!t.entity) {
+            if (autoLabel(t)) delete t.label;
+            if (autoIcon(t)) delete t.icon;
+          }
           if (HA_ACTS.some((a) => a[0] === v)) setAct(t, "tap", v);
-          else if (v === "http") t.tap = { action: "http", method: "GET", url: "http://" };
-          else if (v === "pc") {
+          else if (v === "http") {
+            t.tap = { action: "http", method: "GET", url: "http://" };
+            if (!t.entity && !t.label) t.label = "HTTP";
+            if (!t.entity && !t.icon) t.icon = "mdi:web";
+          } else if (v === "pc") {
             delete t.tap;
             pcCmdSet(t, "media_play_pause");
           } else delete t.tap;
+          pageAuto(t);
           setDirty(true);
           renderPage();
         }),
@@ -4606,9 +4666,10 @@
     $("dkEnts").innerHTML = typed + rows;
     bindEnts();
   }
-  async function openPicker(i, auto) {
+  async function openPicker(i, auto, keep) {
     pickFor = i;
     pickAuto = !!auto;
+    pickKeep = !!keep;
     const pt = i >= 0 ? pages()[cur].tiles[i] : null;
     if (pt && pt.type === "media") {
       domBefore = dom; // only this picker is limited to players
@@ -4650,6 +4711,11 @@
       p.tiles[pickFor].entity = id;
       if (pickAuto) p.tiles[pickFor].auto = true;
       if (!p.tiles[pickFor].auto) delete p.tiles[pickFor].pc;
+    } else if (pickKeep) {
+      const t = p.tiles[pickFor];
+      t.entity = id;
+      if (autoLabel(t) && !(t.tap && t.tap.action === "page")) delete t.label;
+      if (autoIcon(t) && !(t.tap && t.tap.action === "page")) delete t.icon;
     } else {
       const t = p.tiles[pickFor];
       t.entity = id;
