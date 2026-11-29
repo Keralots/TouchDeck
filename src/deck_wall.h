@@ -90,6 +90,8 @@ uint32_t wallGeneration();
 // The built-in scene on screen and the light and dim it was drawn with;
 // -1 for a photo, or while the scene is being redrawn in place.
 int wallLiveScene(ArtTime& at, int& dimPct);
+// A new wallpaper or new light is being made or waits to go in.
+bool wallBusy();
 // The picture (RGB565, dimmed for the text on it) and its blurred copy
 // (RGB888, so the glass keeps its precision until wallDither565);
 // nullptr when not loaded.

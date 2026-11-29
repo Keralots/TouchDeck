@@ -16,7 +16,7 @@ lv_obj_t *s_root = nullptr, *s_clockBox = nullptr, *s_clockTime = nullptr, *s_cl
 lv_image_dsc_t s_pictureDsc = {};
 lv_draw_buf_t s_clockBuf = {};
 uint32_t* s_clockPixels = nullptr;
-uint32_t s_changed = 0, s_clockCheck = 0, s_retry = 0, s_epoch = 0, s_galleryCheck = 0;
+uint32_t s_changed = 0, s_clockCheck = 0, s_retry = 0, s_epoch = 0, s_galleryCheck = 0, s_wakeWait = 0;
 bool s_bench = false, s_tried = false, s_nextNow = false, s_night = false;
 uint8_t s_source = 0;
 String s_name, s_nextName, s_error;
@@ -296,6 +296,12 @@ void shown() {
 
 // The deck may have changed while asleep: catch it up, then take the page image again.
 void wake() {
+  // A wallpaper made under the picture leaves no room for the page image: let it finish.
+  if (wallBusy() && (!s_wakeWait || millis() - s_wakeWait < 5000)) {
+    if (!s_wakeWait) s_wakeWait = millis() | 1;
+    return;
+  }
+  s_wakeWait = 0;
   frameCatchUp();
   if (!frameActive()) return;
   wallpaperWake();
@@ -330,6 +336,7 @@ bool enter() {
   s_state = FRAME_LOADING;
   s_retry = 0;
   s_tried = true;
+  s_wakeWait = 0;
   portENTER_CRITICAL(&s_mux);
   sh.swipeEnabled = false;
   portEXIT_CRITICAL(&s_mux);
@@ -435,6 +442,11 @@ void frameTick() {
       installPicture();
       shown();
     }
+    // Only the enter and exit animations use the page image; wake takes a new one.
+    free(s_page); free(s_base); free(s_rects); free(s_runs);
+    s_page = s_base = nullptr;
+    s_rects = nullptr;
+    s_runs = nullptr;
     s_state = FRAME_IDLE;
   }
   if (s_state != FRAME_IDLE) return;

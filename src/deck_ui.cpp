@@ -834,7 +834,9 @@ void tickWallpaper(bool underFrame) {
     fxCardPicFree();
   };
   if (wallPoll(logicalW(), logicalH(), idle, safe && !baking, rotate, makeRoom, hidden)) {
+    s_frameSync = underFrame;  // the frame stays up
     stopGestures();
+    s_frameSync = false;
     for (int i = 0; i < s_count; i++) s_pages[i].stale = true;
     // A touch may have started while the compositor was being quiesced.
     if (!wallPoll(logicalW(), logicalH(), hidden || millis() - touchLastActivity() >= WALL_IDLE_MS, !touchIsDown(),

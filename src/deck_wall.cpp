@@ -520,8 +520,9 @@ bool prepareImage(WallJob& job) {
   const size_t n = (size_t)w * h;
   // Decoded straight into the blurred picture (b, g, r bytes) and blurred
   // there: a new wallpaper takes what the old one frees, PSRAM has no more.
-  job.sharp = (uint16_t*)heap_caps_malloc(n * 2, MALLOC_CAP_SPIRAM);
+  // Largest first: under the photo frame PSRAM is fragmented.
   job.blurred = (uint8_t*)heap_caps_malloc(n * 3, MALLOC_CAP_SPIRAM);
+  job.sharp = (uint16_t*)heap_caps_malloc(n * 2, MALLOC_CAP_SPIRAM);
   uint8_t* tmp = (uint8_t*)heap_caps_malloc(std::max(w, 32 * h), MALLOC_CAP_SPIRAM);
   if (!job.sharp || !job.blurred || !tmp) {
     Serial.println("Deck: wallpaper PSRAM allocation failed");
@@ -716,6 +717,8 @@ void wallFree() {
 const lv_image_dsc_t* wallSharp() { return s_sharp ? &s_sharpDsc : nullptr; }
 const lv_image_dsc_t* wallBlur() { return s_blur ? &s_blurDsc : nullptr; }
 uint32_t wallGeneration() { return s_generation; }
+
+bool wallBusy() { return jobState() != JOB_IDLE; }
 
 int wallLiveScene(ArtTime& at, int& dimPct) {
   if (!s_sharp || (jobState() != JOB_IDLE && s_job.redraw)) return -1;
