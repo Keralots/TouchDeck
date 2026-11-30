@@ -148,10 +148,10 @@ void pinPadAsk(const char* title, std::function<void()> then) {
 
 bool editAllowed() { return !pinIsSet() || pinEditLock() == EDIT_ALLOWED || (s_unlocked && pinEditLock() == EDIT_ASK); }
 
-void editGuard(std::function<void()> then) {
+void editGuard(std::function<void()> then, bool quiet) {
   if (editAllowed()) return then();
   if (pinEditLock() == EDIT_OFF) {
-    deckToastShow(tx(L_T_SCREEN_LOCKED), 2500);
+    if (!quiet) deckToastShow(tx(L_T_SCREEN_LOCKED), 2500);
     return;
   }
   pinPadAsk(tx(L_PIN_CHANGE_SCREEN), [then]() {

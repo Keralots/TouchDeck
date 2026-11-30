@@ -89,6 +89,9 @@ void deckSetHeader(bool on);
 bool deckHeaderVisible();
 // Page dots over the pages; persisted.
 void deckSetPageDots(bool on);
+// The entity id line under a detail card's name (#15); persisted, on by default.
+void deckSetCardIds(bool on);
+bool deckCardIdsVisible();
 bool deckPageDotsVisible();
 // The quick panel from the top edge: open, behind the PIN (open while none is set), or off.
 enum QuickPanelMode : uint8_t { QP_OPEN = 0, QP_PIN, QP_OFF };

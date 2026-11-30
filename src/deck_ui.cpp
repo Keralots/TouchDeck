@@ -310,7 +310,7 @@ void placeTiles(const PageDef& def, int orient, std::vector<Cell>& out) {
 
 void onGridHold(lv_event_t* e) {
   const int a = sh.active;  // pages change index when one comes or goes
-  if (a < s_count && s_pages[a].grid == lv_event_get_current_target(e)) editGuard([]() { edOpen(sh.active); });
+  if (a < s_count && s_pages[a].grid == lv_event_get_current_target(e)) editGuard([]() { edOpen(sh.active); }, true);
 }
 
 // parked: a "when" page that is not shown now, built so it can show at once.
@@ -1464,6 +1464,7 @@ bool deckBegin(uint8_t rotation) {
     if (prefs.begin("deckui", true)) {
       s_header = prefs.getBool("hdr", true);
       s_pageDots = prefs.getBool("dots", true);
+      s_cardIds = prefs.getBool("cardIds", true);
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
       s_homeAfterMin = prefs.getUChar("homeMin", 0);
@@ -1886,6 +1887,18 @@ void deckSetHeader(bool on) {
 }
 
 bool deckHeaderVisible() { return s_header; }
+
+void deckSetCardIds(bool on) {
+  if (on == s_cardIds) return;
+  s_cardIds = on;
+  Preferences prefs;
+  if (prefs.begin("deckui", false)) {
+    prefs.putBool("cardIds", on);
+    prefs.end();
+  }
+}
+
+bool deckCardIdsVisible() { return s_cardIds; }
 
 void deckSetPageDots(bool on) {
   if (!s_disp || on == s_pageDots) return;

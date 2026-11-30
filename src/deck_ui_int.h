@@ -414,6 +414,7 @@ void sliderEvent(lv_event_t* e);
 // deck_ui_panel.cpp
 extern bool s_header;
 extern bool s_pageDots;
+extern bool s_cardIds;
 extern QuickPanelMode s_qpMode;
 extern QuickPanel s_qp;
 void qpMarkStale();
@@ -694,7 +695,8 @@ bool printerFollowHolds(const String& pageId);
 // deck_ui_mqtt.cpp: text the deck fonts can draw, at most 200 bytes.
 String fontSafeText(const String& text);
 bool editAllowed();
-void editGuard(std::function<void()> then);  // runs it now, after the PIN, or not at all
+// Runs it now, after the PIN, or not at all; quiet: no "locked" toast (a hold, often by accident).
+void editGuard(std::function<void()> then, bool quiet = false);
 bool tilePinned(const TileDef& d);  // "confirm": "pin" while a PIN is set
 bool tileOpen(const TileRt& r);     // it may act now
 void tileGuard(TileRt& r, std::function<void(TileRt&)> then);  // runs it now or after the PIN

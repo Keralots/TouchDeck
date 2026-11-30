@@ -396,6 +396,7 @@ static void handleApiConfig() {
   doc["advanced"]["smoothDisplayOption"] = deck::panelScanRingOption();
   doc["advanced"]["header"] = deckHeaderVisible();
   doc["advanced"]["dots"] = deckPageDotsVisible();
+  doc["advanced"]["cardIds"] = deckCardIdsVisible();
   doc["advanced"]["quickPanel"] = quickPanelName(deckQuickPanel());
   doc["advanced"]["homeAfter"] = deckHomeAfter();
   doc["advanced"]["notifyLook"] = deckNotifyLook() == NOTIFY_FULL ? "full" : "banner";
@@ -585,6 +586,8 @@ static void handleConfigExport() {
   out += deckHeaderVisible() ? "true" : "false";
   out += ",\"dots\":";
   out += deckPageDotsVisible() ? "true" : "false";
+  out += ",\"cardIds\":";
+  out += deckCardIdsVisible() ? "true" : "false";
   out += ",\"quickPanel\":\"";
   out += quickPanelName(deckQuickPanel());
   out += "\",\"homeAfter\":";
@@ -970,6 +973,8 @@ static void handleConfigImport() {
   READ_BOOL(deckIn, "header", nextHeader);
   bool nextDots = true;  // older backups: the defaults
   if (!deckIn["dots"].isNull()) READ_BOOL(deckIn, "dots", nextDots);
+  bool nextCardIds = true;
+  if (!deckIn["cardIds"].isNull()) READ_BOOL(deckIn, "cardIds", nextCardIds);
   QuickPanelMode nextQp = QP_OPEN;
   if (!deckIn["quickPanel"].isNull() && !quickPanelParse(deckIn["quickPanel"] | "", nextQp)) {
     sendJsonMessage(400, false, "deck.quickPanel must be open, pin or off");
@@ -1180,6 +1185,7 @@ static void handleConfigImport() {
 #endif
   deckSetHeader(nextHeader);
   deckSetPageDots(nextDots);
+  deckSetCardIds(nextCardIds);
   deckSetQuickPanel(nextQp);
   deckSetHomeAfter((uint8_t)nextHome);
   deckSetNotifyLook(nextLook == "full" ? NOTIFY_FULL : NOTIFY_BANNER);
@@ -1454,6 +1460,7 @@ static void handleSaveAdvanced() {
   const bool header = server.hasArg("header");
   if (!server.hasArg("headerWas") || header != (server.arg("headerWas") == "1")) deckSetHeader(header);
   deckSetPageDots(server.hasArg("dots"));
+  deckSetCardIds(server.hasArg("cardIds"));
   deckSetQuickPanel(qp);
   deckSetHomeAfter((uint8_t)home);
   if (server.hasArg("notifyLook")) deckSetNotifyLook(server.arg("notifyLook") == "full" ? NOTIFY_FULL : NOTIFY_BANNER);

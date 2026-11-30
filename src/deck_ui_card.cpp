@@ -725,6 +725,7 @@ void openModal(int tileIdx) {
   lv_obj_set_pos(name, 72, 15);
   lv_obj_t* ent = lv_label_create(c);
   lv_label_set_text(ent, d.entity.length() ? d.entity.c_str() : tx(L_CARD_NO_ENTITY));
+  if (!s_cardIds) lv_obj_add_flag(ent, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_text_color(ent, lv_color_hex(C_DIM), 0);
   lv_label_set_long_mode(ent, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_size(ent, cw - 88, lv_font_get_line_height(&deck_font_14));
