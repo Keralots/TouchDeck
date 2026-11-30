@@ -206,6 +206,7 @@ bool parseWhen(JsonVariantConst v, WhenDef& w, String* err, const String& where)
     else if (!strcmp(s, "sound-off")) w.kind = WHEN_SOUND_OFF;
     else if (!strcmp(s, "music-on")) w.kind = WHEN_MUSIC_ON;
     else if (!strcmp(s, "music-off")) w.kind = WHEN_MUSIC_OFF;
+    else if (!strcmp(s, "button")) w.kind = WHEN_BUTTON;
     else {
       if (err) *err = where + ": unknown when '" + s + "'";
       return false;
@@ -442,6 +443,10 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       parsePos(tv["pos"]["landscape"], t.pos[ORIENT_LANDSCAPE]);
       parsePos(tv["pos"]["portrait"], t.pos[ORIENT_PORTRAIT]);
       if (!parseWhen(tv["when"], t.when, err, where)) return false;
+      if (t.when.kind == WHEN_BUTTON) {
+        if (err) *err = where + ": when 'button' is for pages";
+        return false;
+      }
       t.frame = (const char*)(tv["frame"] | "");
       if (t.type == TILE_METRIC) {
         const int m = tv["metric"] | 0;

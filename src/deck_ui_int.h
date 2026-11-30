@@ -370,6 +370,7 @@ void pcCmdSync();
 bool whenWanted(const WhenDef& w, const String& pcId);
 bool whenWanted(const TileDef& t);
 bool whenWanted(const PageDef& p);
+extern String s_buttonPage;  // the "when": "button" page a Go to page action opened, else empty
 void whenTrack();
 void whenApply();
 String rowUnit(const TileDef& d);

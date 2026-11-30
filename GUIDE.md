@@ -118,6 +118,8 @@ A whole page can follow a condition the same way ("Page shown" in the page setti
 
 A page that goes away while it is shown always hands over to another page first; a slide waits until nothing is being touched and no card is open.
 
+"Only when a Go to page tile opens it" (`"when": "button"`) keeps a page out of the swipes and the page dots: a sub-page behind a button. A Go to page tile slides to it, it joins its place among the pages while you are on it, and it goes again once you leave it (a swipe, another Go to page tile, or Back to the home page).
+
 **Home page** in the page settings (`"home": true`, one page only) is the page the deck starts on after power-on or a restart, and the one it falls back to when a shown page goes away with no page to go back to. The order of the pages does not change. While the home page is hidden (its condition does not hold, its printer is off) the first page takes its place.
 
 ## Screen sleep

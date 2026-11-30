@@ -460,6 +460,7 @@
         ["music-off", "Only while no music plays"],
         ["entity", "Only while an entity is in a state"],
         ["printer", "Only while a printer is on or printing"],
+        ["button", "Only when a Go to page tile opens it"],
       ]
         .map((o) => opt(o[0], o[1], k === o[0]))
         .join("") +
@@ -479,7 +480,10 @@
         '" placeholder="on" spellcheck="false" style="width:90px"></div></div>';
     }
     h += "</div>";
-    if (k)
+    if (k === "button")
+      h +=
+        '<p class="field-hint">Left out of the swipes and the page dots. A Go to page tile slides to it, and it goes again once you leave it.</p>';
+    else if (k)
       h +=
         '<label class="check-row standalone"><input type="checkbox" id="dkPAuto"' +
         (p.auto ? " checked" : "") +
@@ -4310,6 +4314,7 @@
       } else if (v === "entity") p.when = { entity: "", state: "on" };
       else if (v === "printer") p.when = prnWhenNew(p.printer);
       else p.when = v;
+      if (v === "button") delete p.auto;
       setDirty(true);
       renderPage();
     };

@@ -175,7 +175,8 @@ enum ActionKind : uint8_t {
 enum ConfirmMode : uint8_t { CONFIRM_NONE = 0, CONFIRM_OFF, CONFIRM_ALWAYS, CONFIRM_PIN };
 enum WhenKind : uint8_t {
   WHEN_ALWAYS = 0, WHEN_PC_ON, WHEN_PC_OFF, WHEN_ENTITY, WHEN_SOUND_ON, WHEN_SOUND_OFF, WHEN_PRINTER,
-  WHEN_MUSIC_ON, WHEN_MUSIC_OFF
+  WHEN_MUSIC_ON, WHEN_MUSIC_OFF,
+  WHEN_BUTTON,  // pages only: out of the swipes, shown while a Go to page action has it open
 };
 
 struct WhenDef {

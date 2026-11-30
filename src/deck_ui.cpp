@@ -223,6 +223,10 @@ int homePage() {
   return 0;
 }
 
+String s_buttonPage;
+uint32_t s_buttonMs = 0;  // when a Go to page action opened s_buttonPage
+bool s_buttonArrived = false;
+
 void goToPage(const String& id) {
   if (frameActive() && !s_frameSync) stopGestures();
   for (int i = 0; i < s_count; i++) {
@@ -240,6 +244,14 @@ void goToPage(const String& id) {
     switchTo(i);  // no image for it: jump
     return;
   }
+  // A "button" page joins the swipes first; whenSync then slides to it.
+  for (const PageDef& pd : s_cfg.pages)
+    if (pd.id == id && pd.when.kind == WHEN_BUTTON) {
+      s_buttonPage = id;
+      s_buttonMs = millis();
+      s_buttonArrived = false;
+      return;
+    }
 }
 
 // Shows or hides a tiles page's top bar; the grid takes the freed height.
@@ -1096,6 +1108,13 @@ void autoNavTo(const String& id) {
   s_autoUntil = millis() + AUTO_WAIT_MS;
 }
 
+// The opened "button" page goes once the user leaves it, or when the slide to it never came.
+void buttonPageTick() {
+  if (!s_buttonPage.length()) return;
+  if (activePageId() == s_buttonPage) s_buttonArrived = true;
+  else if (s_buttonArrived || millis() - s_buttonMs > AUTO_WAIT_MS + 2000) s_buttonPage = "";
+}
+
 uint8_t s_homeAfterMin = 0;  // NVS "deckui"/"homeMin", 0 = off
 int s_homeSeen = -1;
 uint32_t s_homeSinceMs = 0;  // last page change: a move by MQTT or a button counts as use too
@@ -1252,12 +1271,15 @@ void whenSync() {
   printerFollowTick();
   autoNavTick();
   homeTick();
+  buttonPageTick();
   if (!canRebuild() || compMode() != COMP_NONE) return;
   const String cur = activePageId();
-  String autoTo;
+  String autoTo, buttonTo;
   bool flip = false;
   for (const PageDef& pd : s_cfg.pages) {
     if (pd.when.kind == WHEN_ALWAYS || whenWanted(pd) == pd.shown) continue;
+    // A "button" page opening another one stays until the slide to it is over.
+    if (pd.shown && pd.id == cur && pd.when.kind == WHEN_BUTTON && s_buttonPage.length()) continue;
     if (pd.shown && pd.id == cur) {
       int back = pageIndexOf(s_autoFrom);
       if (back < 0 || back == sh.active) back = homePage();
@@ -1268,7 +1290,8 @@ void whenSync() {
         if (!s_frameSync) return;  // moved once the slide is over
       }
     }
-    if (!pd.shown && pd.autoShow && !autoTo.length()) autoTo = pd.id;
+    if (!pd.shown && pd.when.kind == WHEN_BUTTON) buttonTo = pd.id;
+    else if (!pd.shown && pd.autoShow && !autoTo.length()) autoTo = pd.id;
     flip = true;
   }
   if (flip && !arrangePages()) return;
@@ -1288,6 +1311,7 @@ void whenSync() {
     s_autoTo = autoTo;
     s_autoUntil = millis() + AUTO_WAIT_MS;
   }
+  if (buttonTo.length()) autoNavTo(buttonTo);
 }
 
 // Frame wake: what deckTick skipped while asleep runs under the picture, so
