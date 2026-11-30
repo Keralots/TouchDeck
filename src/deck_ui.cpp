@@ -223,7 +223,7 @@ int homePage() {
   return 0;
 }
 
-String s_buttonPage;
+String s_buttonPage, s_buttonHold;
 uint32_t s_buttonMs = 0;  // when a Go to page action opened s_buttonPage
 bool s_buttonArrived = false;
 
@@ -247,6 +247,8 @@ void goToPage(const String& id) {
   // A "button" page joins the swipes first; whenSync then slides to it.
   for (const PageDef& pd : s_cfg.pages)
     if (pd.id == id && pd.when.kind == WHEN_BUTTON) {
+      const String cur = activePageId();
+      s_buttonHold = cur == s_buttonPage ? cur : String();
       s_buttonPage = id;
       s_buttonMs = millis();
       s_buttonArrived = false;
@@ -549,6 +551,7 @@ void destroyPages(bool keepGlass = false) {
   glassBakeRelease();
   clearGlassCache();
   edClose();
+  notifyTeardown();  // before the icon fonts it uses are freed
   closeModal();
   destroyQuickPanel();
   for (int i = 0; i < s_built; i++) {
@@ -1110,29 +1113,39 @@ void autoNavTo(const String& id) {
 
 // The opened "button" page goes once the user leaves it, or when the slide to it never came.
 void buttonPageTick() {
-  if (!s_buttonPage.length()) return;
-  if (activePageId() == s_buttonPage) s_buttonArrived = true;
-  else if (s_buttonArrived || millis() - s_buttonMs > AUTO_WAIT_MS + 2000) s_buttonPage = "";
+  if (!s_buttonPage.length()) {
+    s_buttonHold = "";
+    return;
+  }
+  if (activePageId() == s_buttonPage) {
+    s_buttonArrived = true;
+    s_buttonHold = "";
+  } else if (s_buttonArrived || millis() - s_buttonMs > AUTO_WAIT_MS + 2000) {
+    s_buttonPage = s_buttonHold = "";
+  }
 }
 
 uint8_t s_homeAfterMin = 0;  // NVS "deckui"/"homeMin", 0 = off
-int s_homeSeen = -1;
+String s_homeSeen;  // by id: pages coming or going around it move its index
 uint32_t s_homeSinceMs = 0;  // last page change: a move by MQTT or a button counts as use too
 
 // "Back to the home page" after the set minutes without a touch (#16).
 void homeTick() {
+  if (!s_homeAfterMin) return;
   const uint32_t now = millis();
-  if (sh.active != s_homeSeen) {
-    s_homeSeen = sh.active;
+  const String cur = activePageId();
+  if (cur != s_homeSeen) {
+    s_homeSeen = cur;
     s_homeSinceMs = now;
   }
-  if (!s_homeAfterMin || s_autoTo.length() || !canRebuild() || compMode() != COMP_NONE) return;
+  if (s_autoTo.length() || !canRebuild() || compMode() != COMP_NONE) return;
   const uint32_t wait = s_homeAfterMin * 60000UL;
   if (now - touchLastActivity() < wait || now - s_homeSinceMs < wait) return;
   const int home = homePage();
   s_homeSinceMs = now;  // a slide that does not start is not retried every pass
-  const PageDef* cur = sh.active < s_count ? s_pages[sh.active].def : nullptr;
-  if (cur && cur->autoShow) return;  // an "auto" page stays while its condition holds
+  const PageDef* def = sh.active < s_count ? s_pages[sh.active].def : nullptr;
+  if (def && def->autoShow) return;  // an "auto" page stays while its condition holds
+  if (printerFollowHolds(cur)) return;
   if (home != sh.active && home < s_count && s_pages[home].def) goToPage(s_pages[home].def->id);
 }
 
@@ -1278,8 +1291,6 @@ void whenSync() {
   bool flip = false;
   for (const PageDef& pd : s_cfg.pages) {
     if (pd.when.kind == WHEN_ALWAYS || whenWanted(pd) == pd.shown) continue;
-    // A "button" page opening another one stays until the slide to it is over.
-    if (pd.shown && pd.id == cur && pd.when.kind == WHEN_BUTTON && s_buttonPage.length()) continue;
     if (pd.shown && pd.id == cur) {
       int back = pageIndexOf(s_autoFrom);
       if (back < 0 || back == sh.active) back = homePage();
@@ -1587,6 +1598,7 @@ void deckTick() {
 
   if (frameActive()) {
     pinTick();  // the frame locks the PIN; the wake touch must not find it still open
+    if (notifyBannerShown()) notifyTeardown();  // shown again once the frame ends
     printerWatch();
     frameTick();
     if (!compOwnsScreen()) {

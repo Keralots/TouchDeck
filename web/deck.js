@@ -1869,7 +1869,9 @@
     );
   }
   /* Climate tiles (#18): the temperatures after the mode, and which mode chips the card offers. */
-  const climateTile = (t) => ["toggle", "action", "sensor"].includes(t.type) && domainOf(t.entity) === "climate";
+  const climateTile = (t) =>
+    (t.type === "toggle" || t.type === "action" || (t.type === "sensor" && t.style !== "chart")) &&
+    domainOf(t.entity) === "climate";
   function climateField(t, i) {
     const tp = t.temps || "target";
     return grp(

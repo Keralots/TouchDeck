@@ -465,7 +465,7 @@ int climateBuild(lv_obj_t* c, int cw, int y, uint32_t accent, const TileDef& d, 
   s_climModes.clear();
   s_climModeBtns.clear();
   if (e) s_climModes = climateModeList(d, *e);
-  if (s_climModes.size() > 1) {
+  if (s_climModes.size() > 1 || (s_climModes.size() == 1 && !d.hvacModes.empty())) {
     lv_obj_t* row = lv_obj_create(c);
     lv_obj_remove_style_all(row);
     lv_obj_set_pos(row, 16, at);
@@ -643,7 +643,12 @@ void refreshModal() {
 // background and animation take their picture of the page from that frame.
 void cleanPage() {
   const bool ripples = fxCancelRipples();
-  if (ripples || s_cardClosed) lv_refr_now(s_disp);
+  const bool banner = notifyBannerShown();
+  if ((ripples || s_cardClosed || banner) && !compOwnsScreen()) {
+    notifyHideBanner(true);
+    lv_refr_now(s_disp);
+    notifyHideBanner(false);
+  }
   s_cardClosed = false;
 }
 
@@ -665,7 +670,8 @@ void openModal(int tileIdx) {
   const int cw = w - 40 < 380 ? w - 40 : 380;
   int ch = graph ? (light ? 304 : 284) : light ? 236 : 196;
   // Climate: +/- row (52), info line, mode chips when it has several modes.
-  const int nModes = climate && haKnown ? (int)climateModeList(d, he).size() : 0;
+  int nModes = climate && haKnown ? (int)climateModeList(d, he).size() : 0;
+  if (nModes == 1 && !d.hvacModes.empty()) nModes = 2;  // a chosen single mode keeps its row
   if (climate) ch = 74 + 52 + 8 + lv_font_get_line_height(&deck_font_14) + 10 +
                     (nModes > 1 ? 46 : 0) + 10 + 44 + 16;
   // Cover: up / stop / down under the position slider.
@@ -794,7 +800,7 @@ void openModal(int tileIdx) {
   // A climate toggle repeats the Off chip of the mode row (#18).
   const bool offChip = climate && std::find(s_climModes.begin(), s_climModes.end(), "off") != s_climModes.end();
   const bool noPrimary = d.type == TILE_SENSOR || pk == ACT_MORE_INFO || pk == ACT_NOTHING || cover ||
-                         (offChip && (pk == ACT_TOGGLE || pk == ACT_NONE));
+                         (offChip && d.confirm == CONFIRM_NONE && (pk == ACT_TOGGLE || pk == ACT_NONE));
   if (noPrimary) lv_obj_add_flag(primary, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* close = qpButton(c, noPrimary ? 16 : 16 + bw + 10, by, noPrimary ? cw - 32 : bw, tx(L_CLOSE), false);
   lv_obj_set_height(close, 44);

@@ -371,6 +371,7 @@ bool whenWanted(const WhenDef& w, const String& pcId);
 bool whenWanted(const TileDef& t);
 bool whenWanted(const PageDef& p);
 extern String s_buttonPage;  // the "when": "button" page a Go to page action opened, else empty
+extern String s_buttonHold;  // the button page that opened it, kept until the slide is over
 void whenTrack();
 void whenApply();
 String rowUnit(const TileDef& d);
@@ -685,6 +686,11 @@ void pinTick();
 extern uint8_t s_notifyLook;
 void notifyTick();
 void notifyClosed();
+void notifyTeardown();
+void notifyHideBanner(bool hide);
+bool notifyBannerShown();
+// deck_ui_printer.cpp: a print follow holds this page (the home timeout leaves it alone).
+bool printerFollowHolds(const String& pageId);
 // deck_ui_mqtt.cpp: text the deck fonts can draw, at most 200 bytes.
 String fontSafeText(const String& text);
 bool editAllowed();

@@ -23,9 +23,11 @@ std::vector<Notice> s_queue;  // [0] is on screen while s_open
 bool s_open = false;
 bool s_replacing = false;
 int s_shown = 0;  // already shown in this run, for "2 of 3"
-uint32_t s_untilMs = 0;  // 0 = until tapped
-uint32_t s_nextAt = 0;
+// Elapsed-time checks only, so they hold across the millis() wrap.
+uint32_t s_shownMs = 0, s_holdMs = 0;  // s_holdMs 0 = until tapped
+uint32_t s_closedMs = 0, s_gapMs = 0;
 lv_obj_t* s_banner = nullptr;
+lv_obj_t* s_bannerOut = nullptr;  // sliding away, deleted by its animation
 lv_obj_t* s_full = nullptr;  // s_modalCard while it is up
 lv_obj_t* s_clock = nullptr;
 lv_obj_t* s_countLbl = nullptr;  // "2 of 3": the banner's corner, or the full screen's footer
@@ -33,17 +35,28 @@ int s_clockMin = -1;
 
 void finish() {
   s_open = false;
-  s_untilMs = 0;
+  s_holdMs = 0;
   if (!s_replacing && !s_queue.empty()) {
     s_queue.erase(s_queue.begin());
     s_shown = s_queue.empty() ? 0 : s_shown + 1;
   }
-  s_nextAt = millis() + (s_replacing ? 0 : GAP_MS);
+  s_closedMs = millis();
+  s_gapMs = s_replacing ? 0 : GAP_MS;
 }
 
 void setY(void* obj, int32_t v) { lv_obj_set_y((lv_obj_t*)obj, v); }
 void setW(void* obj, int32_t v) { lv_obj_set_width((lv_obj_t*)obj, v); }
-void deleteDone(lv_anim_t* a) { lv_obj_delete((lv_obj_t*)a->var); }
+void deleteDone(lv_anim_t* a) {
+  if (a->var == s_bannerOut) s_bannerOut = nullptr;
+  lv_obj_delete((lv_obj_t*)a->var);
+}
+
+void dropBannerOut() {
+  if (!s_bannerOut) return;
+  lv_anim_delete(s_bannerOut, nullptr);
+  lv_obj_delete(s_bannerOut);
+  s_bannerOut = nullptr;
+}
 
 void closeBanner(bool slide) {
   lv_obj_t* b = s_banner;
@@ -55,6 +68,8 @@ void closeBanner(bool slide) {
     lv_obj_delete(b);
     return;
   }
+  dropBannerOut();
+  s_bannerOut = b;
   lv_anim_t a;
   lv_anim_init(&a);
   lv_anim_set_var(&a, b);
@@ -287,10 +302,29 @@ void show(const Notice& n) {
   if (n.look == NOTIFY_FULL) showFull(n, ms);
   else showBanner(n, ms);
   s_open = true;
-  s_untilMs = ms ? millis() + ms : 0;
-  if (s_untilMs == 0 && ms) s_untilMs = 1;
+  s_shownMs = millis();
+  s_holdMs = ms;
 }
 }  // namespace
+
+// The pages, the icon fonts or the screen go away (rebuild, icon pack, photo
+// frame): drop what is drawn now; the notice on screen stays first in the queue.
+void notifyTeardown() {
+  dropBannerOut();
+  if (!s_open) return;
+  s_replacing = true;
+  closeOpen(false);
+  s_replacing = false;
+}
+
+// A card takes its picture of the page without the banner (#15 review).
+void notifyHideBanner(bool hide) {
+  if (!s_banner) return;
+  if (hide) lv_obj_add_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_remove_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
+}
+
+bool notifyBannerShown() { return s_banner != nullptr; }
 
 // From closeModal, whoever closed it.
 void notifyClosed() {
@@ -303,11 +337,14 @@ void notifyClosed() {
 void notifyTick() {
   const uint32_t now = millis();
   if (s_open) {
-    if (s_untilMs && (int32_t)(now - s_untilMs) >= 0) closeOpen(true);
+    if (s_holdMs && now - s_shownMs >= s_holdMs) closeOpen(true);
     else clockText();
+    // Above a card or the editor opened after it, so it can still be tapped away.
+    lv_obj_t* top = lv_layer_top();
+    if (s_banner && lv_obj_get_index(s_banner) != (int32_t)lv_obj_get_child_count(top) - 1) lv_obj_move_foreground(s_banner);
     return;
   }
-  if (s_queue.empty() || (int32_t)(now - s_nextAt) < 0) return;
+  if (s_queue.empty() || now - s_closedMs < s_gapMs) return;
   if (getScreenState() != SCREEN_DECK || compMode() != COMP_NONE || touchIsDown()) return;
   if (s_queue.front().look == NOTIFY_FULL && s_ed.root) return;  // waits for the editor to close
   show(s_queue.front());

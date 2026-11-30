@@ -779,7 +779,8 @@ bool whenWanted(const WhenDef& w, const String& pcId) {
 
 bool whenWanted(const TileDef& t) { return whenWanted(t.when, tilePcId(t)); }
 bool whenWanted(const PageDef& p) {
-  return p.when.kind == WHEN_BUTTON ? s_buttonPage == p.id : whenWanted(p.when, String());
+  if (p.when.kind == WHEN_BUTTON) return s_buttonPage == p.id || s_buttonHold == p.id;
+  return whenWanted(p.when, String());
 }
 
 void whenWatch(const WhenDef& w, const String& pcId, std::vector<WhenPc>& pcs,

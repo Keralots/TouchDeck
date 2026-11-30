@@ -185,7 +185,11 @@ void task(void*) {
         text = snap.pages[page];
       } else {
         if (i != MQ_MESSAGE && length > 256) return;
-        const size_t take = i == MQ_MESSAGE ? min((size_t)length, (size_t)200) : length;
+        // A JSON notification needs room for its keys; plain text stays at 200 bytes.
+        size_t lead = 0;
+        while (lead < length && isspace(payload[lead])) lead++;
+        const size_t cap = lead < length && payload[lead] == '{' ? 640 : 200;
+        const size_t take = i == MQ_MESSAGE ? min((size_t)length, cap) : length;
         text.concat((const char*)payload, take);
       }
       xSemaphoreTake(s_lock, portMAX_DELAY);

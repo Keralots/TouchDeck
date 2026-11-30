@@ -85,10 +85,12 @@ void mqttUiCommand(MqttObject object, const String& payload) {
     qpSyncValues();
   } else if (object == MQ_MESSAGE) {
     // A JSON object is a notification; plain text stays the toast it always was.
-    if (payload.startsWith("{")) {
+    String json = payload;
+    json.trim();
+    if (json.startsWith("{")) {
       JsonDocument doc(psramJson());
       String err;
-      if (!deserializeJson(doc, payload) && deckNotify(doc.as<JsonVariantConst>(), err)) return;
+      if (!deserializeJson(doc, json) && deckNotify(doc.as<JsonVariantConst>(), err)) return;
     }
     deckPresenceWake();
     deckToastShow(messageText(payload).c_str(), 6000);

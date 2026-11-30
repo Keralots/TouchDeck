@@ -216,7 +216,7 @@ rest_command:
     url: http://touchdeck.local/api/deck/notify
     method: POST
     content_type: application/json
-    payload: '{"title": "{{ title }}", "message": "{{ message }}", "icon": "{{ icon }}", "look": "{{ look }}"}'
+    payload: '{{ {"title": title, "message": message, "icon": icon, "look": look} | to_json }}'
 ```
 
 With [MQTT](#mqtt-home-assistant-discovery) on, the deck's **Message** entity takes the same JSON as its message, so no `rest_command` is needed; plain text stays the old toast.
