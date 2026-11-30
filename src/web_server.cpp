@@ -398,7 +398,7 @@ static void handleApiConfig() {
   doc["advanced"]["dots"] = deckPageDotsVisible();
   doc["advanced"]["cardIds"] = deckCardIdsVisible();
   doc["advanced"]["quickPanel"] = quickPanelName(deckQuickPanel());
-  doc["advanced"]["homeAfter"] = deckHomeAfter();
+  doc["advanced"]["homeAfterS"] = deckHomeAfter();
   doc["advanced"]["notifyLook"] = deckNotifyLook() == NOTIFY_FULL ? "full" : "banner";
   doc["advanced"]["language"] = langCode();
   JsonArray langs = doc["advanced"]["languages"].to<JsonArray>();
@@ -590,7 +590,7 @@ static void handleConfigExport() {
   out += deckCardIdsVisible() ? "true" : "false";
   out += ",\"quickPanel\":\"";
   out += quickPanelName(deckQuickPanel());
-  out += "\",\"homeAfter\":";
+  out += "\",\"homeAfterS\":";
   out += deckHomeAfter();
   out += ",\"notifyLook\":\"";
   out += deckNotifyLook() == NOTIFY_FULL ? "full" : "banner";
@@ -980,10 +980,20 @@ static void handleConfigImport() {
     sendJsonMessage(400, false, "deck.quickPanel must be open, pin or off");
     return;
   }
-  const int nextHome = deckIn["homeAfter"] | 0;
-  if (nextHome < 0 || nextHome > 255) {
-    sendJsonMessage(400, false, "deck.homeAfter must be 0 to 255 minutes");
-    return;
+  // homeAfter in minutes is the 1.6.2-beta form.
+  uint32_t nextHome = 0;
+  if (!deckIn["homeAfterS"].isNull()) {
+    if (!deckIn["homeAfterS"].is<uint32_t>() || !deckHomeAfterValid(deckIn["homeAfterS"].as<uint32_t>())) {
+      sendJsonMessage(400, false, "deck.homeAfterS must be 0 or 10 to 86400 seconds");
+      return;
+    }
+    nextHome = deckIn["homeAfterS"].as<uint32_t>();
+  } else if (!deckIn["homeAfter"].isNull()) {
+    if (!deckIn["homeAfter"].is<uint8_t>()) {
+      sendJsonMessage(400, false, "deck.homeAfter must be 0 to 255 minutes");
+      return;
+    }
+    nextHome = deckIn["homeAfter"].as<uint8_t>() * 60UL;
   }
   const String nextLook = deckIn["notifyLook"] | "banner";
   if (nextLook != "banner" && nextLook != "full") {
@@ -1187,7 +1197,7 @@ static void handleConfigImport() {
   deckSetPageDots(nextDots);
   deckSetCardIds(nextCardIds);
   deckSetQuickPanel(nextQp);
-  deckSetHomeAfter((uint8_t)nextHome);
+  deckSetHomeAfter(nextHome);
   deckSetNotifyLook(nextLook == "full" ? NOTIFY_FULL : NOTIFY_BANNER);
   deckSetLanguage(nextLang.c_str());
 
@@ -1450,8 +1460,11 @@ static void handleSaveAdvanced() {
     sendJsonMessage(400, false, "Unknown quick panel setting");
     return;
   }
-  const long home = server.hasArg("homeAfter") ? server.arg("homeAfter").toInt() : deckHomeAfter();
-  if (home < 0 || home > 255) {
+  const String homeArg = server.arg("homeAfterS");
+  bool homeOk = homeArg.length() > 0 && homeArg.length() <= 5;
+  for (size_t i = 0; i < homeArg.length(); i++) homeOk &= isdigit((unsigned char)homeArg[i]) != 0;
+  const long home = server.hasArg("homeAfterS") ? (homeOk ? homeArg.toInt() : -1) : (long)deckHomeAfter();
+  if (home < 0 || !deckHomeAfterValid((uint32_t)home)) {
     sendJsonMessage(400, false, "Unknown home page delay");
     return;
   }
@@ -1462,7 +1475,7 @@ static void handleSaveAdvanced() {
   deckSetPageDots(server.hasArg("dots"));
   deckSetCardIds(server.hasArg("cardIds"));
   deckSetQuickPanel(qp);
-  deckSetHomeAfter((uint8_t)home);
+  deckSetHomeAfter((uint32_t)home);
   if (server.hasArg("notifyLook")) deckSetNotifyLook(server.arg("notifyLook") == "full" ? NOTIFY_FULL : NOTIFY_BANNER);
   if (server.hasArg("language")) deckSetLanguage(server.arg("language").c_str());
   saveSettings();

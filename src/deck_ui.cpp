@@ -223,12 +223,93 @@ int homePage() {
   return 0;
 }
 
-String s_buttonPage, s_buttonHold;
-uint32_t s_buttonMs = 0;  // when a Go to page action opened s_buttonPage
+// "button" pages opened by Go to page, each from the one before (the first from s_btnRoot).
+// Each sits next to the page that opened it, so a swipe back returns there (#15).
+std::vector<String> s_btnChain;
+String s_btnRoot;
+uint32_t s_buttonMs = 0;  // when Go to page opened the last one
 bool s_buttonArrived = false;
+bool s_chainMoved = false;  // the chain changed: the shown pages take their places again
+
+bool buttonPageOpen(const String& id) {
+  return std::find(s_btnChain.begin(), s_btnChain.end(), id) != s_btnChain.end();
+}
+
+// Only a page that is still a "button" page in the config follows the chain.
+bool chainPage(const PageDef& pd) { return pd.when.kind == WHEN_BUTTON && buttonPageOpen(pd.id); }
+
+const String& chainOpener(const String& id) {
+  for (size_t k = 1; k < s_btnChain.size(); k++)
+    if (s_btnChain[k] == id) return s_btnChain[k - 1];
+  return s_btnRoot;
+}
+
+// "Below the previous page" in the config.
+bool configBelow(const PageDef& pd) {
+  for (size_t i = 1; i < s_cfg.pages.size(); i++)
+    if (&s_cfg.pages[i] == &pd) return pd.group.length() && pd.group == s_cfg.pages[i - 1].group;
+  return false;
+}
+
+// Page j of a shown order stacks under page j - 1. Opened button pages are skipped
+// when other pages pair up; one stacks only right under its opener.
+bool stacksUp(const PageDef* const* v, int j) {
+  if (j <= 0) return false;
+  if (chainPage(*v[j])) return configBelow(*v[j]) && v[j - 1]->id == chainOpener(v[j]->id);
+  int k = j - 1;
+  while (k >= 0 && chainPage(*v[k])) k--;
+  return k >= 0 && v[j]->group.length() && v[j]->group == v[k]->group;
+}
+
+// The shown pages come in config order; this moves the opened button pages to their
+// openers. Every page of v stays in it (arrangePages needs a full permutation).
+void chainOrder(std::vector<const PageDef*>& v) {
+  std::vector<const PageDef*> out, left;
+  for (const PageDef* p : v) (chainPage(*p) ? left : out).push_back(p);
+  for (const String& id : s_btnChain) {
+    for (auto it = left.begin(); it != left.end();) {
+      if ((*it)->id != id) {
+        ++it;
+        continue;
+      }
+      const PageDef* p = *it;
+      it = left.erase(it);
+      int at = -1;
+      for (int j = 0; j < (int)out.size(); j++)
+        if (out[j]->id == chainOpener(id)) at = j;
+      int j = at < 0 ? (int)out.size() : at + 1;
+      if (!configBelow(*p))  // the column after the opener's
+        while (j < (int)out.size() && stacksUp(out.data(), j)) j++;
+      out.insert(out.begin() + j, p);
+    }
+  }
+  out.insert(out.end(), left.begin(), left.end());
+  v = out;
+}
 
 void goToPage(const String& id) {
   if (frameActive() && !s_frameSync) stopGestures();
+  // A "button" page not open yet remembers where it was opened from, also one still
+  // on screen while the chain waits to close it (#15 review).
+  const int shownAt = pageIndexOf(id);
+  for (const PageDef& pd : s_cfg.pages)
+    if (pd.id == id && pd.when.kind == WHEN_BUTTON && !buttonPageOpen(id) &&
+        (shownAt < 0 || s_pages[shownAt].def == &pd)) {
+      const String cur = activePageId();
+      const auto at = std::find(s_btnChain.begin(), s_btnChain.end(), cur);
+      if (at != s_btnChain.end()) {
+        s_btnChain.erase(at + 1, s_btnChain.end());
+      } else {
+        s_btnChain.clear();
+        s_btnRoot = cur;
+      }
+      s_btnChain.push_back(id);
+      s_buttonMs = millis();
+      s_buttonArrived = false;
+      s_chainMoved = true;
+      break;
+    }
+  // A button page not shown yet joins the swipes first; whenSync then slides to it.
   for (int i = 0; i < s_count; i++) {
     if (!s_pages[i].def || s_pages[i].def->id != id) continue;
     const int a = sh.active;
@@ -244,18 +325,6 @@ void goToPage(const String& id) {
     switchTo(i);  // no image for it: jump
     return;
   }
-  // A "button" page joins the swipes first; whenSync then slides to it.
-  for (const PageDef& pd : s_cfg.pages)
-    if (pd.id == id && pd.when.kind == WHEN_BUTTON) {
-      const String cur = activePageId();
-      s_buttonHold = "";
-      for (const PageDef& on : s_cfg.pages)
-        if (on.id == cur && on.when.kind == WHEN_BUTTON) s_buttonHold = cur;
-      s_buttonPage = id;
-      s_buttonMs = millis();
-      s_buttonArrived = false;
-      return;
-    }
 }
 
 // Shows or hides a tiles page's top bar; the grid takes the freed height.
@@ -437,14 +506,20 @@ void placePage(int page) {
 
 // The shown pages as swipe columns (adjacent pages of one group), page `active` up.
 void setColumns(int active) {
+  const PageDef* defs[MAX_PAGES];
+  bool joins[MAX_PAGES];
+  for (int i = 0; i < s_count; i++) defs[i] = s_pages[i].def;
+  for (int i = 0; i < s_count; i++) joins[i] = stacksUp(defs, i);
+  // A swipe back from an opened button page in its own column lands on its opener.
+  int opener[MAX_PAGES];
+  for (int i = 0; i < s_count; i++)
+    opener[i] = chainPage(*defs[i]) ? pageIndexOf(chainOpener(defs[i]->id)) : -1;
   portENTER_CRITICAL(&s_mux);
   sh.count = s_count;
   sh.active = active;
   sh.nCols = 0;
   for (int i = 0; i < s_count; i++) {
-    const String& g = s_pages[i].def->group;
-    const bool joins = i > 0 && g.length() && g == s_pages[i - 1].def->group;
-    if (!joins) {
+    if (!joins[i]) {
       sh.colFirst[sh.nCols] = i;
       sh.colLen[sh.nCols] = 0;
       sh.colCur[sh.nCols] = i;
@@ -453,6 +528,8 @@ void setColumns(int active) {
     sh.col[i] = sh.nCols - 1;
     sh.colLen[sh.nCols - 1]++;
   }
+  for (int i = 0; i < s_count; i++)
+    if (opener[i] >= 0 && sh.col[opener[i]] != sh.col[i]) sh.colCur[sh.col[opener[i]]] = opener[i];
   sh.colCur[sh.col[active]] = active;
   portEXIT_CRITICAL(&s_mux);
 }
@@ -471,13 +548,18 @@ void buildPages() {
   whenApply();
   int keep = -1;
   s_prnPagesUp = false;
+  std::vector<const PageDef*> order;
   for (const PageDef& pd : s_cfg.pages) {
-    if (s_count >= MAX_PAGES) break;
+    if ((int)order.size() >= MAX_PAGES) break;
     if (pd.printer.length() && !printerPowered(pd.printer)) continue;
-    if (!pd.shown) continue;
-    if (pd.printer.length()) s_prnPagesUp = true;
-    if (s_keepPage.length() && pd.id == s_keepPage) keep = s_count;
-    addTilesPage(pd, s_count++, false);
+    if (pd.shown) order.push_back(&pd);
+  }
+  chainOrder(order);
+  s_chainMoved = false;
+  for (const PageDef* pd : order) {
+    if (pd->printer.length()) s_prnPagesUp = true;
+    if (s_keepPage.length() && pd->id == s_keepPage) keep = s_count;
+    addTilesPage(*pd, s_count++, false);
   }
   s_built = s_count;
   for (const PageDef& pd : s_cfg.pages) {
@@ -1114,26 +1196,32 @@ void autoNavTo(const String& id) {
 }
 
 // The opened "button" page goes once the user leaves it, or when the slide to it never came.
+// Going back closes the pages after the one shown; leaving the chain closes them all.
 void buttonPageTick() {
-  if (!s_buttonPage.length()) {
-    s_buttonHold = "";
-    return;
+  if (s_btnChain.empty()) return;
+  const String cur = activePageId();
+  if (!s_buttonArrived) {
+    if (cur == s_btnChain.back()) s_buttonArrived = true;
+    else if (millis() - s_buttonMs > AUTO_WAIT_MS + 2000) {
+      s_btnChain.pop_back();
+      s_chainMoved = true;
+    } else return;
   }
-  if (activePageId() == s_buttonPage) {
-    s_buttonArrived = true;
-    s_buttonHold = "";
-  } else if (s_buttonArrived || millis() - s_buttonMs > AUTO_WAIT_MS + 2000) {
-    s_buttonPage = s_buttonHold = "";
-  }
+  s_buttonArrived = true;
+  const auto at = std::find(s_btnChain.begin(), s_btnChain.end(), cur);
+  const size_t was = s_btnChain.size();
+  if (at == s_btnChain.end()) s_btnChain.clear();
+  else s_btnChain.erase(at + 1, s_btnChain.end());
+  if (s_btnChain.size() != was) s_chainMoved = true;
 }
 
-uint8_t s_homeAfterMin = 0;  // NVS "deckui"/"homeMin", 0 = off
+uint32_t s_homeAfterS = 0;  // NVS "deckui"/"homeS" (1.6.2-beta: "homeMin" in minutes), 0 = off
 String s_homeSeen;  // by id: pages coming or going around it move its index
 uint32_t s_homeSinceMs = 0;  // last page change: a move by MQTT or a button counts as use too
 
-// "Back to the home page" after the set minutes without a touch (#16).
+// "Back to the home page" after the set time without a touch (#16).
 void homeTick() {
-  if (!s_homeAfterMin) return;
+  if (!s_homeAfterS) return;
   const uint32_t now = millis();
   const String cur = activePageId();
   if (cur != s_homeSeen) {
@@ -1141,7 +1229,7 @@ void homeTick() {
     s_homeSinceMs = now;
   }
   if (s_autoTo.length() || !canRebuild() || compMode() != COMP_NONE) return;
-  const uint32_t wait = s_homeAfterMin * 60000UL;
+  const uint32_t wait = s_homeAfterS * 1000UL;
   if (now - touchLastActivity() < wait || now - s_homeSinceMs < wait) return;
   const int home = homePage();
   s_homeSinceMs = now;  // a slide that does not start is not retried every pass
@@ -1208,6 +1296,7 @@ bool arrangePages() {
   portEXIT_CRITICAL(&s_mux);
   if (taken) return false;
   bandCancel();  // s_band.page is an index the move below changes
+  s_chainMoved = false;
 
   for (PageDef& pd : s_cfg.pages) {
     if (pd.when.kind == WHEN_ALWAYS || whenWanted(pd) == pd.shown) continue;
@@ -1215,12 +1304,15 @@ bool arrangePages() {
     pd.shown = !pd.shown;
   }
   int from[MAX_PAGES], to[MAX_PAGES], n = 0, shown = 0;
-  for (const bool want : {true, false}) {
-    for (const PageDef& pd : s_cfg.pages) {
-      const int i = builtIndexOf(pd);
-      if (i >= 0 && pd.shown == want) from[n++] = i;
-    }
-    if (want) shown = n;
+  std::vector<const PageDef*> order;
+  for (const PageDef& pd : s_cfg.pages)
+    if (pd.shown && builtIndexOf(pd) >= 0) order.push_back(&pd);
+  chainOrder(order);
+  for (const PageDef* pd : order) from[n++] = builtIndexOf(*pd);
+  shown = n;
+  for (const PageDef& pd : s_cfg.pages) {
+    const int i = builtIndexOf(pd);
+    if (i >= 0 && !pd.shown) from[n++] = i;
   }
   const int oldCount = s_count, oldActive = sh.active;
   int active = -1;
@@ -1307,7 +1399,7 @@ void whenSync() {
     else if (!pd.shown && pd.autoShow && !autoTo.length()) autoTo = pd.id;
     flip = true;
   }
-  if (flip && !arrangePages()) return;
+  if ((flip || s_chainMoved) && !arrangePages()) return;
   for (PageDef& pd : s_cfg.pages) {
     bool moved = false;
     for (TileDef& t : pd.tiles) {
@@ -1467,7 +1559,8 @@ bool deckBegin(uint8_t rotation) {
       s_cardIds = prefs.getBool("cardIds", true);
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
-      s_homeAfterMin = prefs.getUChar("homeMin", 0);
+      s_homeAfterS = prefs.isKey("homeS") ? prefs.getULong("homeS", 0) : prefs.getUChar("homeMin", 0) * 60UL;
+      if (!deckHomeAfterValid(s_homeAfterS)) s_homeAfterS = 0;
       const uint8_t look = prefs.getUChar("ntfLook", NOTIFY_BANNER);
       s_notifyLook = look <= NOTIFY_FULL ? look : NOTIFY_BANNER;
       langSet(prefs.getString("lang", "en").c_str());
@@ -1820,6 +1913,7 @@ bool deckApplyConfig(const String& text, String& err) {
   clockStyleDrop();
   // Tiles point into s_cfg: tear the pages down before replacing it.
   stopGestures();
+  s_keepPage = activePageId();  // pages may come, go or move (an opened button page)
   destroyPages(true);
   s_cfg = next;
   wxSync();
@@ -1926,17 +2020,19 @@ void deckSetQuickPanel(QuickPanelMode mode) {
 
 QuickPanelMode deckQuickPanel() { return s_qpMode; }
 
-void deckSetHomeAfter(uint8_t minutes) {
-  if (!s_disp || minutes == s_homeAfterMin) return;
-  s_homeAfterMin = minutes;
+bool deckHomeAfterValid(uint32_t seconds) { return seconds == 0 || (seconds >= 10 && seconds <= 86400); }
+
+void deckSetHomeAfter(uint32_t seconds) {
+  if (!s_disp || !deckHomeAfterValid(seconds) || seconds == s_homeAfterS) return;
+  s_homeAfterS = seconds;
   Preferences prefs;
   if (prefs.begin("deckui", false)) {
-    prefs.putUChar("homeMin", minutes);
+    if (prefs.putULong("homeS", seconds) == sizeof(uint32_t)) prefs.remove("homeMin");
     prefs.end();
   }
 }
 
-uint8_t deckHomeAfter() { return s_homeAfterMin; }
+uint32_t deckHomeAfter() { return s_homeAfterS; }
 
 void deckSetLanguage(const char* code) {
   if (!s_disp || !code || !strcmp(code, langCode()) || !langSet(code)) return;
