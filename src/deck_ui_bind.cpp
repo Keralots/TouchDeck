@@ -172,6 +172,17 @@ String climateTarget(const HaEntity& e) {
   return "";
 }
 
+// A climate tile's line: the mode, then the temperatures its "temps" picks (#18).
+String climateTileText(const HaEntity& e, uint8_t temps) {
+  if (!e.known || e.state == "unavailable" || e.state == "unknown") return tx(L_UNAVAILABLE);
+  String s = climateWord(e.state);
+  const String target = e.state == "off" ? String() : climateTarget(e);
+  if ((temps == CLIMATE_TEMPS_TARGET || temps == CLIMATE_TEMPS_BOTH) && target.length()) s += " " + target;
+  if ((temps == CLIMATE_TEMPS_CURRENT || temps == CLIMATE_TEMPS_BOTH) && isfinite(e.current))
+    s += String(" \xE2\x80\xA2 ") + formatTemp(e.current);
+  return s;
+}
+
 String prettyState(const String& domain, const HaEntity& e, int8_t decimals) {
   if (!e.known) return tx(L_UNAVAILABLE);
   const String& st = e.state;
@@ -602,6 +613,8 @@ void applyHaToTile(TileRt& r, bool force) {
     if (d.type == TILE_SENSOR && d.duration && e.known && haNumericState(e.state, value) &&
         formatDuration(value, e.unit, text, sizeof(text)))
       lv_label_set_text(r.sub, text);
+    else if (domain == "climate" && !(findWish(d.entity) && findWish(d.entity)->on.active))
+      lv_label_set_text(r.sub, climateTileText(e, d.climateTemps).c_str());
     else lv_label_set_text(r.sub, (control ? wishText(d.entity, e, false) : prettyState(domain, e, d.decimals)).c_str());
     fitValue(r);
   }

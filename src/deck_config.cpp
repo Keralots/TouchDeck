@@ -592,6 +592,28 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           t.presets.push_back(lp);
         }
       }
+      if (t.entity.startsWith("climate.")) {
+        const char* temps = tv["temps"] | "target";
+        if (!strcmp(temps, "target")) t.climateTemps = CLIMATE_TEMPS_TARGET;
+        else if (!strcmp(temps, "current")) t.climateTemps = CLIMATE_TEMPS_CURRENT;
+        else if (!strcmp(temps, "both")) t.climateTemps = CLIMATE_TEMPS_BOTH;
+        else if (!strcmp(temps, "none")) t.climateTemps = CLIMATE_TEMPS_NONE;
+        else {
+          if (err) *err = where + ": temps must be target, current, both or none";
+          return false;
+        }
+        JsonVariantConst modes = tv["modes"];
+        if (!modes.isNull()) {
+          if (!modes.is<JsonArrayConst>() || modes.size() > 8) {
+            if (err) *err = where + ": modes must be an array of up to 8 HVAC modes";
+            return false;
+          }
+          for (JsonVariantConst m : modes.as<JsonArrayConst>()) {
+            const char* s = m | "";
+            if (s[0]) t.hvacModes.push_back(s);
+          }
+        }
+      }
       if (!parseAction(tv["tap"], t.tap, err, where + " tap")) return false;
       if (!parseAction(tv["hold"], t.hold, err, where + " hold")) return false;
       const char* cf = tv["confirm"] | "";

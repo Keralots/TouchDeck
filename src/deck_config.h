@@ -96,6 +96,10 @@
 // slider tiles of a light, ignored elsewhere): round keys on the tile and its
 // card that turn the light on in that colour or white shade.
 //
+// Climate tiles (#18): "temps": which temperatures follow the mode on the
+// tile, "target" (default), "current", "both" or "none"; "modes": ["heat",
+// "off"] limits and orders the HVAC mode chips on the card (absent = all).
+//
 // "type": "slider": the tile is a level control (light brightness, cover
 // position, fan speed, media volume, input_number / number); drag sideways to
 // set it, tap toggles (numbers: opens the card).
@@ -172,6 +176,7 @@ enum ActionKind : uint8_t {
   ACT_NOTHING,       // "action": "none" set on purpose (ACT_NONE runs the entity's default)
   ACT_AGENT,         // start or end an AI agent conversation
 };
+enum ClimateTemps : uint8_t { CLIMATE_TEMPS_TARGET = 0, CLIMATE_TEMPS_CURRENT, CLIMATE_TEMPS_BOTH, CLIMATE_TEMPS_NONE };
 enum ConfirmMode : uint8_t { CONFIRM_NONE = 0, CONFIRM_OFF, CONFIRM_ALWAYS, CONFIRM_PIN };
 enum WhenKind : uint8_t {
   WHEN_ALWAYS = 0, WHEN_PC_ON, WHEN_PC_OFF, WHEN_ENTITY, WHEN_SOUND_ON, WHEN_SOUND_OFF, WHEN_PRINTER,
@@ -271,6 +276,8 @@ struct TileDef {
   uint8_t wxForecast = 0;  // TILE_WEATHER: "forecast": 0 days, 1 hours, 2 none
   bool wxStill = false;    // TILE_WEATHER: "animate": false (icons at rest)
   std::vector<LightPreset> presets;  // toggle / slider light tiles
+  uint8_t climateTemps = 0;          // climate: CLIMATE_TEMPS_*
+  std::vector<String> hvacModes;     // climate: "modes", empty = what the entity offers
   WhenDef when;
   String frame;  // "frame": the id of a frame on its page
   bool shown = true;  // runtime: "when" as the pages were last built

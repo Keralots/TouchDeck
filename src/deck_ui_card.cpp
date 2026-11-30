@@ -412,8 +412,25 @@ void climateRefresh(const HaEntity* e) {
   }
 }
 
+// The mode chips: the entity's HVAC modes, or the tile's "modes" among them in that order (#18).
+std::vector<String> climateModeList(const TileDef& d, const HaEntity& e) {
+  std::vector<String> all;
+  int from = 0;
+  while (from < (int)e.hvacModes.length() && all.size() < 8) {
+    int comma = e.hvacModes.indexOf(',', from);
+    if (comma < 0) comma = e.hvacModes.length();
+    if (comma > from) all.push_back(e.hvacModes.substring(from, comma));
+    from = comma + 1;
+  }
+  if (d.hvacModes.empty()) return all;
+  std::vector<String> out;
+  for (const String& m : d.hvacModes)
+    if (std::find(all.begin(), all.end(), m) != all.end()) out.push_back(m);
+  return out;
+}
+
 // Builds the climate part of the card from y; returns the height it took.
-int climateBuild(lv_obj_t* c, int cw, int y, uint32_t accent, const HaEntity* e) {
+int climateBuild(lv_obj_t* c, int cw, int y, uint32_t accent, const TileDef& d, const HaEntity* e) {
   s_climate = true;
   constexpr int BTN = 52;
   auto stepButton = [&](int x, const char* sym, int dir) {
@@ -447,15 +464,7 @@ int climateBuild(lv_obj_t* c, int cw, int y, uint32_t accent, const HaEntity* e)
   // HVAC modes as a row of chips; it scrolls sideways when they do not fit.
   s_climModes.clear();
   s_climModeBtns.clear();
-  if (e) {
-    int from = 0;
-    while (from < (int)e->hvacModes.length() && s_climModes.size() < 8) {
-      int comma = e->hvacModes.indexOf(',', from);
-      if (comma < 0) comma = e->hvacModes.length();
-      if (comma > from) s_climModes.push_back(e->hvacModes.substring(from, comma));
-      from = comma + 1;
-    }
-  }
+  if (e) s_climModes = climateModeList(d, *e);
   if (s_climModes.size() > 1) {
     lv_obj_t* row = lv_obj_create(c);
     lv_obj_remove_style_all(row);
@@ -655,9 +664,7 @@ void openModal(int tileIdx) {
   const int cw = w - 40 < 380 ? w - 40 : 380;
   int ch = graph ? (light ? 304 : 284) : light ? 236 : 196;
   // Climate: +/- row (52), info line, mode chips when it has several modes.
-  int nModes = 0;
-  if (climate && haKnown)
-    for (int i = 0, n = he.hvacModes.length(); i < n; i++) nModes += i == 0 || he.hvacModes[i] == ',';
+  const int nModes = climate && haKnown ? (int)climateModeList(d, he).size() : 0;
   if (climate) ch = 74 + 52 + 8 + lv_font_get_line_height(&deck_font_14) + 10 +
                     (nModes > 1 ? 46 : 0) + 10 + 44 + 16;
   // Cover: up / stop / down under the position slider.
@@ -723,7 +730,7 @@ void openModal(int tileIdx) {
   lv_obj_set_pos(s_modalState, 16, 74);
 
   s_modalSlider = nullptr;
-  if (climate) climateBuild(c, cw, 74, accent, haKnown ? &he : nullptr);
+  if (climate) climateBuild(c, cw, 74, accent, d, haKnown ? &he : nullptr);
   if (light && !climate) {
     lv_obj_t* sl = lv_slider_create(c);
     s_modalSlider = sl;
