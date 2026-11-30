@@ -145,6 +145,8 @@ bool uiTryBeginPanel(bool opening, Src& panel, Src& page, int& startOff, int& pa
 bool uiPanelIsOpen();
 // Touch task: the quick panel may not be pulled down now; the deck then asks for the PIN.
 bool uiPanelLocked();
+// Touch task: the quick panel is switched off, so the top edge is page area.
+bool uiPanelOff();
 }  // namespace deck
 
 #endif  // DECK_UI_H

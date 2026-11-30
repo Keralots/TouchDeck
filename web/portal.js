@@ -822,6 +822,7 @@
     ["pinCurrent", "pinNew", "pinRepeat"].forEach((id) => setVal(id, ""));
     setCheck("pinRemove", false);
     setVal("editLock", c.security?.edit || "ask");
+    setVal("pinRelock", c.security?.relock || "idle");
     ["pinCurrentField", "pinRemoveRow", "signOutRow"].forEach((id) => $(id).classList.toggle("hidden", !pin));
     $("pinNewFields").classList.remove("hidden");
     setVal("wifiSsid", c.network.ssid || "");

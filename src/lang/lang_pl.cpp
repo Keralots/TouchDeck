@@ -130,7 +130,6 @@ static const LangEntry kPl[] = {
   {L_T_BANNED, "Zablokowano"},
   {L_T_SD_FAILED, "Karta microSD nie działa, używam pamięci wewnętrznej"},
   {L_T_SCREEN_LOCKED, "Zmiany na tym ekranie są zablokowane"},
-  {L_T_QP_OFF, "Szybki panel jest wyłączony"},
   {L_T_PAGE_SAVED, "Strona zapisana"},
   {L_T_NOT_SAVED, "Nie zapisano"},
   {L_T_PAGE_FULL, "Ta strona ma już najwięcej kafli"},

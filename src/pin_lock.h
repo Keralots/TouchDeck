@@ -17,6 +17,9 @@ bool pinRemove();
 enum EditLock : uint8_t { EDIT_ALLOWED = 0, EDIT_ASK, EDIT_OFF };
 EditLock pinEditLock();
 bool pinSetEditLock(EditLock lock);
+// true: the PIN is asked again once what it opened closes; false: after 2 minutes idle.
+bool pinRelockEach();
+bool pinSetRelockEach(bool each);
 
 // Counts a wrong try. lockedSecs = how long this channel stays locked, else 0.
 PinResult pinTry(PinChannel ch, const char* pin, uint32_t& lockedSecs);

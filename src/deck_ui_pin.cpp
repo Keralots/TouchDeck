@@ -200,15 +200,12 @@ static void panelLockTick() {
   portENTER_CRITICAL(&s_mux);
   const bool was = sh.panelLocked;
   sh.panelLocked = locked;
+  sh.panelOff = s_qpMode == QP_OFF;
   const bool ask = sh.panelAsk;
   sh.panelAsk = false;
   portEXIT_CRITICAL(&s_mux);
   if (locked && !was && s_qp.open) closePanelAnimated();
-  if (!ask || !locked || s_then) return;
-  if (s_qpMode == QP_OFF) {
-    deckToastShow(tx(L_T_QP_OFF), 2000);
-    return;
-  }
+  if (!ask || !locked || s_then || s_qpMode == QP_OFF) return;
   pinPadAsk(tx(L_PIN_QUICK_PANEL), []() {
     s_unlocked = true;
     openPanelAnimated();
@@ -242,7 +239,9 @@ void pinTick() {
     if (dark || (now - s_openMs >= PAD_IDLE_MS && padIdleMs() >= PAD_IDLE_MS)) closeModal();
   }
   if (s_openTile.length()) tileRelock(now, dark);
-  if (s_unlocked && (dark || frameActive() || padIdleMs() >= UNLOCK_IDLE_MS || !pinIsSet())) {
+  // "Every time": relock once nothing the PIN opened is left (a panel still sliding counts as open).
+  const bool done = pinRelockEach() && !s_ed.root && !s_qp.open && !s_modalCard && compMode() == COMP_NONE;
+  if (s_unlocked && (dark || frameActive() || done || padIdleMs() >= UNLOCK_IDLE_MS || !pinIsSet())) {
     s_unlocked = false;
     // An editor left open would stay usable for the next person.
     if (!editAllowed()) edClose();

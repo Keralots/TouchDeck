@@ -2092,10 +2092,22 @@
                       </select>
                     </div>
                     <p class="field-hint">
-                      The page editor, the top bar switch and the clock style on the touch screen. Unlocked with the
-                      PIN, it locks again when the screen sleeps or after 2 minutes without a touch. Unless allowed,
+                      The page editor, the top bar switch and the clock style on the touch screen. Unless allowed,
                       pairing a PC needs the PIN in the companion too. The quick panel itself can ask for the PIN
                       too: <a href="#" data-page="general">General</a> page.
+                    </p>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="pinRelock">Ask for the PIN again</label>
+                    <div class="select-wrap">
+                      <select id="pinRelock" name="pinRelock">
+                        <option value="idle">After 2 minutes without a touch</option>
+                        <option value="each">Every time</option>
+                      </select>
+                    </div>
+                    <p class="field-hint">
+                      Every time: once the editor, quick panel or card the PIN opened is closed. Either way the
+                      screen sleeping or the photo frame locks it at once.
                     </p>
                   </div>
                   <label class="check-row standalone hidden" id="pinRemoveRow"
@@ -2144,9 +2156,9 @@
                     </div>
                     <p class="field-hint">
                       Brightness, volume, night, screen off, the top bar switch and the page editor. The PIN is set on
-                      the <a href="#" data-page="security">Security</a> page; without one the panel opens. Once
-                      entered, it stays open until the screen sleeps or 2 minutes pass without a touch. Off: a wall
-                      panel nobody changes by hand; the night schedule and this portal still work.
+                      the <a href="#" data-page="security">Security</a> page, with how soon it is asked again; without
+                      one the panel opens. Off: a wall panel nobody changes by hand; the night schedule and this
+                      portal still work, and a pull from the top edge moves between pages like anywhere else.
                     </p>
                   </div>
                   <label class="check-row standalone"

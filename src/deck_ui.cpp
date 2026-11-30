@@ -1537,6 +1537,7 @@ void deckTick() {
   if (compOwnsScreen()) return;
 
   if (frameActive()) {
+    pinTick();  // the frame locks the PIN; the wake touch must not find it still open
     printerWatch();
     frameTick();
     if (!compOwnsScreen()) {
@@ -2176,6 +2177,13 @@ bool uiPanelLocked() {
   if (locked) sh.panelAsk = true;
   portEXIT_CRITICAL(&s_mux);
   return locked;
+}
+
+bool uiPanelOff() {
+  portENTER_CRITICAL(&s_mux);
+  const bool off = sh.panelOff;
+  portEXIT_CRITICAL(&s_mux);
+  return off;
 }
 
 }  // namespace deck

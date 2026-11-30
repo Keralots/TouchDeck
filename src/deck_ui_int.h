@@ -199,6 +199,7 @@ struct Shared {
   bool panelBusy = false;
   bool panelLocked = false;  // quick panel off or behind the PIN (deck_ui_pin.cpp)
   bool panelAsk = false;     // a pull-down hit the lock
+  bool panelOff = false;     // quick panel off: the top edge swipes pages
   Src panelSrc = {};
   // Slider tiles of the shown page: a touch starting on one is a slider drag,
   // never a page swipe.

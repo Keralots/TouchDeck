@@ -132,7 +132,6 @@ static const LangEntry kEn[] = {
   {L_T_BANNED, "Banned"},
   {L_T_SD_FAILED, "microSD card not working, using internal storage"},
   {L_T_SCREEN_LOCKED, "Changes on this screen are locked"},
-  {L_T_QP_OFF, "The quick panel is off"},
   {L_T_PAGE_SAVED, "Page saved"},
   {L_T_NOT_SAVED, "Not saved"},
   {L_T_PAGE_FULL, "This page has the most tiles it can"},

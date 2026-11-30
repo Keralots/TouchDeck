@@ -312,6 +312,7 @@ static void handleApiConfig() {
   doc["security"]["pin"] = pinIsSet();
   const EditLock edit = pinEditLock();
   doc["security"]["edit"] = edit == EDIT_ALLOWED ? "allow" : edit == EDIT_OFF ? "off" : "ask";
+  doc["security"]["relock"] = pinRelockEach() ? "each" : "idle";
   // Screen and grid facts for the portal's page editor and picture uploads.
   JsonObject screen = doc["screen"].to<JsonObject>();
   screen["w"] = deck::screenW(false);
