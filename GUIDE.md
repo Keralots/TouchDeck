@@ -123,10 +123,12 @@ A page that goes away while it is shown always hands over to another page first;
 For example a lights tile on the main page that opens a page with every lamp, stacked below it:
 
 ```json
-{ "id": "main", "name": "Home", "home": true, "group": "main", "tiles": [
-  { "id": "lamps", "type": "action", "label": "Lamps", "icon": "mdi:lightbulb-group",
-    "tap": { "action": "page", "page": "lamps" } } ] },
-{ "id": "lamps", "name": "Lamps", "when": "button", "group": "main", "tiles": [ ... ] }
+"pages": [
+  { "id": "main", "name": "Home", "home": true, "group": "main", "tiles": [
+    { "id": "lamps", "type": "action", "label": "Lamps", "icon": "mdi:lightbulb-group",
+      "tap": { "action": "page", "page": "lamps" } } ] },
+  { "id": "lamps", "name": "Lamps", "when": "button", "group": "main", "tiles": [ ... ] }
+]
 ```
 
 The same `"group"` as the page before it is "Below the previous page"; without it the lamps page opens in the column to the right.
