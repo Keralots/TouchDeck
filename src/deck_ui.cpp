@@ -248,7 +248,9 @@ void goToPage(const String& id) {
   for (const PageDef& pd : s_cfg.pages)
     if (pd.id == id && pd.when.kind == WHEN_BUTTON) {
       const String cur = activePageId();
-      s_buttonHold = cur == s_buttonPage ? cur : String();
+      s_buttonHold = "";
+      for (const PageDef& on : s_cfg.pages)
+        if (on.id == cur && on.when.kind == WHEN_BUTTON) s_buttonHold = cur;
       s_buttonPage = id;
       s_buttonMs = millis();
       s_buttonArrived = false;

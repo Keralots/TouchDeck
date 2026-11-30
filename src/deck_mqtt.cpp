@@ -171,6 +171,7 @@ void task(void*) {
   const String availability = base + "/status";
   mqtt.setCallback([&](char* topic, uint8_t* payload, unsigned int length) {
     const String incoming(topic);
+    const size_t kept = length;  // bytes in PubSubClient's buffer; input.length counts the whole message
     length = input.length;
     if (incoming == cfg.prefix + "/status") {
       if (length == 6 && memcmp(payload, "online", 6) == 0) replay = configs = true;
@@ -185,11 +186,12 @@ void task(void*) {
         text = snap.pages[page];
       } else {
         if (i != MQ_MESSAGE && length > 256) return;
-        // A JSON notification needs room for its keys; plain text stays at 200 bytes.
+        // A JSON notification takes all the buffer kept; plain text stays at 200 bytes.
+        const size_t have = min((size_t)length, kept);
         size_t lead = 0;
-        while (lead < length && isspace(payload[lead])) lead++;
-        const size_t cap = lead < length && payload[lead] == '{' ? 640 : 200;
-        const size_t take = i == MQ_MESSAGE ? min((size_t)length, cap) : length;
+        while (lead < have && isspace(payload[lead])) lead++;
+        const size_t cap = lead < have && payload[lead] == '{' ? have : 200;
+        const size_t take = i == MQ_MESSAGE ? min(have, cap) : have;
         text.concat((const char*)payload, take);
       }
       xSemaphoreTake(s_lock, portMAX_DELAY);

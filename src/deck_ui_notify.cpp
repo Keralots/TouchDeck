@@ -312,6 +312,10 @@ void show(const Notice& n) {
 void notifyTeardown() {
   dropBannerOut();
   if (!s_open) return;
+  if (s_holdMs && !s_queue.empty()) {
+    const uint32_t used = millis() - s_shownMs;
+    s_queue[0].timeoutS = used >= s_holdMs ? 1 : (int32_t)((s_holdMs - used + 999) / 1000);
+  }
   s_replacing = true;
   closeOpen(false);
   s_replacing = false;
@@ -319,12 +323,14 @@ void notifyTeardown() {
 
 // A card takes its picture of the page without the banner (#15 review).
 void notifyHideBanner(bool hide) {
-  if (!s_banner) return;
-  if (hide) lv_obj_add_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
-  else lv_obj_remove_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
+  for (lv_obj_t* b : {s_banner, s_bannerOut}) {
+    if (!b) continue;
+    if (hide) lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_remove_flag(b, LV_OBJ_FLAG_HIDDEN);
+  }
 }
 
-bool notifyBannerShown() { return s_banner != nullptr; }
+bool notifyBannerShown() { return s_banner || s_bannerOut; }
 
 // From closeModal, whoever closed it.
 void notifyClosed() {
@@ -405,7 +411,7 @@ bool deckNotify(JsonVariantConst in, String& err) {
       return true;
     }
   }
-  if (s_queue.size() >= QUEUE_MAX) s_queue.erase(s_queue.begin() + (s_open ? 1 : 0));
+  if (s_queue.size() >= QUEUE_MAX) s_queue.erase(s_queue.begin() + 1);
   s_queue.push_back(n);
   countText();
   return true;

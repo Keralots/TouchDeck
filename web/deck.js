@@ -1869,27 +1869,30 @@
     );
   }
   /* Climate tiles (#18): the temperatures after the mode, and which mode chips the card offers. */
-  const climateTile = (t) =>
-    (t.type === "toggle" || t.type === "action" || (t.type === "sensor" && t.style !== "chart")) &&
-    domainOf(t.entity) === "climate";
+  const climateTile = (t) => ["toggle", "action", "sensor"].includes(t.type) && domainOf(t.entity) === "climate";
   function climateField(t, i) {
     const tp = t.temps || "target";
+    /* A chart tile draws its own value: only the card's modes apply there. */
+    const temps =
+      t.type === "sensor" && t.style === "chart"
+        ? ""
+        : '<div class="field">' +
+          lbl("Temperatures on the tile", "After the mode, for example Heat 21\u00B0 \u2022 19.5\u00B0: the set one, then the room's.") +
+          '<select data-ctp="' +
+          i +
+          '">' +
+          [
+            ["target", "Set temperature"],
+            ["current", "Room temperature"],
+            ["both", "Both"],
+            ["none", "None, the mode only"],
+          ]
+            .map((o) => opt(o[0], o[1], tp === o[0]))
+            .join("") +
+          "</select></div>";
     return grp(
       "Thermostat",
-      '<div class="field">' +
-        lbl("Temperatures on the tile", "After the mode, for example Heat 21\u00B0 \u2022 19.5\u00B0: the set one, then the room's.") +
-        '<select data-ctp="' +
-        i +
-        '">' +
-        [
-          ["target", "Set temperature"],
-          ["current", "Room temperature"],
-          ["both", "Both"],
-          ["none", "None, the mode only"],
-        ]
-          .map((o) => opt(o[0], o[1], tp === o[0]))
-          .join("") +
-        "</select></div>" +
+      temps +
         '<div class="field">' +
         lbl(
           "Modes on the card",
