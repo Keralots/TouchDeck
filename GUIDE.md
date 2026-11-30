@@ -159,7 +159,7 @@ On the **Home Assistant** page, enable **Connect to an MQTT broker**, enter its 
 - **Page (select):** choose a currently visible page; duplicate names get numbered suffixes.
 - **Night (switch):** turn manual night mode on or off.
 - **Touch (occupancy):** on for 60 seconds after the last touch.
-- **Message ([MQTT notify](https://www.home-assistant.io/integrations/notify.mqtt/)):** wake and show a wrapped toast for 6 seconds, up to 200 bytes; punctuation is cleaned for the fonts.
+- **Message ([MQTT notify](https://www.home-assistant.io/integrations/notify.mqtt/)):** wake and show a wrapped toast for 6 seconds, up to 200 bytes; punctuation is cleaned for the fonts. A message that is a JSON object is a [notification](#notifications) instead.
 - **LED (light):** control the day level; available only when the LED is enabled with a valid pin. Night and follow-display rules still apply.
 - **RSSI (sensor):** WiFi signal strength in dBm, every 60 seconds.
 - **IP (sensor):** the current IP address, updated on change.
@@ -187,6 +187,39 @@ actions:
 ```
 
 A blank password keeps the saved one; **Clear password** removes it. Backups contain MQTT settings but never the password. Import preserves that password only when the broker host and username are unchanged; older backups leave MQTT off.
+
+## Notifications
+
+A notification is a short message for the people in the room: bins tomorrow, the washer is done, the door is open. Send it from Home Assistant or a script; the deck shows it as a **banner** at the top while the page stays live, or on the **full screen** with a big icon and the clock at the top. A tap closes it. Several in a row wait their turn ("1 of 3"), up to five; the same title sent again replaces the one on screen or in the queue instead of adding another. A notification only shows: the PIN does not hold it back and it never runs anything.
+
+`POST /api/deck/notify` with a JSON body (with a PIN set, add it as HTTP Basic, see [PIN](#pin)):
+
+```json
+{ "title": "Tomorrow", "message": "Paper", "icon": "trash-can", "color": "#E5484D", "look": "full" }
+```
+
+| Field | Meaning |
+|---|---|
+| `title` | First line (in capitals on the full screen). Optional when there is a message. |
+| `message` | The text. Up to 200 bytes; punctuation is cleaned for the fonts. |
+| `icon` | A [Material Design icon](https://pictogrammers.com/library/mdi/) name, like on tiles. Default `bell`. |
+| `color` | `#RRGGBB` of the icon and the time line. |
+| `look` | `banner` or `full`. Default: **Notifications** on the General page (banner on a new install). |
+| `timeout` | Seconds on screen, `0` = until tapped. Default: 15 for a banner, until tapped on the full screen. |
+| `wake` | Lights a sleeping or dimmed screen and ends the photo frame, as presence does. `false` leaves the screen as it is (under the photo frame the notification waits for it to end). Default `true`. |
+
+From Home Assistant, a `rest_command`:
+
+```yaml
+rest_command:
+  touchdeck_notify:
+    url: http://touchdeck.local/api/deck/notify
+    method: POST
+    content_type: application/json
+    payload: '{"title": "{{ title }}", "message": "{{ message }}", "icon": "{{ icon }}", "look": "{{ look }}"}'
+```
+
+With [MQTT](#mqtt-home-assistant-discovery) on, the deck's **Message** entity takes the same JSON as its message, so no `rest_command` is needed; plain text stays the old toast.
 
 ## HTTP buttons
 
