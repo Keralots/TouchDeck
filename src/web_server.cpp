@@ -397,6 +397,7 @@ static void handleApiConfig() {
   doc["advanced"]["header"] = deckHeaderVisible();
   doc["advanced"]["dots"] = deckPageDotsVisible();
   doc["advanced"]["quickPanel"] = quickPanelName(deckQuickPanel());
+  doc["advanced"]["homeAfter"] = deckHomeAfter();
   doc["advanced"]["language"] = langCode();
   JsonArray langs = doc["advanced"]["languages"].to<JsonArray>();
   for (size_t i = 0; i < langCount(); i++) {
@@ -585,7 +586,9 @@ static void handleConfigExport() {
   out += deckPageDotsVisible() ? "true" : "false";
   out += ",\"quickPanel\":\"";
   out += quickPanelName(deckQuickPanel());
-  out += "\",\"language\":\"";
+  out += "\",\"homeAfter\":";
+  out += deckHomeAfter();
+  out += ",\"language\":\"";
   out += langCode();
   out += "\",\"config\":";
   out += deckText;
@@ -969,6 +972,11 @@ static void handleConfigImport() {
     sendJsonMessage(400, false, "deck.quickPanel must be open, pin or off");
     return;
   }
+  const int nextHome = deckIn["homeAfter"] | 0;
+  if (nextHome < 0 || nextHome > 255) {
+    sendJsonMessage(400, false, "deck.homeAfter must be 0 to 255 minutes");
+    return;
+  }
   String nextLang = "en";
   if (!deckIn["language"].isNull()) {
     nextLang = deckIn["language"] | "";
@@ -1165,6 +1173,7 @@ static void handleConfigImport() {
   deckSetHeader(nextHeader);
   deckSetPageDots(nextDots);
   deckSetQuickPanel(nextQp);
+  deckSetHomeAfter((uint8_t)nextHome);
   deckSetLanguage(nextLang.c_str());
 
   sendJsonMessage(200, true,
@@ -1426,12 +1435,18 @@ static void handleSaveAdvanced() {
     sendJsonMessage(400, false, "Unknown quick panel setting");
     return;
   }
+  const long home = server.hasArg("homeAfter") ? server.arg("homeAfter").toInt() : deckHomeAfter();
+  if (home < 0 || home > 255) {
+    sendJsonMessage(400, false, "Unknown home page delay");
+    return;
+  }
   deckSetPrinters(server.hasArg("printers"));
   // headerWas: the value the portal loaded; untouched, it must not undo a quick panel switch.
   const bool header = server.hasArg("header");
   if (!server.hasArg("headerWas") || header != (server.arg("headerWas") == "1")) deckSetHeader(header);
   deckSetPageDots(server.hasArg("dots"));
   deckSetQuickPanel(qp);
+  deckSetHomeAfter((uint8_t)home);
   if (server.hasArg("language")) deckSetLanguage(server.arg("language").c_str());
   saveSettings();
   sendJsonMessage(200, true, "General settings applied.");

@@ -87,6 +87,9 @@ bool deckPageDotsVisible();
 enum QuickPanelMode : uint8_t { QP_OPEN = 0, QP_PIN, QP_OFF };
 void deckSetQuickPanel(QuickPanelMode mode);
 QuickPanelMode deckQuickPanel();
+// Minutes without a touch before the deck slides back to the home page, 0 = never; persisted.
+void deckSetHomeAfter(uint8_t minutes);
+uint8_t deckHomeAfter();
 // Language of the words the deck draws itself (src/lang); persisted, rebuilds the pages.
 void deckSetLanguage(const char* code);
 // Bench hook (/api/deck/swipe): run one full slide toward dir (to the next

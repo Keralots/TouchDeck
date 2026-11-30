@@ -777,6 +777,7 @@
     $("smoothDisplayRow").classList.toggle("hidden", !adv.smoothDisplayOption);
     $("fps60Card").classList.toggle("hidden", !adv.fps60);
     setVal("quickPanel", adv.quickPanel || "open");
+    setVal("homeAfter", String(adv.homeAfter || 0));
     $("language").innerHTML = (adv.languages || [{ code: "en", name: "English" }])
       .map((l) => '<option value="' + l.code + '">' + l.name + "</option>")
       .join("");

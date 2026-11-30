@@ -1096,6 +1096,27 @@ void autoNavTo(const String& id) {
   s_autoUntil = millis() + AUTO_WAIT_MS;
 }
 
+uint8_t s_homeAfterMin = 0;  // NVS "deckui"/"homeMin", 0 = off
+int s_homeSeen = -1;
+uint32_t s_homeSinceMs = 0;  // last page change: a move by MQTT or a button counts as use too
+
+// "Back to the home page" after the set minutes without a touch (#16).
+void homeTick() {
+  const uint32_t now = millis();
+  if (sh.active != s_homeSeen) {
+    s_homeSeen = sh.active;
+    s_homeSinceMs = now;
+  }
+  if (!s_homeAfterMin || s_autoTo.length() || !canRebuild() || compMode() != COMP_NONE) return;
+  const uint32_t wait = s_homeAfterMin * 60000UL;
+  if (now - touchLastActivity() < wait || now - s_homeSinceMs < wait) return;
+  const int home = homePage();
+  s_homeSinceMs = now;  // a slide that does not start is not retried every pass
+  const PageDef* cur = sh.active < s_count ? s_pages[sh.active].def : nullptr;
+  if (cur && cur->autoShow) return;  // an "auto" page stays while its condition holds
+  if (home != sh.active && home < s_count && s_pages[home].def) goToPage(s_pages[home].def->id);
+}
+
 // Cascade moves each page's grid columns; the header above moves as one.
 void syncCascade() {
   const int orient = logicalW() > logicalH() ? ORIENT_LANDSCAPE : ORIENT_PORTRAIT;
@@ -1230,6 +1251,7 @@ void whenSync() {
   whenTrack();
   printerFollowTick();
   autoNavTick();
+  homeTick();
   if (!canRebuild() || compMode() != COMP_NONE) return;
   const String cur = activePageId();
   String autoTo;
@@ -1407,6 +1429,7 @@ bool deckBegin(uint8_t rotation) {
       s_pageDots = prefs.getBool("dots", true);
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
+      s_homeAfterMin = prefs.getUChar("homeMin", 0);
       langSet(prefs.getString("lang", "en").c_str());
       prefs.end();
     }
@@ -1848,6 +1871,18 @@ void deckSetQuickPanel(QuickPanelMode mode) {
 }
 
 QuickPanelMode deckQuickPanel() { return s_qpMode; }
+
+void deckSetHomeAfter(uint8_t minutes) {
+  if (!s_disp || minutes == s_homeAfterMin) return;
+  s_homeAfterMin = minutes;
+  Preferences prefs;
+  if (prefs.begin("deckui", false)) {
+    prefs.putUChar("homeMin", minutes);
+    prefs.end();
+  }
+}
+
+uint8_t deckHomeAfter() { return s_homeAfterMin; }
 
 void deckSetLanguage(const char* code) {
   if (!s_disp || !code || !strcmp(code, langCode()) || !langSet(code)) return;
