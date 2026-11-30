@@ -783,7 +783,10 @@ void openModal(int tileIdx) {
   lv_obj_add_event_cb(primary, onModalPrimary, LV_EVENT_CLICKED, nullptr);
   // Nothing to run when the tap only opens this card (sensors, numbers).
   const ActionKind pk = cardAction(d).kind;
-  const bool noPrimary = d.type == TILE_SENSOR || pk == ACT_MORE_INFO || pk == ACT_NOTHING || cover;
+  // A climate toggle repeats the Off chip of the mode row (#18).
+  const bool offChip = climate && std::find(s_climModes.begin(), s_climModes.end(), "off") != s_climModes.end();
+  const bool noPrimary = d.type == TILE_SENSOR || pk == ACT_MORE_INFO || pk == ACT_NOTHING || cover ||
+                         (offChip && (pk == ACT_TOGGLE || pk == ACT_NONE));
   if (noPrimary) lv_obj_add_flag(primary, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* close = qpButton(c, noPrimary ? 16 : 16 + bw + 10, by, noPrimary ? cw - 32 : bw, tx(L_CLOSE), false);
   lv_obj_set_height(close, 44);
