@@ -67,13 +67,14 @@ Recorded frame by frame from the display. Pick a set under **Appearance > Animat
 - **Bambu Lab printers:** up to two, over the LAN or through Home Assistant, with printer and AMS pages. [More](GUIDE.md#bambu-lab-printers)
 - **Weather:** now and the next days or hours with animated icons, from Open-Meteo without an account. [More](GUIDE.md#pages-and-tiles)
 - **HTTP buttons and sensors** for LAN devices without Home Assistant (Tasmota, Node-RED, your own projects). [Buttons](GUIDE.md#http-buttons), [sensors](GUIDE.md#http-sensors)
-- **Conditional tiles and pages:** shown only while a PC is on or off, or while an entity is in a state. [More](GUIDE.md#conditional-tiles)
+- **Conditional tiles and pages:** shown only while a PC is on or off, or while an entity is in a state; sub-pages that only a Go to page tile opens. [More](GUIDE.md#conditional-tiles)
 - **Themes:** Midnight, Daylight and Glass over built-in wallpapers, your own pictures or daily Windows Spotlight ones, per-tile colours and icon styles. [Wallpapers](GUIDE.md#wallpapers-and-microsd)
 - **Screen sleep** on Home Assistant presence, night schedules for the backlight and the status LED. [More](GUIDE.md#screen-sleep)
-- **MQTT discovery:** the deck shows up in Home Assistant with its screen, page, night mode and a message toast. [More](GUIDE.md#mqtt-home-assistant-discovery)
+- **MQTT discovery:** the deck shows up in Home Assistant with its screen, page, night mode and messages. [More](GUIDE.md#mqtt-home-assistant-discovery)
+- **Notifications** from Home Assistant or a script: a banner over the live page or the full screen with a big icon, over HTTP or MQTT. [More](GUIDE.md#notifications)
 - **AI agent (Waveshare 7B):** tap a tile and talk to Home Assistant Assist or your own xiaozhi voice server through the deck's microphones. [More](GUIDE.md#ai-agent-waveshare-7b)
 - **Rotary encoders (Waveshare 7B):** up to two knobs for lights, media, PC volume and thermostats. [More](GUIDE.md#rotary-encoders-waveshare-7b)
-- **Edit on the device:** long press an empty spot to move, resize, add or remove tiles. A quick panel from the top edge has brightness, volume, night mode and link status.
+- **Edit on the device:** long press an empty spot to move, resize, add or remove tiles. A quick panel from the top edge has brightness, volume, night mode and link status. A [PIN](GUIDE.md#pin) can lock the portal, changes on the screen and single tiles.
 
 ## Getting started
 
