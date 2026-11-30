@@ -610,7 +610,8 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           }
           for (JsonVariantConst m : modes.as<JsonArrayConst>()) {
             const char* s = m | "";
-            if (s[0]) t.hvacModes.push_back(s);
+            if (s[0] && std::find(t.hvacModes.begin(), t.hvacModes.end(), String(s)) == t.hvacModes.end())
+              t.hvacModes.push_back(s);
           }
         }
       }

@@ -12,6 +12,7 @@ struct Notice {
   String title, message, icon;
   uint32_t color = 0x7DB5FF;
   int32_t timeoutS = -1;  // -1 = the look's default, 0 = until tapped
+  uint32_t leftMs = 0;    // set when it was taken down early: the time it had left
   uint8_t look = NOTIFY_BANNER;
 };
 constexpr size_t QUEUE_MAX = 5;
@@ -22,6 +23,7 @@ constexpr uint32_t GAP_MS = 400;  // between two notices, so the second reads as
 std::vector<Notice> s_queue;  // [0] is on screen while s_open
 bool s_open = false;
 bool s_replacing = false;
+bool s_headShown = false;  // s_queue[0] has been on screen
 int s_shown = 0;  // already shown in this run, for "2 of 3"
 // Elapsed-time checks only, so they hold across the millis() wrap.
 uint32_t s_shownMs = 0, s_holdMs = 0;  // s_holdMs 0 = until tapped
@@ -38,6 +40,7 @@ void finish() {
   s_holdMs = 0;
   if (!s_replacing && !s_queue.empty()) {
     s_queue.erase(s_queue.begin());
+    s_headShown = false;
     s_shown = s_queue.empty() ? 0 : s_shown + 1;
   }
   s_closedMs = millis();
@@ -298,7 +301,8 @@ void showFull(const Notice& n, uint32_t ms) {
 
 void show(const Notice& n) {
   const int32_t secs = n.timeoutS >= 0 ? n.timeoutS : n.look == NOTIFY_FULL ? 0 : BANNER_DEFAULT_S;
-  const uint32_t ms = (uint32_t)secs * 1000;
+  const uint32_t ms = n.leftMs ? n.leftMs : (uint32_t)secs * 1000;
+  s_headShown = true;
   if (n.look == NOTIFY_FULL) showFull(n, ms);
   else showBanner(n, ms);
   s_open = true;
@@ -314,7 +318,7 @@ void notifyTeardown() {
   if (!s_open) return;
   if (s_holdMs && !s_queue.empty()) {
     const uint32_t used = millis() - s_shownMs;
-    s_queue[0].timeoutS = used >= s_holdMs ? 1 : (int32_t)((s_holdMs - used + 999) / 1000);
+    s_queue[0].leftMs = used >= s_holdMs ? 1 : s_holdMs - used;
   }
   s_replacing = true;
   closeOpen(false);
@@ -403,6 +407,7 @@ bool deckNotify(JsonVariantConst in, String& err) {
     for (size_t i = 0; i < s_queue.size(); i++) {
       if (s_queue[i].title != n.title) continue;
       s_queue[i] = n;
+      if (i == 0) s_headShown = s_open;
       if (i == 0 && s_open) {
         s_replacing = true;
         closeOpen(false);
@@ -411,7 +416,7 @@ bool deckNotify(JsonVariantConst in, String& err) {
       return true;
     }
   }
-  if (s_queue.size() >= QUEUE_MAX) s_queue.erase(s_queue.begin() + 1);
+  if (s_queue.size() >= QUEUE_MAX) s_queue.erase(s_queue.begin() + (s_headShown ? 1 : 0));
   s_queue.push_back(n);
   countText();
   return true;
