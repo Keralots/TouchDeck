@@ -429,6 +429,11 @@ std::vector<String> climateModeList(const TileDef& d, const HaEntity& e) {
   return out;
 }
 
+// The mode row shows for several modes, or for one chosen in "modes" that is not Off.
+bool climateModeRow(const TileDef& d, const std::vector<String>& modes) {
+  return modes.size() > 1 || (modes.size() == 1 && !d.hvacModes.empty() && modes[0] != "off");
+}
+
 // Builds the climate part of the card from y; returns the height it took.
 int climateBuild(lv_obj_t* c, int cw, int y, uint32_t accent, const TileDef& d, const HaEntity* e) {
   s_climate = true;
@@ -465,7 +470,7 @@ int climateBuild(lv_obj_t* c, int cw, int y, uint32_t accent, const TileDef& d, 
   s_climModes.clear();
   s_climModeBtns.clear();
   if (e) s_climModes = climateModeList(d, *e);
-  if (s_climModes.size() > 1 || (s_climModes.size() == 1 && !d.hvacModes.empty() && s_climModes[0] != "off")) {
+  if (climateModeRow(d, s_climModes)) {
     lv_obj_t* row = lv_obj_create(c);
     lv_obj_remove_style_all(row);
     lv_obj_set_pos(row, 16, at);
@@ -670,11 +675,9 @@ void openModal(int tileIdx) {
   const int cw = w - 40 < 380 ? w - 40 : 380;
   int ch = graph ? (light ? 304 : 284) : light ? 236 : 196;
   // Climate: +/- row (52), info line, mode chips when it has several modes.
-  int nModes = climate && haKnown ? (int)climateModeList(d, he).size() : 0;
-  const bool lone = nModes == 1 && !d.hvacModes.empty() && d.hvacModes[0] != "off";
-  if (lone) nModes = 2;  // a chosen single mode keeps its row
+  const bool modeRow = climate && haKnown && climateModeRow(d, climateModeList(d, he));
   if (climate) ch = 74 + 52 + 8 + lv_font_get_line_height(&deck_font_14) + 10 +
-                    (nModes > 1 ? 46 : 0) + 10 + 44 + 16;
+                    (modeRow ? 46 : 0) + 10 + 44 + 16;
   // Cover: up / stop / down under the position slider.
   const bool cover = entityDomain(d.entity) == "cover" && !d.http.enabled;
   const int coverY = light ? 160 : 118;

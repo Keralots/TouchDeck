@@ -407,7 +407,6 @@ bool deckNotify(JsonVariantConst in, String& err) {
     for (size_t i = 0; i < s_queue.size(); i++) {
       if (s_queue[i].title != n.title) continue;
       s_queue[i] = n;
-      if (i == 0) s_headShown = s_open;
       if (i == 0 && s_open) {
         s_replacing = true;
         closeOpen(false);
