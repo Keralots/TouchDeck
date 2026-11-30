@@ -66,7 +66,7 @@ Open the device IP (or `http://<hostname>.local`) in a browser:
 - **AI Agent:** the voice assistant, on a board with microphones (the Waveshare 7B). See [AI agent](#ai-agent-waveshare-7b).
 - **Time:** 12/24 h clock, timezone, and where the time comes from: network time (pool.ntp.org, the default) or Home Assistant, for a deck on a network that reaches only Home Assistant. With Home Assistant the deck reads its clock over the WebSocket on every connection and then hourly; the timezone is still the deck's own. A new deck runs in UTC until the first browser opens the portal, which sets its own timezone (a place with irregular clock changes gets its present offset only).
 - **Network:** WiFi, hostname / mDNS, static IP. A new deck is `touchdeck.local`, or `touchdeck-<mac>.local` when another deck on the network already has that name.
-- **General:** the touch screen and optional features. **Quick panel:** opens with a pull from the top edge (the default), asks for the PIN first (without a PIN set it opens), or off (the top edge then swipes pages like the rest of the screen). How soon the PIN is asked again is set on the Security page. **Show the top bar** and **Show the page dots** (off suits a deck that moves between pages with Go to page tiles; swiping still works). **Show entity ids on cards**: the grey entity id line under a detail card's name (on by default). **Back to the home page** after 1 to 60 minutes without a touch (never by default); it waits while a card, the quick panel or the editor is open, and an "auto" page stays while it is shown. Bambu Lab printers, off by default. **Language** of everything the deck draws itself (English, Deutsch, Polski): dates, weather, tile states such as On / Off, the quick panel, cards, the page editor on the device, knob popups, printer tiles and print stages, messages and the setup and update screens. The portal stays in English, and names from Home Assistant, the printer or the PC show as they arrive. To add a language see [src/lang/README.md](src/lang/README.md).
+- **General:** the touch screen and optional features. **Quick panel:** opens with a pull from the top edge (the default), asks for the PIN first (without a PIN set it opens), or off (the top edge then swipes pages like the rest of the screen). How soon the PIN is asked again is set on the Security page. **Show the top bar** and **Show the page dots** (off suits a deck that moves between pages with Go to page tiles; swiping still works). **Show entity ids on cards**: the grey entity id line under a detail card's name (on by default). **Back to the home page** after 30 seconds to 1 hour without a touch (never by default); it waits while a card, the quick panel or the editor is open, and an "auto" page stays while it is shown. Bambu Lab printers, off by default. **Language** of everything the deck draws itself (English, Deutsch, Polski): dates, weather, tile states such as On / Off, the quick panel, cards, the page editor on the device, knob popups, printer tiles and print stages, messages and the setup and update screens. The portal stays in English, and names from Home Assistant, the printer or the PC show as they arrive. To add a language see [src/lang/README.md](src/lang/README.md).
 - **Maintenance:** microSD card, configuration backup (pages and settings; WiFi and the Home Assistant token are never included), firmware update, screenshot, factory reset.
 
 ## PIN
@@ -119,6 +119,17 @@ A whole page can follow a condition the same way ("Page shown" in the page setti
 A page that goes away while it is shown always hands over to another page first; a slide waits until nothing is being touched and no card is open.
 
 "Only when a Go to page tile opens it" (`"when": "button"`) keeps a page out of the swipes and the page dots: a sub-page behind a button. A Go to page tile slides to it and it sits next to the page that opened it: below it when the page is ticked "Below the previous page", else in the column to its right. A swipe back returns to that page, also through several such pages opened one from another. It goes again once you leave it (a swipe back, another Go to page tile, or Back to the home page).
+
+For example a lights tile on the main page that opens a page with every lamp, stacked below it:
+
+```json
+{ "id": "main", "name": "Home", "home": true, "group": "main", "tiles": [
+  { "id": "lamps", "type": "action", "label": "Lamps", "icon": "mdi:lightbulb-group",
+    "tap": { "action": "page", "page": "lamps" } } ] },
+{ "id": "lamps", "name": "Lamps", "when": "button", "group": "main", "tiles": [ ... ] }
+```
+
+The same `"group"` as the page before it is "Below the previous page"; without it the lamps page opens in the column to the right.
 
 **Home page** in the page settings (`"home": true`, one page only) is the page the deck starts on after power-on or a restart, and the one it falls back to when a shown page goes away with no page to go back to. The order of the pages does not change. While the home page is hidden (its condition does not hold, its printer is off) the first page takes its place.
 
@@ -204,7 +215,7 @@ A notification is a short message for the people in the room: bins tomorrow, the
 | `message` | The text. Up to 200 bytes; punctuation is cleaned for the fonts. |
 | `icon` | A [Material Design icon](https://pictogrammers.com/library/mdi/) name, like on tiles. Default `bell`. |
 | `color` | `#RRGGBB` of the icon and the time line. |
-| `look` | `banner` or `full`. Default: **Notifications** on the General page (banner on a new install). |
+| `look` | `banner` or `full`. Default: **Notifications** on the General page (banner on a new install). A `look` in the message wins over that setting, so leave it out to follow the General page. |
 | `timeout` | Seconds on screen, `0` = until tapped. Default: 15 for a banner, until tapped on the full screen. |
 | `wake` | Lights a sleeping or dimmed screen and ends the photo frame, as presence does. `false` leaves the screen as it is (under the photo frame the notification waits for it to end). Default `true`. |
 
@@ -221,7 +232,44 @@ rest_command:
           "icon": icon | default(''), "look": look | default('')} | to_json }}
 ```
 
-With [MQTT](#mqtt-home-assistant-discovery) on, the deck's **Message** entity takes the same JSON as its message, so no `rest_command` is needed; plain text stays the old toast.
+and in an automation, here a reminder the evening before the bin collection, full screen until tapped (replace the entity IDs with yours):
+
+```yaml
+alias: Bins reminder on the deck
+triggers:
+  - trigger: time
+    at: "19:00:00"
+conditions:
+  - condition: template
+    value_template: "{{ states('sensor.waste_tomorrow') not in ['', 'none', 'unknown', 'unavailable'] }}"
+actions:
+  - action: rest_command.touchdeck_notify
+    data:
+      title: Tomorrow
+      message: "{{ states('sensor.waste_tomorrow') }}"
+      icon: trash-can
+      look: full
+```
+
+With [MQTT](#mqtt-home-assistant-discovery) on, the deck's **Message** entity takes the same JSON as its message, so no `rest_command` is needed; plain text stays the old toast. Fixed text, for example:
+
+```yaml
+actions:
+  - action: notify.send_message
+    target:
+      entity_id: notify.touchdeck_message
+    data:
+      message: '{"title": "Washer", "message": "The laundry is done", "icon": "washing-machine"}'
+```
+
+For a message built from a template, the `rest_command` above is the safer path: Home Assistant may turn a rendered JSON text into an object before it is sent.
+
+From a script or another computer:
+
+```sh
+curl -X POST http://touchdeck.local/api/deck/notify -H "Content-Type: application/json" \
+  -d '{"title": "Backup", "message": "Finished without errors", "icon": "check-circle", "timeout": 30}'
+```
 
 ## HTTP buttons
 
