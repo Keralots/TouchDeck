@@ -63,6 +63,10 @@
 #define BOARD_SD_D3 10  // SPI mode chip select
 #define BOARD_SD_HAS_SPI 1
 
+// --- Optional VL53L0X ToF on I2C1 (deck_tof.cpp); user-wired, portal-configurable ---
+#define BOARD_TOF_SDA 17
+#define BOARD_TOF_SCL 18
+
 // Card pins, free for other uses while the card is off.
 inline bool boardSdPin(uint8_t pin) { return pin >= 10 && pin <= 13; }
 

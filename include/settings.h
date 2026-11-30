@@ -115,6 +115,21 @@ constexpr uint8_t HAPTIC_MIN_STRENGTH = 20;
 constexpr uint8_t HAPTIC_MIN_MS = 10;
 constexpr uint8_t HAPTIC_MAX_MS = 200;
 
+// Board fallbacks when a board header defines no ToF pins: 0 = not chosen.
+#ifndef BOARD_TOF_SDA
+#define BOARD_TOF_SDA 0
+#endif
+#ifndef BOARD_TOF_SCL
+#define BOARD_TOF_SCL 0
+#endif
+
+// VL53L0X ToF proximity wake (portal Hardware page); NVS scalars.
+struct TofSettings {
+  bool enabled = false;
+  uint8_t sdaPin = BOARD_TOF_SDA;   // board default, see boards/*.h
+  uint8_t sclPin = BOARD_TOF_SCL;
+};
+
 constexpr size_t ENCODER_COUNT = 2;
 constexpr uint8_t ENCODER_FOLLOW = 0, ENCODER_FIXED = 1, ENCODER_PC = 2;
 constexpr uint8_t ENCODER_TILES = 3, ENCODER_PAGES = 4, ENCODER_DECK = 5;
@@ -234,6 +249,7 @@ extern LedSettings ledSettings;
 extern AdvancedSettings advSettings;
 extern PresenceSettings presenceSettings;
 extern HapticSettings hapticSettings;
+extern TofSettings tofSettings;
 #if BOARD_HAS_ENCODER
 extern EncoderSettings encoderSettings[ENCODER_COUNT];
 extern EncoderPopupSettings encoderPopupSettings;

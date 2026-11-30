@@ -11,6 +11,7 @@
 #include "pc_metrics.h"
 #include "led.h"
 #include "haptic.h"
+#include "deck_tof.h"
 #include "encoder.h"
 #include "audio.h"
 #include "agent.h"
@@ -416,6 +417,10 @@ static void handleApiConfig() {
   haptic["pin"] = hapticSettings.pin;
   haptic["strength"] = hapticSettings.strength;
   haptic["pulseMs"] = hapticSettings.pulseMs;
+  JsonObject tof = doc["tof"].to<JsonObject>();
+  tof["enabled"] = tofSettings.enabled;
+  tof["sdaPin"] = tofSettings.sdaPin;
+  tof["sclPin"] = tofSettings.sclPin;
   encoderSettingsJson(doc["encoders"].to<JsonObject>(), true);
   audioSettingsJson(doc["audio"].to<JsonObject>());
   agentSettingsJson(doc["agent"].to<JsonObject>());
@@ -543,6 +548,10 @@ static void handleConfigExport() {
   haptic["pin"] = hapticSettings.pin;
   haptic["strength"] = hapticSettings.strength;
   haptic["pulseMs"] = hapticSettings.pulseMs;
+  JsonObject tof = doc["tof"].to<JsonObject>();
+  tof["enabled"] = tofSettings.enabled;
+  tof["sdaPin"] = tofSettings.sdaPin;
+  tof["sclPin"] = tofSettings.sclPin;
   encoderSettingsJson(doc["encoders"].to<JsonObject>(), false);
   audioSettingsJson(doc["audio"].to<JsonObject>());
   agentSettingsJson(doc["agent"].to<JsonObject>());
@@ -862,6 +871,23 @@ static void handleConfigImport() {
     }
   }
 
+  TofSettings nextTof;  // older backups: off, board-default pins
+  JsonObjectConst tof = root["tof"].as<JsonObjectConst>();
+  if (!tof.isNull()) {
+    READ_BOOL(tof, "enabled", nextTof.enabled);
+    READ_INT(tof, "sdaPin", 0, GPIO_PIN_MAX, nextTof.sdaPin, uint8_t);
+    READ_INT(tof, "sclPin", 0, GPIO_PIN_MAX, nextTof.sclPin, uint8_t);
+    if (nextTof.enabled &&
+        (nextTof.sdaPin == 0 || nextTof.sclPin == 0 || nextTof.sdaPin == nextTof.sclPin ||
+         !ledPinAllowed(nextTof.sdaPin, nextDisplay.sdCard) ||
+         !ledPinAllowed(nextTof.sclPin, nextDisplay.sdCard) ||
+         (nextLed.enabled && (nextLed.pin == nextTof.sdaPin || nextLed.pin == nextTof.sclPin)) ||
+         (nextHaptic.enabled && (nextHaptic.pin == nextTof.sdaPin || nextHaptic.pin == nextTof.sclPin)))) {
+      sendJsonMessage(400, false, "The backup uses ToF GPIOs this board does not allow.");
+      return;
+    }
+  }
+
 #if BOARD_HAS_ENCODER
   EncoderSettings nextEncoders[ENCODER_COUNT] = {defaultEncoderSettings(0), defaultEncoderSettings(1)};
   EncoderPopupSettings nextPopup;
@@ -1142,6 +1168,7 @@ static void handleConfigImport() {
   backlightSettings = nextBacklight;
   ledSettings = nextLed;
   hapticSettings = nextHaptic;
+  tofSettings = nextTof;
 #if BOARD_HAS_ENCODER
   stopEncoders();
   std::copy_n(nextEncoders, ENCODER_COUNT, encoderSettings);
@@ -1324,6 +1351,10 @@ static void handleSaveHardware() {
     sendJsonMessage(400, false, "The status LED and the vibration motor cannot share a GPIO.");
     return;
   }
+  TofSettings nextTof = tofSettings;
+  nextTof.enabled = server.hasArg("tofEnabled");
+  nextTof.sdaPin = (uint8_t)clampedArg("tofSda", nextTof.sdaPin, 0, GPIO_PIN_MAX);
+  nextTof.sclPin = (uint8_t)clampedArg("tofScl", nextTof.sclPin, 0, GPIO_PIN_MAX);
 #if BOARD_HAS_ENCODER
   EncoderSettings nextEncoders[ENCODER_COUNT];
   EncoderPopupSettings nextPopup = encoderPopupSettings;
@@ -1333,6 +1364,41 @@ static void handleSaveHardware() {
   if (server.hasArg("encodersPresent") && server.hasArg("encPopupStyle") &&
       !readEncoderPopupForm(nextPopup)) return;
 #endif
+  if (nextTof.enabled) {
+    // Both pins nonzero, distinct, not reserved, no clash with LED/haptic/encoder pins.
+    const uint8_t tofPins[2] = {nextTof.sdaPin, nextTof.sclPin};
+    if (nextTof.sdaPin == 0 || nextTof.sclPin == 0) {
+      sendJsonMessage(400, false, "The ToF sensor needs two GPIOs for SDA and SCL.");
+      return;
+    }
+    if (nextTof.sdaPin == nextTof.sclPin) {
+      sendJsonMessage(400, false, "ToF SDA and SCL cannot share a GPIO.");
+      return;
+    }
+    for (uint8_t pin : tofPins) {
+      if (!ledPinAllowed(pin)) {
+        sendJsonMessage(400, false, "That ToF GPIO is reserved, in use, or unsupported on this board.");
+        return;
+      }
+      if (nextLed.enabled && nextLed.pin == pin) {
+        sendJsonMessage(400, false, "The status LED and the ToF sensor cannot share a GPIO.");
+        return;
+      }
+      if (nextHaptic.enabled && nextHaptic.pin == pin) {
+        sendJsonMessage(400, false, "The vibration motor and the ToF sensor cannot share a GPIO.");
+        return;
+      }
+#if BOARD_HAS_ENCODER
+      for (const EncoderSettings& enc : nextEncoders) {
+        if (!enc.enabled) continue;
+        if (enc.pinA == pin || enc.pinB == pin || enc.pinKey == pin) {
+          sendJsonMessage(400, false, "An encoder and the ToF sensor cannot share a GPIO.");
+          return;
+        }
+      }
+#endif
+    }
+  }
   String ledEntity = server.arg("ledEntity");
   ledEntity.trim();
   if (ledEntity.length() && !ledEntity.startsWith("input_boolean.") &&
@@ -1364,6 +1430,7 @@ static void handleSaveHardware() {
   }
   ledSettings = nextLed;
   hapticSettings = nextHaptic;
+  tofSettings = nextTof;
 #if BOARD_HAS_ENCODER
   // Release old encoder pins before LED and haptic claim their new pins.
   stopEncoders();
@@ -1379,6 +1446,7 @@ static void handleSaveHardware() {
   initEncoders();
   deckEncodersApply();
 #endif
+  applyTofSettings();  // stop old sensor/bus if it was on; re-init if now enabled
   audioInit();
   refreshBacklightControl();  // the LED's own night interval
   String err;

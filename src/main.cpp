@@ -15,6 +15,7 @@
 #include "pc_metrics.h"
 #include "led.h"
 #include "haptic.h"
+#include "deck_tof.h"
 #include "encoder.h"
 #include "audio.h"
 #include "crash_log.h"
@@ -61,6 +62,7 @@ void setup() {
   pcMetricsBegin();
   initLed();
   initHaptic();
+  tofBegin();
 #if BOARD_HAS_ENCODER
   initEncoders();
 #endif
@@ -104,5 +106,6 @@ void loop() {
   // After the backlight: the LED reads the level the panel just settled on.
   ledTick();
   displayTick();
+  tofTick();  // after displayTick(); non-blocking, one boolean check when disabled
   deck::dailyPoll();
 }
