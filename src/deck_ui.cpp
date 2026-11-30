@@ -223,6 +223,10 @@ int homePage() {
   return 0;
 }
 
+String s_buttonPage, s_buttonHold;
+uint32_t s_buttonMs = 0;  // when a Go to page action opened s_buttonPage
+bool s_buttonArrived = false;
+
 void goToPage(const String& id) {
   if (frameActive() && !s_frameSync) stopGestures();
   for (int i = 0; i < s_count; i++) {
@@ -240,6 +244,18 @@ void goToPage(const String& id) {
     switchTo(i);  // no image for it: jump
     return;
   }
+  // A "button" page joins the swipes first; whenSync then slides to it.
+  for (const PageDef& pd : s_cfg.pages)
+    if (pd.id == id && pd.when.kind == WHEN_BUTTON) {
+      const String cur = activePageId();
+      s_buttonHold = "";
+      for (const PageDef& on : s_cfg.pages)
+        if (on.id == cur && on.when.kind == WHEN_BUTTON) s_buttonHold = cur;
+      s_buttonPage = id;
+      s_buttonMs = millis();
+      s_buttonArrived = false;
+      return;
+    }
 }
 
 // Shows or hides a tiles page's top bar; the grid takes the freed height.
@@ -294,7 +310,7 @@ void placeTiles(const PageDef& def, int orient, std::vector<Cell>& out) {
 
 void onGridHold(lv_event_t* e) {
   const int a = sh.active;  // pages change index when one comes or goes
-  if (a < s_count && s_pages[a].grid == lv_event_get_current_target(e)) editGuard([]() { edOpen(sh.active); });
+  if (a < s_count && s_pages[a].grid == lv_event_get_current_target(e)) editGuard([]() { edOpen(sh.active); }, true);
 }
 
 // parked: a "when" page that is not shown now, built so it can show at once.
@@ -537,6 +553,7 @@ void destroyPages(bool keepGlass = false) {
   glassBakeRelease();
   clearGlassCache();
   edClose();
+  notifyTeardown();  // before the icon fonts it uses are freed
   closeModal();
   destroyQuickPanel();
   for (int i = 0; i < s_built; i++) {
@@ -1096,6 +1113,44 @@ void autoNavTo(const String& id) {
   s_autoUntil = millis() + AUTO_WAIT_MS;
 }
 
+// The opened "button" page goes once the user leaves it, or when the slide to it never came.
+void buttonPageTick() {
+  if (!s_buttonPage.length()) {
+    s_buttonHold = "";
+    return;
+  }
+  if (activePageId() == s_buttonPage) {
+    s_buttonArrived = true;
+    s_buttonHold = "";
+  } else if (s_buttonArrived || millis() - s_buttonMs > AUTO_WAIT_MS + 2000) {
+    s_buttonPage = s_buttonHold = "";
+  }
+}
+
+uint8_t s_homeAfterMin = 0;  // NVS "deckui"/"homeMin", 0 = off
+String s_homeSeen;  // by id: pages coming or going around it move its index
+uint32_t s_homeSinceMs = 0;  // last page change: a move by MQTT or a button counts as use too
+
+// "Back to the home page" after the set minutes without a touch (#16).
+void homeTick() {
+  if (!s_homeAfterMin) return;
+  const uint32_t now = millis();
+  const String cur = activePageId();
+  if (cur != s_homeSeen) {
+    s_homeSeen = cur;
+    s_homeSinceMs = now;
+  }
+  if (s_autoTo.length() || !canRebuild() || compMode() != COMP_NONE) return;
+  const uint32_t wait = s_homeAfterMin * 60000UL;
+  if (now - touchLastActivity() < wait || now - s_homeSinceMs < wait) return;
+  const int home = homePage();
+  s_homeSinceMs = now;  // a slide that does not start is not retried every pass
+  const PageDef* def = sh.active < s_count ? s_pages[sh.active].def : nullptr;
+  if (def && def->autoShow) return;  // an "auto" page stays while its condition holds
+  if (printerFollowHolds(cur)) return;
+  if (home != sh.active && home < s_count && s_pages[home].def) goToPage(s_pages[home].def->id);
+}
+
 // Cascade moves each page's grid columns; the header above moves as one.
 void syncCascade() {
   const int orient = logicalW() > logicalH() ? ORIENT_LANDSCAPE : ORIENT_PORTRAIT;
@@ -1230,9 +1285,11 @@ void whenSync() {
   whenTrack();
   printerFollowTick();
   autoNavTick();
+  homeTick();
+  buttonPageTick();
   if (!canRebuild() || compMode() != COMP_NONE) return;
   const String cur = activePageId();
-  String autoTo;
+  String autoTo, buttonTo;
   bool flip = false;
   for (const PageDef& pd : s_cfg.pages) {
     if (pd.when.kind == WHEN_ALWAYS || whenWanted(pd) == pd.shown) continue;
@@ -1246,7 +1303,8 @@ void whenSync() {
         if (!s_frameSync) return;  // moved once the slide is over
       }
     }
-    if (!pd.shown && pd.autoShow && !autoTo.length()) autoTo = pd.id;
+    if (!pd.shown && pd.when.kind == WHEN_BUTTON) buttonTo = pd.id;
+    else if (!pd.shown && pd.autoShow && !autoTo.length()) autoTo = pd.id;
     flip = true;
   }
   if (flip && !arrangePages()) return;
@@ -1266,6 +1324,7 @@ void whenSync() {
     s_autoTo = autoTo;
     s_autoUntil = millis() + AUTO_WAIT_MS;
   }
+  if (buttonTo.length()) autoNavTo(buttonTo);
 }
 
 // Frame wake: what deckTick skipped while asleep runs under the picture, so
@@ -1405,8 +1464,12 @@ bool deckBegin(uint8_t rotation) {
     if (prefs.begin("deckui", true)) {
       s_header = prefs.getBool("hdr", true);
       s_pageDots = prefs.getBool("dots", true);
+      s_cardIds = prefs.getBool("cardIds", true);
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
+      s_homeAfterMin = prefs.getUChar("homeMin", 0);
+      const uint8_t look = prefs.getUChar("ntfLook", NOTIFY_BANNER);
+      s_notifyLook = look <= NOTIFY_FULL ? look : NOTIFY_BANNER;
       langSet(prefs.getString("lang", "en").c_str());
       prefs.end();
     }
@@ -1537,6 +1600,8 @@ void deckTick() {
   if (compOwnsScreen()) return;
 
   if (frameActive()) {
+    pinTick();  // the frame locks the PIN; the wake touch must not find it still open
+    if (notifyBannerShown()) notifyTeardown();  // shown again once the frame ends
     printerWatch();
     frameTick();
     if (!compOwnsScreen()) {
@@ -1571,6 +1636,7 @@ void deckTick() {
   pcCmdSync();
   pairSync();
   pinTick();
+  notifyTick();
   pcSync(false);
   lap(PP_PCSYNC);
   mediaArtTick();
@@ -1822,6 +1888,18 @@ void deckSetHeader(bool on) {
 
 bool deckHeaderVisible() { return s_header; }
 
+void deckSetCardIds(bool on) {
+  if (on == s_cardIds) return;
+  s_cardIds = on;
+  Preferences prefs;
+  if (prefs.begin("deckui", false)) {
+    prefs.putBool("cardIds", on);
+    prefs.end();
+  }
+}
+
+bool deckCardIdsVisible() { return s_cardIds; }
+
 void deckSetPageDots(bool on) {
   if (!s_disp || on == s_pageDots) return;
   s_pageDots = on;
@@ -1847,6 +1925,18 @@ void deckSetQuickPanel(QuickPanelMode mode) {
 }
 
 QuickPanelMode deckQuickPanel() { return s_qpMode; }
+
+void deckSetHomeAfter(uint8_t minutes) {
+  if (!s_disp || minutes == s_homeAfterMin) return;
+  s_homeAfterMin = minutes;
+  Preferences prefs;
+  if (prefs.begin("deckui", false)) {
+    prefs.putUChar("homeMin", minutes);
+    prefs.end();
+  }
+}
+
+uint8_t deckHomeAfter() { return s_homeAfterMin; }
 
 void deckSetLanguage(const char* code) {
   if (!s_disp || !code || !strcmp(code, langCode()) || !langSet(code)) return;
@@ -2176,6 +2266,13 @@ bool uiPanelLocked() {
   if (locked) sh.panelAsk = true;
   portEXIT_CRITICAL(&s_mux);
   return locked;
+}
+
+bool uiPanelOff() {
+  portENTER_CRITICAL(&s_mux);
+  const bool off = sh.panelOff;
+  portEXIT_CRITICAL(&s_mux);
+  return off;
 }
 
 }  // namespace deck

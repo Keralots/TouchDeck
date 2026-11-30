@@ -23,6 +23,13 @@ void deckToast(const char* text);
 bool deckRefreshClock();
 // Wake the screen and restart the presence sleep timer (loop task only).
 void deckPresenceWake();
+// Notification from REST or MQTT JSON (loop task only): title, message, icon,
+// color, timeout, look, wake. False with *err when the object is not valid.
+enum NotifyLook : uint8_t { NOTIFY_BANNER = 0, NOTIFY_FULL };
+bool deckNotify(JsonVariantConst in, String& err);
+// The look a notification gets when it names none; persisted.
+void deckSetNotifyLook(uint8_t look);
+uint8_t deckNotifyLook();
 // Printer settings changed: re-apply the printer tiles (loop task only).
 void deckPrinterSettingsChanged();
 // presenceSettings changed: follow the new entities, restart the timer.
@@ -82,11 +89,17 @@ void deckSetHeader(bool on);
 bool deckHeaderVisible();
 // Page dots over the pages; persisted.
 void deckSetPageDots(bool on);
+// The entity id line under a detail card's name (#15); persisted, on by default.
+void deckSetCardIds(bool on);
+bool deckCardIdsVisible();
 bool deckPageDotsVisible();
 // The quick panel from the top edge: open, behind the PIN (open while none is set), or off.
 enum QuickPanelMode : uint8_t { QP_OPEN = 0, QP_PIN, QP_OFF };
 void deckSetQuickPanel(QuickPanelMode mode);
 QuickPanelMode deckQuickPanel();
+// Minutes without a touch before the deck slides back to the home page, 0 = never; persisted.
+void deckSetHomeAfter(uint8_t minutes);
+uint8_t deckHomeAfter();
 // Language of the words the deck draws itself (src/lang); persisted, rebuilds the pages.
 void deckSetLanguage(const char* code);
 // Bench hook (/api/deck/swipe): run one full slide toward dir (to the next
@@ -145,6 +158,8 @@ bool uiTryBeginPanel(bool opening, Src& panel, Src& page, int& startOff, int& pa
 bool uiPanelIsOpen();
 // Touch task: the quick panel may not be pulled down now; the deck then asks for the PIN.
 bool uiPanelLocked();
+// Touch task: the quick panel is switched off, so the top edge is page area.
+bool uiPanelOff();
 }  // namespace deck
 
 #endif  // DECK_UI_H

@@ -39,6 +39,8 @@ bool modalShown() { return s_modalCard != nullptr; }
 // the screen: LVGL skips the page under it while the card is open.
 lv_obj_t* s_modalUnder = nullptr;
 lv_draw_buf_t* s_underBuf = nullptr;  // kept once used
+// A card just closed: the last frame still holds it and its dimmed cover (#15).
+bool s_cardClosed = false;
 
 // The cover's picture: the last frame at half brightness, as the compositor dims.
 void coverFill() {
@@ -410,8 +412,30 @@ void climateRefresh(const HaEntity* e) {
   }
 }
 
+// The mode chips: the entity's HVAC modes, or the tile's "modes" among them in that order (#18).
+std::vector<String> climateModeList(const TileDef& d, const HaEntity& e) {
+  std::vector<String> all;
+  int from = 0;
+  while (from < (int)e.hvacModes.length() && all.size() < 8) {
+    int comma = e.hvacModes.indexOf(',', from);
+    if (comma < 0) comma = e.hvacModes.length();
+    if (comma > from) all.push_back(e.hvacModes.substring(from, comma));
+    from = comma + 1;
+  }
+  if (d.hvacModes.empty()) return all;
+  std::vector<String> out;
+  for (const String& m : d.hvacModes)
+    if (std::find(all.begin(), all.end(), m) != all.end()) out.push_back(m);
+  return out;
+}
+
+// The mode row shows for several modes, or for one chosen in "modes" that is not Off.
+bool climateModeRow(const TileDef& d, const std::vector<String>& modes) {
+  return modes.size() > 1 || (modes.size() == 1 && !d.hvacModes.empty() && modes[0] != "off");
+}
+
 // Builds the climate part of the card from y; returns the height it took.
-int climateBuild(lv_obj_t* c, int cw, int y, uint32_t accent, const HaEntity* e) {
+int climateBuild(lv_obj_t* c, int cw, int y, uint32_t accent, const TileDef& d, const HaEntity* e) {
   s_climate = true;
   constexpr int BTN = 52;
   auto stepButton = [&](int x, const char* sym, int dir) {
@@ -445,16 +469,8 @@ int climateBuild(lv_obj_t* c, int cw, int y, uint32_t accent, const HaEntity* e)
   // HVAC modes as a row of chips; it scrolls sideways when they do not fit.
   s_climModes.clear();
   s_climModeBtns.clear();
-  if (e) {
-    int from = 0;
-    while (from < (int)e->hvacModes.length() && s_climModes.size() < 8) {
-      int comma = e->hvacModes.indexOf(',', from);
-      if (comma < 0) comma = e->hvacModes.length();
-      if (comma > from) s_climModes.push_back(e->hvacModes.substring(from, comma));
-      from = comma + 1;
-    }
-  }
-  if (s_climModes.size() > 1) {
+  if (e) s_climModes = climateModeList(d, *e);
+  if (climateModeRow(d, s_climModes)) {
     lv_obj_t* row = lv_obj_create(c);
     lv_obj_remove_style_all(row);
     lv_obj_set_pos(row, 16, at);
@@ -489,11 +505,15 @@ void closeModal() {
   }
   clockCardClosed();
   pinPadClosed();
+  notifyClosed();
   climateClose();
   coverCardClose();
   presetCardClose();
   playerCardClose();
-  if (s_modalCard) lv_obj_delete(s_modalCard);
+  if (s_modalCard) {
+    lv_obj_delete(s_modalCard);
+    s_cardClosed = true;
+  }
   if (s_modalScrim) lv_obj_delete(s_modalScrim);
   if (s_modalUnder) lv_obj_delete(s_modalUnder);
   s_modalCard = s_modalScrim = s_modalUnder = nullptr;
@@ -627,7 +647,14 @@ void refreshModal() {
 // Touch effects stop, and LVGL draws the page once without them: the card's
 // background and animation take their picture of the page from that frame.
 void cleanPage() {
-  if (fxCancelRipples()) lv_refr_now(s_disp);
+  const bool ripples = fxCancelRipples();
+  const bool banner = notifyBannerShown();
+  if ((ripples || s_cardClosed || banner) && !compOwnsScreen()) {
+    notifyHideBanner(true);
+    lv_refr_now(s_disp);
+    notifyHideBanner(false);
+  }
+  s_cardClosed = false;
 }
 
 void openModal(int tileIdx) {
@@ -648,11 +675,9 @@ void openModal(int tileIdx) {
   const int cw = w - 40 < 380 ? w - 40 : 380;
   int ch = graph ? (light ? 304 : 284) : light ? 236 : 196;
   // Climate: +/- row (52), info line, mode chips when it has several modes.
-  int nModes = 0;
-  if (climate && haKnown)
-    for (int i = 0, n = he.hvacModes.length(); i < n; i++) nModes += i == 0 || he.hvacModes[i] == ',';
+  const bool modeRow = climate && haKnown && climateModeRow(d, climateModeList(d, he));
   if (climate) ch = 74 + 52 + 8 + lv_font_get_line_height(&deck_font_14) + 10 +
-                    (nModes > 1 ? 46 : 0) + 10 + 44 + 16;
+                    (modeRow ? 46 : 0) + 10 + 44 + 16;
   // Cover: up / stop / down under the position slider.
   const bool cover = entityDomain(d.entity) == "cover" && !d.http.enabled;
   const int coverY = light ? 160 : 118;
@@ -704,6 +729,7 @@ void openModal(int tileIdx) {
   lv_obj_set_pos(name, 72, 15);
   lv_obj_t* ent = lv_label_create(c);
   lv_label_set_text(ent, d.entity.length() ? d.entity.c_str() : tx(L_CARD_NO_ENTITY));
+  if (!s_cardIds) lv_obj_add_flag(ent, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_text_color(ent, lv_color_hex(C_DIM), 0);
   lv_label_set_long_mode(ent, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_size(ent, cw - 88, lv_font_get_line_height(&deck_font_14));
@@ -716,7 +742,7 @@ void openModal(int tileIdx) {
   lv_obj_set_pos(s_modalState, 16, 74);
 
   s_modalSlider = nullptr;
-  if (climate) climateBuild(c, cw, 74, accent, haKnown ? &he : nullptr);
+  if (climate) climateBuild(c, cw, 74, accent, d, haKnown ? &he : nullptr);
   if (light && !climate) {
     lv_obj_t* sl = lv_slider_create(c);
     s_modalSlider = sl;
@@ -776,7 +802,11 @@ void openModal(int tileIdx) {
   lv_obj_add_event_cb(primary, onModalPrimary, LV_EVENT_CLICKED, nullptr);
   // Nothing to run when the tap only opens this card (sensors, numbers).
   const ActionKind pk = cardAction(d).kind;
-  const bool noPrimary = d.type == TILE_SENSOR || pk == ACT_MORE_INFO || pk == ACT_NOTHING || cover;
+  // A climate toggle repeats the Off chip of the mode row (#18).
+  const bool offChip = climate && s_climModes.size() > 1 &&
+                       std::find(s_climModes.begin(), s_climModes.end(), "off") != s_climModes.end();
+  const bool noPrimary = d.type == TILE_SENSOR || pk == ACT_MORE_INFO || pk == ACT_NOTHING || cover ||
+                         (offChip && d.confirm == CONFIRM_NONE && (pk == ACT_TOGGLE || pk == ACT_NONE));
   if (noPrimary) lv_obj_add_flag(primary, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* close = qpButton(c, noPrimary ? 16 : 16 + bw + 10, by, noPrimary ? cw - 32 : bw, tx(L_CLOSE), false);
   lv_obj_set_height(close, 44);

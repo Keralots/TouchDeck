@@ -460,6 +460,7 @@
         ["music-off", "Only while no music plays"],
         ["entity", "Only while an entity is in a state"],
         ["printer", "Only while a printer is on or printing"],
+        ["button", "Only when a Go to page tile opens it"],
       ]
         .map((o) => opt(o[0], o[1], k === o[0]))
         .join("") +
@@ -479,7 +480,10 @@
         '" placeholder="on" spellcheck="false" style="width:90px"></div></div>';
     }
     h += "</div>";
-    if (k)
+    if (k === "button")
+      h +=
+        '<p class="field-hint">Left out of the swipes and the page dots. A Go to page tile slides to it, and it goes again once you leave it.</p>';
+    else if (k)
       h +=
         '<label class="check-row standalone"><input type="checkbox" id="dkPAuto"' +
         (p.auto ? " checked" : "") +
@@ -1782,6 +1786,7 @@
       (sensorPart ? grp("Sensor", sensorPart, true) : "") +
       grp(t.type === "sensor" ? "Tap" : "Action", h, wideAct) +
       (presetTile(t) ? presetField(t, i) : "") +
+      (climateTile(t) ? climateField(t, i) : "") +
       whenField(t, i) +
       iconFields(t, i) +
       colorField(t, i) +
@@ -1860,6 +1865,44 @@
         ) +
         h +
         "</div>",
+      true,
+    );
+  }
+  /* Climate tiles (#18): the temperatures after the mode, and which mode chips the card offers. */
+  const climateTile = (t) => ["toggle", "action", "sensor"].includes(t.type) && domainOf(t.entity) === "climate";
+  function climateField(t, i) {
+    const tp = t.temps || "target";
+    /* A chart tile draws its own value: only the card's modes apply there. */
+    const temps =
+      t.type === "sensor" && t.style === "chart"
+        ? ""
+        : '<div class="field">' +
+          lbl("Temperatures on the tile", "After the mode, for example Heat 21\u00B0 \u2022 19.5\u00B0: the set one, then the room's.") +
+          '<select data-ctp="' +
+          i +
+          '">' +
+          [
+            ["target", "Set temperature"],
+            ["current", "Room temperature"],
+            ["both", "Both"],
+            ["none", "None, the mode only"],
+          ]
+            .map((o) => opt(o[0], o[1], tp === o[0]))
+            .join("") +
+          "</select></div>";
+    return grp(
+      "Thermostat",
+      temps +
+        '<div class="field">' +
+        lbl(
+          "Modes on the card",
+          "HVAC modes as Home Assistant names them, separated by commas, in the order the card shows them: heat, off. Empty shows every mode the thermostat reports. A mode it does not report is left out.",
+        ) +
+        '<input type="text" data-cmo="' +
+        i +
+        '" value="' +
+        esc((t.modes || []).join(", ")) +
+        '" placeholder="all" spellcheck="false"></div>',
       true,
     );
   }
@@ -3974,6 +4017,28 @@
           setDirty(true);
         }),
     );
+    el.querySelectorAll("[data-ctp]").forEach(
+      (x) =>
+        (x.onchange = (e) => {
+          const t = p.tiles[+x.dataset.ctp];
+          if (e.target.value !== "target") t.temps = e.target.value;
+          else delete t.temps;
+          setDirty(true);
+        }),
+    );
+    el.querySelectorAll("[data-cmo]").forEach(
+      (x) =>
+        (x.oninput = (e) => {
+          const t = p.tiles[+x.dataset.cmo];
+          const ms = e.target.value
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter((s) => s);
+          if (ms.length) t.modes = ms.slice(0, 8);
+          else delete t.modes;
+          setDirty(true);
+        }),
+    );
     el.querySelectorAll("[data-dp]").forEach(
       (x) =>
         (x.onchange = (e) => {
@@ -4310,6 +4375,7 @@
       } else if (v === "entity") p.when = { entity: "", state: "on" };
       else if (v === "printer") p.when = prnWhenNew(p.printer);
       else p.when = v;
+      if (v === "button") delete p.auto;
       setDirty(true);
       renderPage();
     };

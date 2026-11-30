@@ -29,7 +29,7 @@ A new deck starts with a Home page (clock, weather for London as an example plac
 - **Columns:** pages stacked into a column. Swipe left and right between columns, up and down between the pages of a column.
 - **Home Assistant tiles:** live state over the WebSocket API, optimistic toggles, scenes / scripts / buttons, a detail card on long press with a level slider (light brightness, cover position, fan speed, volume, numbers). Icons come from Material Design Icons, the set Home Assistant uses (the font is installed from the portal).
 - **Sensor history:** `style: "chart"` and `hours` (1..168, default 24) show Home Assistant history; the detail card includes min / max / now. Optional `warn` and `crit` thresholds colour the value and line amber or red; `crit` below `warn` makes lower values worse, such as battery levels. `"format": "duration"` shows a reading in s, min, h or d as `1h 49m` or `3d 2h` (uptime, time left on a print, a battery runtime). `decimals` (0..3, Decimals in the portal) fixes the decimal places; by default a value shows one decimal, two below 1 (`0.13`).
-- **Climate tiles:** a thermostat shows its mode and setpoint ("Heat 21.5°"). Tap or hold opens the card (its button turns the thermostat on or off) with - / + to move the setpoint in the entity's own step (0.5° when it reports none, within its min / max), the room temperature and what it is doing ("Now 20.5° • Heating"), and its HVAC modes as buttons. Taps in a row are sent as one `set_temperature` once they stop; a heat/cool range moves low and high together.
+- **Climate tiles:** a thermostat shows its mode and setpoint ("Heat 21.5°"); **Temperatures on the tile** can show the room temperature instead or as well ("Heat 21° • 19.5°", `"temps": "current"`, `"both"`, `"none"`). Tap or hold opens the card (its button turns the thermostat on or off, left out when the mode row has Off) with - / + to move the setpoint in the entity's own step (0.5° when it reports none, within its min / max), the room temperature and what it is doing ("Now 20.5° • Heating"), and its HVAC modes as buttons. **Modes on the card** (`"modes": ["heat", "off"]`) keeps only those, in that order, for a thermostat that reports modes it cannot do. Taps in a row are sent as one `set_temperature` once they stop; a heat/cool range moves low and high together.
 - **Slider tiles:** a light, cover, fan, media player or number as a tile that fills to its level; drag sideways on it to change the level (the page does not swipe there), tap to toggle, hold for the card. Pick "Slider" as the tile type in the portal.
 - **Light presets:** a switch or slider tile of a light can carry up to four round keys (under the tile's "more options", Presets), each a colour or a white shade (warm 2700 K, daylight 5000 K...). A tap turns the light on in it, keeping its brightness; a ring marks the key the light shows now. Taller tiles get the keys under the name, wide short ones beside it, small tiles none; the card (hold) has them too. On a slider tile, drag sideways for brightness. In deck.json: `"presets": [{ "color": "#FF8800" }, { "kelvin": 2700 }]`.
 - **Cover tiles:** a blind, shade or garage door (`"type": "cover"`, picked automatically for a `cover` entity) shows its state ("Opening", "45%", "Closed") with the closed part shaded from the top. Taller tiles get up / stop / down buttons under the name, wide short ones beside it; a button the cover does not support is left out, and one with nothing to do (up while fully open) is dimmed. A tap opens or closes it, or stops it while it moves; hold opens the card with the same buttons and a position slider when the cover reports a position. For several blinds at once, make a cover group in Home Assistant and use the group.
@@ -66,7 +66,7 @@ Open the device IP (or `http://<hostname>.local`) in a browser:
 - **AI Agent:** the voice assistant, on a board with microphones (the Waveshare 7B). See [AI agent](#ai-agent-waveshare-7b).
 - **Time:** 12/24 h clock, timezone, and where the time comes from: network time (pool.ntp.org, the default) or Home Assistant, for a deck on a network that reaches only Home Assistant. With Home Assistant the deck reads its clock over the WebSocket on every connection and then hourly; the timezone is still the deck's own. A new deck runs in UTC until the first browser opens the portal, which sets its own timezone (a place with irregular clock changes gets its present offset only).
 - **Network:** WiFi, hostname / mDNS, static IP. A new deck is `touchdeck.local`, or `touchdeck-<mac>.local` when another deck on the network already has that name.
-- **General:** the touch screen and optional features. **Quick panel:** opens with a pull from the top edge (the default), asks for the PIN first (without a PIN set it opens), or off. Entered once, the PIN keeps it open until the screen sleeps or 2 minutes pass without a touch. **Show the top bar** and **Show the page dots** (off suits a deck that moves between pages with Go to page tiles; swiping still works). Bambu Lab printers, off by default. **Language** of everything the deck draws itself (English, Deutsch, Polski): dates, weather, tile states such as On / Off, the quick panel, cards, the page editor on the device, knob popups, printer tiles and print stages, messages and the setup and update screens. The portal stays in English, and names from Home Assistant, the printer or the PC show as they arrive. To add a language see [src/lang/README.md](src/lang/README.md).
+- **General:** the touch screen and optional features. **Quick panel:** opens with a pull from the top edge (the default), asks for the PIN first (without a PIN set it opens), or off (the top edge then swipes pages like the rest of the screen). How soon the PIN is asked again is set on the Security page. **Show the top bar** and **Show the page dots** (off suits a deck that moves between pages with Go to page tiles; swiping still works). **Show entity ids on cards**: the grey entity id line under a detail card's name (on by default). **Back to the home page** after 1 to 60 minutes without a touch (never by default); it waits while a card, the quick panel or the editor is open, and an "auto" page stays while it is shown. Bambu Lab printers, off by default. **Language** of everything the deck draws itself (English, Deutsch, Polski): dates, weather, tile states such as On / Off, the quick panel, cards, the page editor on the device, knob popups, printer tiles and print stages, messages and the setup and update screens. The portal stays in English, and names from Home Assistant, the printer or the PC show as they arrive. To add a language see [src/lang/README.md](src/lang/README.md).
 - **Maintenance:** microSD card, configuration backup (pages and settings; WiFi and the Home Assistant token are never included), firmware update, screenshot, factory reset.
 
 ## PIN
@@ -75,7 +75,7 @@ The **Security** page sets a PIN of 4 to 8 digits; there is none by default. Wit
 
 Scripts send the PIN as the password of HTTP Basic, with any user name: `curl -u x:1234 http://<device-ip>/api/config`. The companion has a field for it on its Connection page: the screen preview and the wallpapers need it, sensor readings and PC control do not.
 
-**Editing on the device** decides what the touch screen may change while a PIN is set: ask for the PIN (the default), allowed, or off. It covers the page editor, the top bar switch and the clock style; brightness, volume, night, screen off and the timer stay free, unless the quick panel asks for the PIN too (General page). Unlocked with the PIN, the screen locks again when it sleeps or after 2 minutes without a touch, and an open editor closes without saving. Unless editing is allowed, pairing a PC needs the PIN in the companion as well.
+**Editing on the device** decides what the touch screen may change while a PIN is set: ask for the PIN (the default), allowed, or off. It covers the page editor, the top bar switch and the clock style; brightness, volume, night, screen off and the timer stay free, unless the quick panel asks for the PIN too (General page). Unlocked with the PIN, the screen locks again when it sleeps, when the photo frame starts or after 2 minutes without a touch, and an open editor closes without saving. **Ask for the PIN again: Every time** locks it as soon as the editor, quick panel or card the PIN opened is closed. With editing off, a hold on the page does nothing; the Edit button in the quick panel says the screen is locked. Unless editing is allowed, pairing a PC needs the PIN in the companion as well.
 
 **A tile with the PIN** ("Confirm on the device: With the PIN" in its "more options", `"confirm": "pin"`) does nothing without it: tap, hold, slider and buttons first ask. Once entered, that tile stays open for 30 s after its last use, as long as the screen is on. A rotary encoder that follows the tapped tile works on it only while it is open; an encoder bound to its entity on the Hardware page still works, and so does another tile with the same entity. While no PIN is set the tile asks before every action.
 
@@ -118,6 +118,8 @@ A whole page can follow a condition the same way ("Page shown" in the page setti
 
 A page that goes away while it is shown always hands over to another page first; a slide waits until nothing is being touched and no card is open.
 
+"Only when a Go to page tile opens it" (`"when": "button"`) keeps a page out of the swipes and the page dots: a sub-page behind a button. A Go to page tile slides to it, it joins its place among the pages while you are on it, and it goes again once you leave it (a swipe, another Go to page tile, or Back to the home page).
+
 **Home page** in the page settings (`"home": true`, one page only) is the page the deck starts on after power-on or a restart, and the one it falls back to when a shown page goes away with no page to go back to. The order of the pages does not change. While the home page is hidden (its condition does not hold, its printer is off) the first page takes its place.
 
 ## Screen sleep
@@ -157,7 +159,7 @@ On the **Home Assistant** page, enable **Connect to an MQTT broker**, enter its 
 - **Page (select):** choose a currently visible page; duplicate names get numbered suffixes.
 - **Night (switch):** turn manual night mode on or off.
 - **Touch (occupancy):** on for 60 seconds after the last touch.
-- **Message ([MQTT notify](https://www.home-assistant.io/integrations/notify.mqtt/)):** wake and show a wrapped toast for 6 seconds, up to 200 bytes; punctuation is cleaned for the fonts.
+- **Message ([MQTT notify](https://www.home-assistant.io/integrations/notify.mqtt/)):** wake and show a wrapped toast for 6 seconds, up to 200 bytes; punctuation is cleaned for the fonts. A message that is a JSON object is a [notification](#notifications) instead.
 - **LED (light):** control the day level; available only when the LED is enabled with a valid pin. Night and follow-display rules still apply.
 - **RSSI (sensor):** WiFi signal strength in dBm, every 60 seconds.
 - **IP (sensor):** the current IP address, updated on change.
@@ -185,6 +187,41 @@ actions:
 ```
 
 A blank password keeps the saved one; **Clear password** removes it. Backups contain MQTT settings but never the password. Import preserves that password only when the broker host and username are unchanged; older backups leave MQTT off.
+
+## Notifications
+
+A notification is a short message for the people in the room: bins tomorrow, the washer is done, the door is open. Send it from Home Assistant or a script; the deck shows it as a **banner** at the top while the page stays live, or on the **full screen** with a big icon and the clock at the top. A tap closes it. Several in a row wait their turn ("1 of 3"), up to five; the same title sent again replaces the one on screen or in the queue instead of adding another. A notification only shows: the PIN does not hold it back and it never runs anything.
+
+`POST /api/deck/notify` with a JSON body (with a PIN set, add it as HTTP Basic, see [PIN](#pin)):
+
+```json
+{ "title": "Tomorrow", "message": "Paper", "icon": "trash-can", "color": "#E5484D", "look": "full" }
+```
+
+| Field | Meaning |
+|---|---|
+| `title` | First line (in capitals on the full screen). Optional when there is a message. |
+| `message` | The text. Up to 200 bytes; punctuation is cleaned for the fonts. |
+| `icon` | A [Material Design icon](https://pictogrammers.com/library/mdi/) name, like on tiles. Default `bell`. |
+| `color` | `#RRGGBB` of the icon and the time line. |
+| `look` | `banner` or `full`. Default: **Notifications** on the General page (banner on a new install). |
+| `timeout` | Seconds on screen, `0` = until tapped. Default: 15 for a banner, until tapped on the full screen. |
+| `wake` | Lights a sleeping or dimmed screen and ends the photo frame, as presence does. `false` leaves the screen as it is (under the photo frame the notification waits for it to end). Default `true`. |
+
+From Home Assistant, a `rest_command`:
+
+```yaml
+rest_command:
+  touchdeck_notify:
+    url: http://touchdeck.local/api/deck/notify
+    method: POST
+    content_type: application/json
+    payload: >-
+      {{ {"title": title | default(''), "message": message | default(''),
+          "icon": icon | default(''), "look": look | default('')} | to_json }}
+```
+
+With [MQTT](#mqtt-home-assistant-discovery) on, the deck's **Message** entity takes the same JSON as its message, so no `rest_command` is needed; plain text stays the old toast.
 
 ## HTTP buttons
 

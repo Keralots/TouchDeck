@@ -147,10 +147,11 @@ void touchTask(void*) {
           // one back up from anywhere. Elsewhere a vertical drag moves
           // between the pages of a column.
           const bool open = uiPanelIsOpen();
+          const bool edge = y0 < EDGE_PX && !uiPanelOff();
           state = G_PASS;
-          if (!open && dy > 0 && y0 < EDGE_PX && uiPanelLocked()) {
+          if (!open && dy > 0 && edge && uiPanelLocked()) {
             state = G_EAT;
-          } else if ((!open && dy > 0 && y0 < EDGE_PX) || (open && dy < 0)) {
+          } else if ((!open && dy > 0 && edge) || (open && dy < 0)) {
             Src panel, page;
             int so, ph;
             if (uiTryBeginPanel(!open, panel, page, so, ph)) {
@@ -162,7 +163,7 @@ void touchTask(void*) {
                 state = G_WAIT;
               }
             }
-          } else if (!open && y0 >= EDGE_PX) {
+          } else if (!open && !edge) {
             // Finger moving up reveals the page below.
             const int d = dy < 0 ? 1 : -1;
             Src a, b;

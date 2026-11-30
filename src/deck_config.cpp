@@ -206,6 +206,7 @@ bool parseWhen(JsonVariantConst v, WhenDef& w, String* err, const String& where)
     else if (!strcmp(s, "sound-off")) w.kind = WHEN_SOUND_OFF;
     else if (!strcmp(s, "music-on")) w.kind = WHEN_MUSIC_ON;
     else if (!strcmp(s, "music-off")) w.kind = WHEN_MUSIC_OFF;
+    else if (!strcmp(s, "button")) w.kind = WHEN_BUTTON;
     else {
       if (err) *err = where + ": unknown when '" + s + "'";
       return false;
@@ -442,6 +443,10 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       parsePos(tv["pos"]["landscape"], t.pos[ORIENT_LANDSCAPE]);
       parsePos(tv["pos"]["portrait"], t.pos[ORIENT_PORTRAIT]);
       if (!parseWhen(tv["when"], t.when, err, where)) return false;
+      if (t.when.kind == WHEN_BUTTON) {
+        if (err) *err = where + ": when 'button' is for pages";
+        return false;
+      }
       t.frame = (const char*)(tv["frame"] | "");
       if (t.type == TILE_METRIC) {
         const int m = tv["metric"] | 0;
@@ -585,6 +590,29 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
             return false;
           }
           t.presets.push_back(lp);
+        }
+      }
+      if (t.entity.startsWith("climate.")) {
+        const char* temps = tv["temps"] | "target";
+        if (!strcmp(temps, "target")) t.climateTemps = CLIMATE_TEMPS_TARGET;
+        else if (!strcmp(temps, "current")) t.climateTemps = CLIMATE_TEMPS_CURRENT;
+        else if (!strcmp(temps, "both")) t.climateTemps = CLIMATE_TEMPS_BOTH;
+        else if (!strcmp(temps, "none")) t.climateTemps = CLIMATE_TEMPS_NONE;
+        else {
+          if (err) *err = where + ": temps must be target, current, both or none";
+          return false;
+        }
+        JsonVariantConst modes = tv["modes"];
+        if (!modes.isNull()) {
+          if (!modes.is<JsonArrayConst>() || modes.size() > 8) {
+            if (err) *err = where + ": modes must be an array of up to 8 HVAC modes";
+            return false;
+          }
+          for (JsonVariantConst m : modes.as<JsonArrayConst>()) {
+            const char* s = m | "";
+            if (s[0] && std::find(t.hvacModes.begin(), t.hvacModes.end(), String(s)) == t.hvacModes.end())
+              t.hvacModes.push_back(s);
+          }
         }
       }
       if (!parseAction(tv["tap"], t.tap, err, where + " tap")) return false;
@@ -737,5 +765,7 @@ bool deckConfigLoad(DeckConfig& out, String* source, String* err) {
   const String text = defaultDeck();
   return deckConfigParse(text.c_str(), text.length(), out, nullptr);
 }
+
+bool deckParseColor(const char* s, uint32_t& out) { return parseColor(s, out); }
 
 }  // namespace deck

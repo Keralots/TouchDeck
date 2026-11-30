@@ -9,6 +9,7 @@ static constexpr uint8_t FREE_TRIES = 5;
 
 static bool s_set = false;
 static EditLock s_edit = EDIT_ASK;
+static bool s_relockEach = false;
 static uint8_t s_salt[16];
 static uint8_t s_hash[32];
 static struct {
@@ -35,6 +36,7 @@ void pinInit() {
           p.getBytes("hash", s_hash, sizeof(s_hash)) == sizeof(s_hash);
   const uint8_t edit = p.getUChar("edit", EDIT_ASK);
   s_edit = edit <= EDIT_OFF ? (EditLock)edit : EDIT_ASK;
+  s_relockEach = p.getBool("relock", false);
   p.end();
 }
 
@@ -71,6 +73,7 @@ bool pinRemove() {
   if (ok) {
     s_set = false;
     s_edit = EDIT_ASK;
+    s_relockEach = false;
   }
   memset(s_try, 0, sizeof(s_try));
   return ok;
@@ -85,6 +88,18 @@ bool pinSetEditLock(EditLock lock) {
   const bool ok = p.putUChar("edit", lock) == 1;
   p.end();
   if (ok) s_edit = lock;
+  return ok;
+}
+
+bool pinRelockEach() { return s_relockEach; }
+
+bool pinSetRelockEach(bool each) {
+  if (each == s_relockEach) return true;
+  Preferences p;
+  if (!p.begin(PIN_NAMESPACE, false)) return false;
+  const bool ok = p.putBool("relock", each) == 1;
+  p.end();
+  if (ok) s_relockEach = each;
   return ok;
 }
 

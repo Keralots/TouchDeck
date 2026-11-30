@@ -312,6 +312,7 @@ static void handleApiConfig() {
   doc["security"]["pin"] = pinIsSet();
   const EditLock edit = pinEditLock();
   doc["security"]["edit"] = edit == EDIT_ALLOWED ? "allow" : edit == EDIT_OFF ? "off" : "ask";
+  doc["security"]["relock"] = pinRelockEach() ? "each" : "idle";
   // Screen and grid facts for the portal's page editor and picture uploads.
   JsonObject screen = doc["screen"].to<JsonObject>();
   screen["w"] = deck::screenW(false);
@@ -395,7 +396,10 @@ static void handleApiConfig() {
   doc["advanced"]["smoothDisplayOption"] = deck::panelScanRingOption();
   doc["advanced"]["header"] = deckHeaderVisible();
   doc["advanced"]["dots"] = deckPageDotsVisible();
+  doc["advanced"]["cardIds"] = deckCardIdsVisible();
   doc["advanced"]["quickPanel"] = quickPanelName(deckQuickPanel());
+  doc["advanced"]["homeAfter"] = deckHomeAfter();
+  doc["advanced"]["notifyLook"] = deckNotifyLook() == NOTIFY_FULL ? "full" : "banner";
   doc["advanced"]["language"] = langCode();
   JsonArray langs = doc["advanced"]["languages"].to<JsonArray>();
   for (size_t i = 0; i < langCount(); i++) {
@@ -582,8 +586,14 @@ static void handleConfigExport() {
   out += deckHeaderVisible() ? "true" : "false";
   out += ",\"dots\":";
   out += deckPageDotsVisible() ? "true" : "false";
+  out += ",\"cardIds\":";
+  out += deckCardIdsVisible() ? "true" : "false";
   out += ",\"quickPanel\":\"";
   out += quickPanelName(deckQuickPanel());
+  out += "\",\"homeAfter\":";
+  out += deckHomeAfter();
+  out += ",\"notifyLook\":\"";
+  out += deckNotifyLook() == NOTIFY_FULL ? "full" : "banner";
   out += "\",\"language\":\"";
   out += langCode();
   out += "\",\"config\":";
@@ -963,9 +973,21 @@ static void handleConfigImport() {
   READ_BOOL(deckIn, "header", nextHeader);
   bool nextDots = true;  // older backups: the defaults
   if (!deckIn["dots"].isNull()) READ_BOOL(deckIn, "dots", nextDots);
+  bool nextCardIds = true;
+  if (!deckIn["cardIds"].isNull()) READ_BOOL(deckIn, "cardIds", nextCardIds);
   QuickPanelMode nextQp = QP_OPEN;
   if (!deckIn["quickPanel"].isNull() && !quickPanelParse(deckIn["quickPanel"] | "", nextQp)) {
     sendJsonMessage(400, false, "deck.quickPanel must be open, pin or off");
+    return;
+  }
+  const int nextHome = deckIn["homeAfter"] | 0;
+  if (nextHome < 0 || nextHome > 255) {
+    sendJsonMessage(400, false, "deck.homeAfter must be 0 to 255 minutes");
+    return;
+  }
+  const String nextLook = deckIn["notifyLook"] | "banner";
+  if (nextLook != "banner" && nextLook != "full") {
+    sendJsonMessage(400, false, "deck.notifyLook must be banner or full");
     return;
   }
   String nextLang = "en";
@@ -1163,7 +1185,10 @@ static void handleConfigImport() {
 #endif
   deckSetHeader(nextHeader);
   deckSetPageDots(nextDots);
+  deckSetCardIds(nextCardIds);
   deckSetQuickPanel(nextQp);
+  deckSetHomeAfter((uint8_t)nextHome);
+  deckSetNotifyLook(nextLook == "full" ? NOTIFY_FULL : NOTIFY_BANNER);
   deckSetLanguage(nextLang.c_str());
 
   sendJsonMessage(200, true,
@@ -1425,12 +1450,20 @@ static void handleSaveAdvanced() {
     sendJsonMessage(400, false, "Unknown quick panel setting");
     return;
   }
+  const long home = server.hasArg("homeAfter") ? server.arg("homeAfter").toInt() : deckHomeAfter();
+  if (home < 0 || home > 255) {
+    sendJsonMessage(400, false, "Unknown home page delay");
+    return;
+  }
   deckSetPrinters(server.hasArg("printers"));
   // headerWas: the value the portal loaded; untouched, it must not undo a quick panel switch.
   const bool header = server.hasArg("header");
   if (!server.hasArg("headerWas") || header != (server.arg("headerWas") == "1")) deckSetHeader(header);
   deckSetPageDots(server.hasArg("dots"));
+  deckSetCardIds(server.hasArg("cardIds"));
   deckSetQuickPanel(qp);
+  deckSetHomeAfter((uint8_t)home);
+  if (server.hasArg("notifyLook")) deckSetNotifyLook(server.arg("notifyLook") == "full" ? NOTIFY_FULL : NOTIFY_BANNER);
   if (server.hasArg("language")) deckSetLanguage(server.arg("language").c_str());
   saveSettings();
   sendJsonMessage(200, true, "General settings applied.");
@@ -2911,6 +2944,25 @@ static void handleDeckPrefs() {
   sendJsonMessage(200, true, "Saved");
 }
 
+// POST /api/deck/notify - a notification, JSON body (GUIDE.md): queued, shown in turn.
+static void handleDeckNotify() {
+  if (!server.hasArg("plain")) {
+    sendJsonMessage(400, false, "Empty body");
+    return;
+  }
+  JsonDocument doc(psramJson());
+  if (deserializeJson(doc, server.arg("plain"))) {
+    sendJsonMessage(400, false, "The body is not valid JSON");
+    return;
+  }
+  String err;
+  if (!deckNotify(doc.as<JsonVariantConst>(), err)) {
+    sendJsonMessage(400, false, err.c_str());
+    return;
+  }
+  sendJsonMessage(200, true, "Queued");
+}
+
 // POST /api/deck/card?tile=<id>[&player=1] - bench hook, open a tile's detail card
 // (player=1: the player card an HA media tile's cover opens).
 static void handleDeckCard() {
@@ -3320,6 +3372,7 @@ void initWebServer() {
   server.on("/api/deck/swipe", HTTP_POST, handleDeckSwipe);
   server.on("/api/deck/panel", HTTP_POST, handleDeckPanel);
   server.on("/api/deck/card", HTTP_POST, handleDeckCard);
+  server.on("/api/deck/notify", HTTP_POST, handleDeckNotify);
   server.on("/api/deck/live", HTTP_GET, handleLiveGet);
   server.on("/api/deck/live", HTTP_POST, handleLivePost);
   server.on("/api/deck/tap", HTTP_POST, handleDeckTap);

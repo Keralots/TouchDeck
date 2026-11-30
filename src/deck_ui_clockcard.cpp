@@ -641,7 +641,7 @@ void clockTap(lv_event_t* e) {
   if (idx >= s_tiles.size() || s_ed.root) return;
   // A hold opens the page editor, as on an empty part of the page.
   if (lv_event_get_code(e) == LV_EVENT_LONG_PRESSED) {
-    if (s_tiles[idx].page == sh.active) editGuard([]() { edOpen(sh.active); });
+    if (s_tiles[idx].page == sh.active) editGuard([]() { edOpen(sh.active); }, true);
     return;
   }
   hapticTap();

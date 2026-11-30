@@ -19,6 +19,7 @@ constexpr uint32_t C_VOLUME_ACCENT = 0x7CC8FF;
 // Top bar (page name, WiFi, clock) shown; owner setting, NVS "deckui"/"hdr".
 bool s_header = true;
 bool s_pageDots = true;               // NVS "deckui"/"dots"
+bool s_cardIds = true;                // NVS "deckui"/"cardIds"
 QuickPanelMode s_qpMode = QP_OPEN;    // NVS "deckui"/"qp"
 
 QuickPanel s_qp = {};

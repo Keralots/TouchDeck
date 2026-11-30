@@ -1380,6 +1380,12 @@ void prnFollowStart(PrnTrack& t) {
   autoNavTo(to);
 }
 
+bool printerFollowHolds(const String& pageId) {
+  for (const PrnTrack& t : s_track)
+    if (t.follow && prnPageId(t.id) == pageId) return true;
+  return false;
+}
+
 // A followed print goes back a minute after its bed cooled (30 min after the
 // job at the latest), unless the user left the printer page; to a printer
 // still printing first.

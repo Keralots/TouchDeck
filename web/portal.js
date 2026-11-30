@@ -777,6 +777,8 @@
     $("smoothDisplayRow").classList.toggle("hidden", !adv.smoothDisplayOption);
     $("fps60Card").classList.toggle("hidden", !adv.fps60);
     setVal("quickPanel", adv.quickPanel || "open");
+    setVal("homeAfter", String(adv.homeAfter || 0));
+    setVal("notifyLook", adv.notifyLook || "banner");
     $("language").innerHTML = (adv.languages || [{ code: "en", name: "English" }])
       .map((l) => '<option value="' + l.code + '">' + l.name + "</option>")
       .join("");
@@ -784,6 +786,7 @@
     setCheck("showHeader", adv.header !== false);
     setVal("headerWas", adv.header !== false ? "1" : "0");
     setCheck("pageDots", adv.dots !== false);
+    setCheck("cardIds", adv.cardIds !== false);
     if (window.dkHeaderSync) window.dkHeaderSync(adv.header !== false);
     const mqtt = c.mqtt || {};
     setCheck("mqttEnabled", mqtt.enabled);
@@ -822,6 +825,7 @@
     ["pinCurrent", "pinNew", "pinRepeat"].forEach((id) => setVal(id, ""));
     setCheck("pinRemove", false);
     setVal("editLock", c.security?.edit || "ask");
+    setVal("pinRelock", c.security?.relock || "idle");
     ["pinCurrentField", "pinRemoveRow", "signOutRow"].forEach((id) => $(id).classList.toggle("hidden", !pin));
     $("pinNewFields").classList.remove("hidden");
     setVal("wifiSsid", c.network.ssid || "");

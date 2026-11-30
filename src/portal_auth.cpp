@@ -234,6 +234,8 @@ static void handleSaveSecurity() {
   const bool remove = s_srv->hasArg("pinRemove");
   const String lock = s_srv->arg("editLock");
   const EditLock edit = lock == "allow" ? EDIT_ALLOWED : lock == "off" ? EDIT_OFF : lock == "ask" ? EDIT_ASK : pinEditLock();
+  const String relock = s_srv->arg("pinRelock");
+  const bool each = relock == "each" ? true : relock == "idle" ? false : pinRelockEach();
   const bool keepPin = pinIsSet() && !pin.length();
   if (!remove && !keepPin) {
     if (!pin.length()) return sendMessage(400, false, "Enter a new PIN.");
@@ -247,14 +249,15 @@ static void handleSaveSecurity() {
     return sendMessage(200, true, "PIN removed.");
   }
   if (keepPin) {
-    if (!pinSetEditLock(edit)) return sendMessage(500, false, "Could not store the setting.");
+    if (!pinSetEditLock(edit) || !pinSetRelockEach(each)) return sendMessage(500, false, "Could not store the setting.");
     return sendMessage(200, true, "Security settings saved.");
   }
   if (!pinStore(pin)) return sendMessage(500, false, "Could not store the PIN. No PIN is set now.");
   // Every other browser has to sign in with the new PIN; this one stays in.
   clearSessions();
   startSession(30);
-  if (!pinSetEditLock(edit)) return sendMessage(500, false, "The PIN is saved, the other setting is not.");
+  if (!pinSetEditLock(edit) || !pinSetRelockEach(each))
+    return sendMessage(500, false, "The PIN is saved, the other settings are not.");
   sendMessage(200, true, "PIN saved.");
 }
 
