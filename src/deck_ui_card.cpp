@@ -39,6 +39,8 @@ bool modalShown() { return s_modalCard != nullptr; }
 // the screen: LVGL skips the page under it while the card is open.
 lv_obj_t* s_modalUnder = nullptr;
 lv_draw_buf_t* s_underBuf = nullptr;  // kept once used
+// A card just closed: the last frame still holds it and its dimmed cover (#15).
+bool s_cardClosed = false;
 
 // The cover's picture: the last frame at half brightness, as the compositor dims.
 void coverFill() {
@@ -493,7 +495,10 @@ void closeModal() {
   coverCardClose();
   presetCardClose();
   playerCardClose();
-  if (s_modalCard) lv_obj_delete(s_modalCard);
+  if (s_modalCard) {
+    lv_obj_delete(s_modalCard);
+    s_cardClosed = true;
+  }
   if (s_modalScrim) lv_obj_delete(s_modalScrim);
   if (s_modalUnder) lv_obj_delete(s_modalUnder);
   s_modalCard = s_modalScrim = s_modalUnder = nullptr;
@@ -627,7 +632,9 @@ void refreshModal() {
 // Touch effects stop, and LVGL draws the page once without them: the card's
 // background and animation take their picture of the page from that frame.
 void cleanPage() {
-  if (fxCancelRipples()) lv_refr_now(s_disp);
+  const bool ripples = fxCancelRipples();
+  if (ripples || s_cardClosed) lv_refr_now(s_disp);
+  s_cardClosed = false;
 }
 
 void openModal(int tileIdx) {
