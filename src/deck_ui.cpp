@@ -1196,13 +1196,13 @@ void buttonPageTick() {
   else s_btnChain.erase(at + 1, s_btnChain.end());
 }
 
-uint8_t s_homeAfterMin = 0;  // NVS "deckui"/"homeMin", 0 = off
+uint32_t s_homeAfterS = 0;  // NVS "deckui"/"homeS" (1.6.2-beta: "homeMin" in minutes), 0 = off
 String s_homeSeen;  // by id: pages coming or going around it move its index
 uint32_t s_homeSinceMs = 0;  // last page change: a move by MQTT or a button counts as use too
 
-// "Back to the home page" after the set minutes without a touch (#16).
+// "Back to the home page" after the set time without a touch (#16).
 void homeTick() {
-  if (!s_homeAfterMin) return;
+  if (!s_homeAfterS) return;
   const uint32_t now = millis();
   const String cur = activePageId();
   if (cur != s_homeSeen) {
@@ -1210,7 +1210,7 @@ void homeTick() {
     s_homeSinceMs = now;
   }
   if (s_autoTo.length() || !canRebuild() || compMode() != COMP_NONE) return;
-  const uint32_t wait = s_homeAfterMin * 60000UL;
+  const uint32_t wait = s_homeAfterS * 1000UL;
   if (now - touchLastActivity() < wait || now - s_homeSinceMs < wait) return;
   const int home = homePage();
   s_homeSinceMs = now;  // a slide that does not start is not retried every pass
@@ -1539,7 +1539,8 @@ bool deckBegin(uint8_t rotation) {
       s_cardIds = prefs.getBool("cardIds", true);
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
-      s_homeAfterMin = prefs.getUChar("homeMin", 0);
+      s_homeAfterS = prefs.isKey("homeS") ? prefs.getULong("homeS", 0) : prefs.getUChar("homeMin", 0) * 60UL;
+      if (!deckHomeAfterValid(s_homeAfterS)) s_homeAfterS = 0;
       const uint8_t look = prefs.getUChar("ntfLook", NOTIFY_BANNER);
       s_notifyLook = look <= NOTIFY_FULL ? look : NOTIFY_BANNER;
       langSet(prefs.getString("lang", "en").c_str());
@@ -1998,17 +1999,20 @@ void deckSetQuickPanel(QuickPanelMode mode) {
 
 QuickPanelMode deckQuickPanel() { return s_qpMode; }
 
-void deckSetHomeAfter(uint8_t minutes) {
-  if (!s_disp || minutes == s_homeAfterMin) return;
-  s_homeAfterMin = minutes;
+bool deckHomeAfterValid(uint32_t seconds) { return seconds == 0 || (seconds >= 10 && seconds <= 86400); }
+
+void deckSetHomeAfter(uint32_t seconds) {
+  if (!s_disp || !deckHomeAfterValid(seconds) || seconds == s_homeAfterS) return;
+  s_homeAfterS = seconds;
   Preferences prefs;
   if (prefs.begin("deckui", false)) {
-    prefs.putUChar("homeMin", minutes);
+    prefs.putULong("homeS", seconds);
+    prefs.remove("homeMin");
     prefs.end();
   }
 }
 
-uint8_t deckHomeAfter() { return s_homeAfterMin; }
+uint32_t deckHomeAfter() { return s_homeAfterS; }
 
 void deckSetLanguage(const char* code) {
   if (!s_disp || !code || !strcmp(code, langCode()) || !langSet(code)) return;

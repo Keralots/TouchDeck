@@ -777,7 +777,11 @@
     $("smoothDisplayRow").classList.toggle("hidden", !adv.smoothDisplayOption);
     $("fps60Card").classList.toggle("hidden", !adv.fps60);
     setVal("quickPanel", adv.quickPanel || "open");
-    setVal("homeAfter", String(adv.homeAfter || 0));
+    // A time set by a backup that the list lacks stays selectable.
+    const home = String(adv.homeAfterS || 0), homeSel = $("homeAfterS");
+    if (homeSel && ![...homeSel.options].some((o) => o.value === home))
+      homeSel.add(new Option("After " + home + " seconds without a touch", home));
+    setVal("homeAfterS", home);
     setVal("notifyLook", adv.notifyLook || "banner");
     $("language").innerHTML = (adv.languages || [{ code: "en", name: "English" }])
       .map((l) => '<option value="' + l.code + '">' + l.name + "</option>")
