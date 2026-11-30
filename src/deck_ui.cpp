@@ -291,8 +291,10 @@ void goToPage(const String& id) {
   if (frameActive() && !s_frameSync) stopGestures();
   // A "button" page not open yet remembers where it was opened from, also one still
   // on screen while the chain waits to close it (#15 review).
+  const int shownAt = pageIndexOf(id);
   for (const PageDef& pd : s_cfg.pages)
-    if (pd.id == id && pd.when.kind == WHEN_BUTTON && !buttonPageOpen(id)) {
+    if (pd.id == id && pd.when.kind == WHEN_BUTTON && !buttonPageOpen(id) &&
+        (shownAt < 0 || s_pages[shownAt].def == &pd)) {
       const String cur = activePageId();
       const auto at = std::find(s_btnChain.begin(), s_btnChain.end(), cur);
       if (at != s_btnChain.end()) {
@@ -1911,6 +1913,7 @@ bool deckApplyConfig(const String& text, String& err) {
   clockStyleDrop();
   // Tiles point into s_cfg: tear the pages down before replacing it.
   stopGestures();
+  s_keepPage = activePageId();  // pages may come, go or move (an opened button page)
   destroyPages(true);
   s_cfg = next;
   wxSync();
