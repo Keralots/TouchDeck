@@ -779,7 +779,7 @@ bool whenWanted(const WhenDef& w, const String& pcId) {
 
 bool whenWanted(const TileDef& t) { return whenWanted(t.when, tilePcId(t)); }
 bool whenWanted(const PageDef& p) {
-  if (p.when.kind == WHEN_BUTTON) return s_buttonPage == p.id || s_buttonHold == p.id;
+  if (p.when.kind == WHEN_BUTTON) return buttonPageOpen(p.id);
   return whenWanted(p.when, String());
 }
 

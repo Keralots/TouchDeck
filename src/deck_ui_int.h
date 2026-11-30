@@ -370,8 +370,7 @@ void pcCmdSync();
 bool whenWanted(const WhenDef& w, const String& pcId);
 bool whenWanted(const TileDef& t);
 bool whenWanted(const PageDef& p);
-extern String s_buttonPage;  // the "when": "button" page a Go to page action opened, else empty
-extern String s_buttonHold;  // the button page that opened it, kept until the slide is over
+bool buttonPageOpen(const String& id);  // a "when": "button" page that Go to page opened
 void whenTrack();
 void whenApply();
 String rowUnit(const TileDef& d);
