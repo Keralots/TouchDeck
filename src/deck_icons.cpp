@@ -13,7 +13,7 @@ namespace {
 
 constexpr size_t MAX_FILE = 3 * 1024 * 1024;
 constexpr size_t MAX_ICONS = 20000;
-constexpr int MAX_FONTS = 8;  // distinct icon sizes in use (6 seen)
+constexpr int MAX_FONTS = 10;  // distinct icon sizes in use (8 seen on the 7B, + a notification)
 
 // name = offset of the glyph's Pascal string inside the font data.
 struct Entry {

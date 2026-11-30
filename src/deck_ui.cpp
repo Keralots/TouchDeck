@@ -1454,6 +1454,8 @@ bool deckBegin(uint8_t rotation) {
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
       s_homeAfterMin = prefs.getUChar("homeMin", 0);
+      const uint8_t look = prefs.getUChar("ntfLook", NOTIFY_BANNER);
+      s_notifyLook = look <= NOTIFY_FULL ? look : NOTIFY_BANNER;
       langSet(prefs.getString("lang", "en").c_str());
       prefs.end();
     }
@@ -1619,6 +1621,7 @@ void deckTick() {
   pcCmdSync();
   pairSync();
   pinTick();
+  notifyTick();
   pcSync(false);
   lap(PP_PCSYNC);
   mediaArtTick();

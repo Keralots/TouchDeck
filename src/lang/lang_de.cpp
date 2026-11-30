@@ -130,6 +130,8 @@ static const LangEntry kDe[] = {
   {L_T_BANNED, "Blockiert"},
   {L_T_SD_FAILED, "microSD-Karte funktioniert nicht, interner Speicher wird genutzt"},
   {L_T_SCREEN_LOCKED, "Änderungen an diesem Bildschirm sind gesperrt"},
+  {L_NT_TAP_CLOSE, "Zum Schließen tippen"},
+  {L_NT_COUNT, "%d von %d"},
   {L_T_PAGE_SAVED, "Seite gespeichert"},
   {L_T_NOT_SAVED, "Nicht gespeichert"},
   {L_T_PAGE_FULL, "Diese Seite ist voll"},

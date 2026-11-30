@@ -23,6 +23,13 @@ void deckToast(const char* text);
 bool deckRefreshClock();
 // Wake the screen and restart the presence sleep timer (loop task only).
 void deckPresenceWake();
+// Notification from REST or MQTT JSON (loop task only): title, message, icon,
+// color, timeout, look, wake. False with *err when the object is not valid.
+enum NotifyLook : uint8_t { NOTIFY_BANNER = 0, NOTIFY_FULL };
+bool deckNotify(JsonVariantConst in, String& err);
+// The look a notification gets when it names none; persisted.
+void deckSetNotifyLook(uint8_t look);
+uint8_t deckNotifyLook();
 // Printer settings changed: re-apply the printer tiles (loop task only).
 void deckPrinterSettingsChanged();
 // presenceSettings changed: follow the new entities, restart the timer.

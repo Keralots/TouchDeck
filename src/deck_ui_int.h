@@ -681,6 +681,12 @@ bool pinPadOpen();
 void pinPadAsk(const char* title, std::function<void()> then);
 void pinPadClosed();
 void pinTick();
+// deck_ui_notify.cpp
+extern uint8_t s_notifyLook;
+void notifyTick();
+void notifyClosed();
+// deck_ui_mqtt.cpp: text the deck fonts can draw, at most 200 bytes.
+String fontSafeText(const String& text);
 bool editAllowed();
 void editGuard(std::function<void()> then);  // runs it now, after the PIN, or not at all
 bool tilePinned(const TileDef& d);  // "confirm": "pin" while a PIN is set

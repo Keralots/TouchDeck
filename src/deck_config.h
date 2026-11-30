@@ -344,6 +344,8 @@ bool deckConfigLoad(DeckConfig& out, String* source, String* err);
 // Parse and validate a JSON document. Used by the loader and, later, by the
 // portal before anything is written.
 bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err);
+// "#RRGGBB" -> 0xRRGGBB.
+bool deckParseColor(const char* s, uint32_t& out);
 // One tap/hold action object on its own (the portal's HTTP Test button).
 bool deckActionParse(const char* json, size_t len, TileAction& out, String* err);
 // The stored /deck.json text, or the built-in default.

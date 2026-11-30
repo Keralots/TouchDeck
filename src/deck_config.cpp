@@ -765,4 +765,6 @@ bool deckConfigLoad(DeckConfig& out, String* source, String* err) {
   return deckConfigParse(text.c_str(), text.length(), out, nullptr);
 }
 
+bool deckParseColor(const char* s, uint32_t& out) { return parseColor(s, out); }
+
 }  // namespace deck

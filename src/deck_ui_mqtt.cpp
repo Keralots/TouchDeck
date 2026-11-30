@@ -47,6 +47,8 @@ String messageText(const String& payload) {
 }
 }  // namespace
 
+String deckui::fontSafeText(const String& text) { return messageText(text); }
+
 bool mqttUiReady() { return deckui::s_disp && !deck::compOwnsScreen(); }
 
 void mqttUiSnapshot(MqttSnapshot& out) {
@@ -82,6 +84,12 @@ void mqttUiCommand(MqttObject object, const String& payload) {
     updateBacklightControl();
     qpSyncValues();
   } else if (object == MQ_MESSAGE) {
+    // A JSON object is a notification; plain text stays the toast it always was.
+    if (payload.startsWith("{")) {
+      JsonDocument doc(psramJson());
+      String err;
+      if (!deserializeJson(doc, payload) && deckNotify(doc.as<JsonVariantConst>(), err)) return;
+    }
     deckPresenceWake();
     deckToastShow(messageText(payload).c_str(), 6000);
   } else if (object == MQ_SCREEN || object == MQ_LED) {
