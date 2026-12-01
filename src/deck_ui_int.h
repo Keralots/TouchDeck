@@ -393,6 +393,7 @@ void frameAbort();
 bool frameSleep(bool sleep);
 void frameTick();
 void frameCatchUp();
+void printerFreeHidden();  // frees a page whose printer is off (rebuild), when nothing is in hand
 void tickWallpaper(bool underFrame);
 void wallpaperWake();
 void presenceTick();
@@ -643,7 +644,7 @@ int frameTint(const FrameDef& f);
 // Tile animations (deck_ui_fx.cpp).
 PageFx fxPage();
 int tileOnOpa(const TileDef& d);
-void fxQuiet();
+void fxQuiet(bool building);  // true while pages are built, false when done: 800 ms more
 void fxPressed(lv_event_t* e);
 void fxRipple(TileRt& r, lv_point_t p);  // the touch effect, p in screen coords
 bool fxCancelRipples();  // true when one was running

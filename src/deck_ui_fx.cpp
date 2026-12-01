@@ -46,6 +46,7 @@ constexpr uint32_t PRESS_FRESH_MS = 3000;  // a touch this recent places on/off 
 constexpr int32_t P = 1024;  // animation progress range
 
 uint32_t s_quietUntil = 0;
+bool s_building = false;  // pages are being built: no animations however long it takes
 lv_draw_buf_t* s_cardPic = nullptr;  // screen sized, kept once used
 FxCard s_openFx = CARD_NONE;        // the open card's effect, its close plays the same
 lv_point_t s_revealAt = {};          // where the open card's circle came from
@@ -881,7 +882,7 @@ void touchDistort(TileRt& r, lv_point_t p) {
 // Only changes the user can see: not while pages are built, not under the
 // card or the photo frame, not on pages off screen.
 bool live(const TileRt& r) {
-  return (int32_t)(millis() - s_quietUntil) >= 0 && r.page == sh.active && !frameActive() && !modalShown() &&
+  return !s_building && (int32_t)(millis() - s_quietUntil) >= 0 && r.page == sh.active && !frameActive() && !modalShown() &&
          lv_obj_is_visible(r.obj);
 }
 
@@ -934,7 +935,10 @@ lv_obj_t* visibleTile(int tileIdx) {
 
 PageFx fxPage() { return fx().page; }
 
-void fxQuiet() { s_quietUntil = millis() + 800; }
+void fxQuiet(bool building) {
+  s_building = building;
+  s_quietUntil = millis() + 800;
+}
 
 void fxPressed(lv_event_t* e) {
   TileRt* r = tileOf((lv_obj_t*)lv_event_get_current_target(e));

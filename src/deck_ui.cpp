@@ -97,6 +97,8 @@ Shared sh;
 int s_zonesPage = -1;     // page the zones were taken from
 bool s_zonesDirty = true;  // tiles rebuilt or moved: take them again
 static bool s_prnPagesUp = false;  // a printer page is built
+static bool s_prnFree = false;      // a printer page is built but its printer is off (printerFreeHidden)
+static uint32_t s_prnBuildAt = 0;   // a powered printer's page is built from then (printerPages)
 static bool s_wallRoom = false;    // page images freed for a wallpaper job
 
 // --- LVGL glue ---------------------------------------------------------------------
@@ -535,7 +537,9 @@ void setColumns(int active) {
 }
 
 void buildPages() {
-  fxQuiet();  // tiles get their first state: no animations
+  fxQuiet(true);  // tiles get their first state: no animations
+  s_prnFree = false;  // the build follows the printers' power as it is now
+  s_prnBuildAt = 0;
   glassBakeStop();
   const int w = logicalW();
   if (s_theme == THEME_GLASS) wallLoad(w, logicalH(), dispSettings.glassBlur, dispSettings.glassDim);
@@ -618,6 +622,7 @@ void buildPages() {
   s_lastWifi = -1;
   buildQuickPanel();
   collectEntities();
+  fxQuiet(false);
 }
 
 void setPager(int page) {
@@ -1135,17 +1140,55 @@ void rebuildPages() {
   lv_obj_invalidate(lv_screen_active());
 }
 
-// Plugs power the printers; a printer page comes and goes with its printer.
+bool pageUp(const PageDef& pd);
+int builtIndexOf(const PageDef& pd);
+bool arrangePages(bool flipWhen);
+constexpr uint32_t PRN_BUILD_DELAY_MS = 2500;
+
+// Plugs power the printers; a printer page comes and goes with its printer. A built page
+// only moves (arrangePages). A missing one is built after PRN_BUILD_DELAY_MS, so the
+// tapped plug toggle ends its animation before the rebuild stalls the loop (~1 s on the 7B).
+// True when the pages were rebuilt.
+bool printerPages() {
+  bool move = false, missing = false, off = false;
+  for (const PageDef& pd : s_cfg.pages) {
+    if (!pd.printer.length()) continue;
+    const int i = builtIndexOf(pd);
+    const bool on = printerPowered(pd.printer);
+    if (i < 0) {
+      missing |= on;
+      continue;
+    }
+    off |= !on;
+    move |= (i < s_count) != pageUp(pd);
+  }
+  s_prnFree = off;
+  if (!missing) s_prnBuildAt = 0;
+  else if (!s_prnBuildAt) s_prnBuildAt = (millis() + (s_frameSync ? 0 : PRN_BUILD_DELAY_MS)) | 1;
+  if (s_prnBuildAt && (s_frameSync || (int32_t)(millis() - s_prnBuildAt) >= 0)) {
+    rebuildPages();
+    return true;
+  }
+  if (move && !arrangePages(false)) s_prnRebuild = true;  // a gesture has the pages: next pass
+  return false;
+}
+
+// A page whose printer went off stays built, hidden, until nobody looks: the screen
+// is dark or the photo frame comes up. The rebuild then frees it.
+void printerFreeHidden() {
+  if (!s_prnFree || !canRebuild() || compMode() != COMP_NONE || sh.owned) return;
+  rebuildPages();
+}
+
 void printerSync() {
   if (printersPowerSync(s_cfg)) s_prnRebuild = true;
-  if (s_prnRebuild && canRebuild()) {
-    bool pages = false;
-    for (const PageDef& pd : s_cfg.pages) pages |= pd.printer.length() > 0;
+  if ((s_prnRebuild || s_prnBuildAt) && canRebuild() && compMode() == COMP_NONE) {
     s_prnRebuild = false;
-    if (pages) {
-      rebuildPages();
-      return;
-    }
+    if (printerPages()) return;
+  }
+  if (s_prnFree && (displaySleepingForTouch() || manualDisplayOff() || !currentBacklightLevel())) {
+    printerFreeHidden();
+    if (!s_prnFree) return;
   }
   const uint32_t v = printersVersion();
   const bool graceOver = s_prnGraceAt && (int32_t)(millis() - s_prnGraceAt) >= 0;
@@ -1280,6 +1323,9 @@ void syncCascade() {
   portEXIT_CRITICAL(&s_mux);
 }
 
+// Shown: its "when" holds and its printer, if any, is powered.
+bool pageUp(const PageDef& pd) { return pd.shown && (!pd.printer.length() || printerPowered(pd.printer)); }
+
 int builtIndexOf(const PageDef& pd) {
   for (int i = 0; i < s_built; i++)
     if (s_pages[i].def == &pd) return i;
@@ -1289,7 +1335,7 @@ int builtIndexOf(const PageDef& pd) {
 // A page "when" flipped: the built pages take their places again, the shown
 // ones in config order and the parked ones behind them. A parked page keeps
 // its glass, not its swipe image. False while a gesture has the page images.
-bool arrangePages() {
+bool arrangePages(bool flipWhen) {
   portENTER_CRITICAL(&s_mux);
   const bool taken = sh.owned;
   sh.owned = true;  // no swipe starts while the pages move
@@ -1299,20 +1345,20 @@ bool arrangePages() {
   s_chainMoved = false;
 
   for (PageDef& pd : s_cfg.pages) {
-    if (pd.when.kind == WHEN_ALWAYS || whenWanted(pd) == pd.shown) continue;
+    if (!flipWhen || pd.when.kind == WHEN_ALWAYS || whenWanted(pd) == pd.shown) continue;
     Serial.printf("Deck: page '%s' %s\n", pd.id.c_str(), pd.shown ? "hides" : "shows");
     pd.shown = !pd.shown;
   }
   int from[MAX_PAGES], to[MAX_PAGES], n = 0, shown = 0;
   std::vector<const PageDef*> order;
   for (const PageDef& pd : s_cfg.pages)
-    if (pd.shown && builtIndexOf(pd) >= 0) order.push_back(&pd);
+    if (pageUp(pd) && builtIndexOf(pd) >= 0) order.push_back(&pd);
   chainOrder(order);
   for (const PageDef* pd : order) from[n++] = builtIndexOf(*pd);
   shown = n;
   for (const PageDef& pd : s_cfg.pages) {
     const int i = builtIndexOf(pd);
-    if (i >= 0 && !pd.shown) from[n++] = i;
+    if (i >= 0 && !pageUp(pd)) from[n++] = i;
   }
   const int oldCount = s_count, oldActive = sh.active;
   int active = -1;
@@ -1399,7 +1445,7 @@ void whenSync() {
     else if (!pd.shown && pd.autoShow && !autoTo.length()) autoTo = pd.id;
     flip = true;
   }
-  if ((flip || s_chainMoved) && !arrangePages()) return;
+  if ((flip || s_chainMoved) && !arrangePages(true)) return;
   for (PageDef& pd : s_cfg.pages) {
     bool moved = false;
     for (TileDef& t : pd.tiles) {
