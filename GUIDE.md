@@ -203,7 +203,7 @@ A blank password keeps the saved one; **Clear password** removes it. Backups con
 
 ## Notifications
 
-A notification is a short message for the people in the room: bins tomorrow, the washer is done, the door is open. Send it from Home Assistant or a script; the deck shows it as a **banner** at the top while the page stays live, or on the **full screen** with a big icon and the clock at the top. A tap closes it. Several in a row wait their turn ("1 of 3"), up to five; the same title sent again replaces the one on screen or in the queue instead of adding another. A notification only shows: the PIN does not hold it back and it never runs anything.
+A notification is a short message for the people in the room: bins tomorrow, the washer is done, the door is open. Send it from Home Assistant or a script; the deck shows it as a **banner** at the top while the page stays live, or on the **full screen** with a big icon and the clock at the top. A tap closes it. Several in a row wait their turn ("1 of 3"), up to five; the same `id` (or, without an id, the same title) sent again [updates](#live-values) the one on screen or in the queue instead of adding another. A notification only shows: the PIN does not hold it back and it never runs anything.
 
 `POST /api/deck/notify` with a JSON body (with a PIN set, add it as HTTP Basic, see [PIN](#pin)):
 
@@ -213,13 +213,15 @@ A notification is a short message for the people in the room: bins tomorrow, the
 
 | Field | Meaning |
 |---|---|
+| `id` | Optional name for updating or dismissing it later, up to 64 bytes. Without an id, the title plays that part. |
 | `title` | First line (in capitals on the full screen). Optional when there is a message. |
 | `message` | The text. Up to 200 bytes; punctuation is cleaned for the fonts. |
 | `icon` | A [Material Design icon](https://pictogrammers.com/library/mdi/) name, like on tiles. Default `bell`. |
 | `color` | `#RRGGBB` of the icon and the time line. |
 | `look` | `banner` or `full`. Default: **Notifications** on the General page (banner on a new install). A `look` in the message wins over that setting, so leave it out to follow the General page. |
-| `timeout` | Seconds on screen, `0` = until tapped. Default: 15 for a banner, until tapped on the full screen. |
-| `wake` | Lights a sleeping or dimmed screen and ends the photo frame, as presence does. `false` leaves the screen as it is (under the photo frame the notification waits for it to end). Default `true`. |
+| `timeout` | Seconds on screen, `0` = until tapped. Default: 15 for a banner, until tapped on the full screen. `-1` counts as left out, so a template can always send the field. |
+| `wake` | Lights a sleeping or dimmed screen and ends the photo frame, as presence does. `false` leaves the screen as it is (under the photo frame the notification waits for it to end). Default `true`, but `false` for an update. |
+| `dismiss` | `true` closes the notification with this `id` (or title) or takes it out of the queue. Nothing else is needed. |
 
 From Home Assistant, a `rest_command`:
 
@@ -230,8 +232,9 @@ rest_command:
     method: POST
     content_type: application/json
     payload: >-
-      {{ {"title": title | default(''), "message": message | default(''),
-          "icon": icon | default(''), "look": look | default('')} | to_json }}
+      {{ {"id": id | default(''), "title": title | default(''), "message": message | default(''),
+          "icon": icon | default(''), "look": look | default(''), "timeout": timeout | default(-1),
+          "dismiss": dismiss | default(false)} | to_json }}
 ```
 
 and in an automation, here a reminder the evening before the bin collection, full screen until tapped (replace the entity IDs with yours):
@@ -271,6 +274,40 @@ From a script or another computer:
 ```sh
 curl -X POST http://touchdeck.local/api/deck/notify -H "Content-Type: application/json" \
   -d '{"title": "Backup", "message": "Finished without errors", "icon": "check-circle", "timeout": 30}'
+```
+
+### Live values
+
+A notification can follow a value: send it again with the same `id` whenever the value changes. While the look stays the same, the deck changes the text in place, with no new slide-in. Fields left out or empty keep their value. The time on screen keeps running unless the update names a `timeout`, and an update does not wake the screen unless it sends `"wake": true`. Once the notification is closed (tapped, timed out or dismissed), the next update shows it again as a new one.
+
+For example, the washer's remaining time while it runs, gone when it ends (replace the entity IDs with yours):
+
+```yaml
+alias: Washer time on the deck
+triggers:
+  - trigger: state
+    entity_id:
+      - sensor.washer_remaining
+      - sensor.washer_state
+actions:
+  - if:
+      - condition: state
+        entity_id: sensor.washer_state
+        state: "running"
+    then:
+      - action: rest_command.touchdeck_notify
+        data:
+          id: washer
+          title: Washer
+          message: "{{ states('sensor.washer_remaining') }} min left"
+          icon: washing-machine
+          look: banner
+          timeout: 0
+    else:
+      - action: rest_command.touchdeck_notify
+        data:
+          id: washer
+          dismiss: true
 ```
 
 ## HTTP buttons

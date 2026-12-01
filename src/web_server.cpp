@@ -3041,7 +3041,7 @@ static void handleDeckNotify() {
     sendJsonMessage(400, false, err.c_str());
     return;
   }
-  sendJsonMessage(200, true, "Queued");
+  sendJsonMessage(200, true, (doc["dismiss"] | false) ? "Dismissed" : "Queued");
 }
 
 // POST /api/deck/card?tile=<id>[&player=1] - bench hook, open a tile's detail card

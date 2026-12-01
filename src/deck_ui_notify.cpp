@@ -9,7 +9,7 @@ uint8_t s_notifyLook = NOTIFY_BANNER;  // NVS "deckui"/"ntfLook": the look a mes
 
 namespace {
 struct Notice {
-  String title, message, icon;
+  String id, title, message, icon;  // the key: id, or the title when it has no id
   uint32_t color = 0x7DB5FF;
   int32_t timeoutS = -1;  // -1 = the look's default, 0 = until tapped
   uint32_t leftMs = 0;    // set when it was taken down early: the time it had left
@@ -31,6 +31,8 @@ uint32_t s_closedMs = 0, s_gapMs = 0;
 lv_obj_t* s_banner = nullptr;
 lv_obj_t* s_bannerOut = nullptr;  // sliding away, deleted by its animation
 lv_obj_t* s_full = nullptr;  // s_modalCard while it is up
+lv_obj_t* s_fullCol = nullptr;   // icon, title and message: rebuilt by an update
+lv_obj_t* s_fullLine = nullptr;  // the full screen's time line
 lv_obj_t* s_clock = nullptr;
 lv_obj_t* s_countLbl = nullptr;  // "2 of 3": the banner's corner, or the full screen's footer
 int s_clockMin = -1;
@@ -123,14 +125,24 @@ lv_obj_t* iconChip(lv_obj_t* parent, const Notice& n, int d, int px) {
   return chip;
 }
 
-// The timeout as a line that runs down along the bottom.
-void timeLine(lv_obj_t* parent, const Notice& n, int x, int y, int w, uint32_t ms) {
+// The time the notice on screen has left; 0 = until tapped.
+uint32_t heldLeftMs() {
+  if (!s_holdMs) return 0;
+  const uint32_t used = millis() - s_shownMs;
+  return used >= s_holdMs ? 1 : s_holdMs - used;
+}
+
+// The timeout as a line that runs down along the bottom; an update redraws it as short as the time left.
+lv_obj_t* timeLine(lv_obj_t* parent, const Notice& n, int x, int y, int w) {
+  const uint32_t ms = heldLeftMs();
+  if (!ms) return nullptr;
+  const int w0 = (int)((uint64_t)w * ms / s_holdMs);
   lv_obj_t* line = lv_obj_create(parent);
   lv_obj_remove_style_all(line);
   lv_obj_add_flag(line, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
   lv_obj_remove_flag(line, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_pos(line, x, y);
-  lv_obj_set_size(line, w, 3);
+  lv_obj_set_size(line, w0, 3);
   lv_obj_set_style_radius(line, 2, 0);
   lv_obj_set_style_bg_color(line, lv_color_hex(n.color), 0);
   lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
@@ -138,9 +150,10 @@ void timeLine(lv_obj_t* parent, const Notice& n, int x, int y, int w, uint32_t m
   lv_anim_init(&a);
   lv_anim_set_var(&a, line);
   lv_anim_set_exec_cb(&a, setW);
-  lv_anim_set_values(&a, w, 0);
+  lv_anim_set_values(&a, w0, 0);
   lv_anim_set_duration(&a, ms);
   lv_anim_start(&a);
+  return line;
 }
 
 // Also after the queue grows while one is up.
@@ -157,29 +170,11 @@ void countText() {
   lv_label_set_text(s_countLbl, text.c_str());
 }
 
-void showBanner(const Notice& n, uint32_t ms) {
-  const int w = logicalW();
-  const int bw = std::min(w - 16, 560);
-  lv_obj_t* b = lv_obj_create(lv_layer_top());
-  s_banner = b;
-  lv_obj_remove_style_all(b);
-  lv_obj_set_width(b, bw);
-  lv_obj_set_height(b, LV_SIZE_CONTENT);
-  lv_obj_set_style_bg_color(b, lv_color_hex(C_PANEL), 0);
-  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(b, 18, 0);
-  lv_obj_set_style_border_width(b, 1, 0);
-  lv_obj_set_style_border_color(b, lv_color_hex(C_TILE_LINE), 0);
-  lv_obj_set_style_text_color(b, lv_color_hex(C_TEXT), 0);
-  lv_obj_set_style_pad_all(b, 12, 0);
-  lv_obj_set_style_pad_bottom(b, 14, 0);
-  lv_obj_set_style_pad_column(b, 12, 0);
-  lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(b, onTap, LV_EVENT_CLICKED, nullptr);
+constexpr int BANNER_Y = 8;
 
+// Icon, text, count and time line; an update rebuilds them in the same banner,
+// so a finger already on it still closes it.
+void bannerContent(lv_obj_t* b, const Notice& n) {
   iconChip(b, n, 40, 20);
   lv_obj_t* col = lv_obj_create(b);
   lv_obj_remove_style_all(col);
@@ -209,14 +204,39 @@ void showBanner(const Notice& n, uint32_t ms) {
   lv_obj_align(s_countLbl, LV_ALIGN_TOP_RIGHT, 0, -4);
   countText();
   lv_obj_update_layout(b);
-  const int bh = lv_obj_get_height(b);
-  lv_obj_set_pos(b, (w - bw) / 2, -bh - 8);
-  if (ms) timeLine(b, n, 18 - 12, bh - 12 - 3 - 3, bw - 2 * 18, ms);
+  timeLine(b, n, 18 - 12, lv_obj_get_height(b) - 12 - 3 - 3, lv_obj_get_width(b) - 2 * 18);
+}
+
+void showBanner(const Notice& n) {
+  const int w = logicalW();
+  const int bw = std::min(w - 16, 560);
+  lv_obj_t* b = lv_obj_create(lv_layer_top());
+  s_banner = b;
+  lv_obj_remove_style_all(b);
+  lv_obj_set_width(b, bw);
+  lv_obj_set_height(b, LV_SIZE_CONTENT);
+  lv_obj_set_style_bg_color(b, lv_color_hex(C_PANEL), 0);
+  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(b, 18, 0);
+  lv_obj_set_style_border_width(b, 1, 0);
+  lv_obj_set_style_border_color(b, lv_color_hex(C_TILE_LINE), 0);
+  lv_obj_set_style_text_color(b, lv_color_hex(C_TEXT), 0);
+  lv_obj_set_style_pad_all(b, 12, 0);
+  lv_obj_set_style_pad_bottom(b, 14, 0);
+  lv_obj_set_style_pad_column(b, 12, 0);
+  lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(b, onTap, LV_EVENT_CLICKED, nullptr);
+  bannerContent(b, n);
+  const int y0 = -lv_obj_get_height(b) - 8;
+  lv_obj_set_pos(b, (w - bw) / 2, y0);
   lv_anim_t a;
   lv_anim_init(&a);
   lv_anim_set_var(&a, b);
   lv_anim_set_exec_cb(&a, setY);
-  lv_anim_set_values(&a, -bh - 8, 8);
+  lv_anim_set_values(&a, y0, BANNER_Y);
   lv_anim_set_duration(&a, SLIDE_MS);
   lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
   lv_anim_start(&a);
@@ -236,34 +256,10 @@ void clockText() {
   lv_label_set_text(s_clock, buf);
 }
 
-// Built as a card: the page under it stops drawing and swiping, like a detail card.
-void showFull(const Notice& n, uint32_t ms) {
-  hidePanelNow();
-  closeModal();
-  cleanPage();
-  const int w = logicalW(), h = logicalH(), s = std::min(w, h);
-  s_modalScrim = makeScrim(true);
-  lv_obj_t* c = lv_obj_create(lv_layer_top());
-  s_modalCard = s_full = c;
-  lv_obj_remove_style_all(c);
-  lv_obj_set_size(c, w, h);
-  lv_obj_set_pos(c, 0, 0);
-  lv_obj_set_style_bg_color(c, lv_color_hex(C_BG), 0);
-  lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-  lv_obj_set_style_text_color(c, lv_color_hex(C_TEXT), 0);
-  lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(c, onTap, LV_EVENT_CLICKED, nullptr);
-
-  s_clock = lv_label_create(c);
-  s_clockMin = -1;
-  lv_label_set_text(s_clock, "");
-  lv_obj_set_style_text_font(s_clock, &deck_font_20, 0);
-  lv_obj_set_style_text_color(s_clock, lv_color_hex(C_DIM), 0);
-  lv_obj_align(s_clock, LV_ALIGN_TOP_MID, 0, 14);
-  clockText();
-
+void fullContent(lv_obj_t* c, const Notice& n) {
+  const int w = logicalW(), s = std::min(w, logicalH());
   lv_obj_t* col = lv_obj_create(c);
+  s_fullCol = col;
   lv_obj_remove_style_all(col);
   lv_obj_remove_flag(col, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
   lv_obj_set_size(col, w - 40, LV_SIZE_CONTENT);
@@ -290,12 +286,41 @@ void showFull(const Notice& n, uint32_t ms) {
     lv_obj_set_width(m, lv_pct(100));
   }
   lv_obj_align(col, LV_ALIGN_CENTER, 0, 0);
+}
+
+// Built as a card: the page under it stops drawing and swiping, like a detail card.
+void showFull(const Notice& n) {
+  hidePanelNow();
+  closeModal();
+  cleanPage();
+  const int w = logicalW(), h = logicalH();
+  s_modalScrim = makeScrim(true);
+  lv_obj_t* c = lv_obj_create(lv_layer_top());
+  s_modalCard = s_full = c;
+  lv_obj_remove_style_all(c);
+  lv_obj_set_size(c, w, h);
+  lv_obj_set_pos(c, 0, 0);
+  lv_obj_set_style_bg_color(c, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+  lv_obj_set_style_text_color(c, lv_color_hex(C_TEXT), 0);
+  lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(c, onTap, LV_EVENT_CLICKED, nullptr);
+
+  s_clock = lv_label_create(c);
+  s_clockMin = -1;
+  lv_label_set_text(s_clock, "");
+  lv_obj_set_style_text_font(s_clock, &deck_font_20, 0);
+  lv_obj_set_style_text_color(s_clock, lv_color_hex(C_DIM), 0);
+  lv_obj_align(s_clock, LV_ALIGN_TOP_MID, 0, 14);
+  clockText();
+  fullContent(c, n);
 
   s_countLbl = lv_label_create(c);
   lv_obj_set_style_text_color(s_countLbl, lv_color_hex(C_DIM), 0);
   lv_obj_align(s_countLbl, LV_ALIGN_BOTTOM_MID, 0, -16);
   countText();
-  if (ms) timeLine(c, n, 0, h - 3, w, ms);
+  s_fullLine = timeLine(c, n, 0, h - 3, w);
   setModalOpen(true);
 }
 
@@ -303,11 +328,52 @@ void show(const Notice& n) {
   const int32_t secs = n.timeoutS >= 0 ? n.timeoutS : n.look == NOTIFY_FULL ? 0 : BANNER_DEFAULT_S;
   const uint32_t ms = n.leftMs ? n.leftMs : (uint32_t)secs * 1000;
   s_headShown = true;
-  if (n.look == NOTIFY_FULL) showFull(n, ms);
-  else showBanner(n, ms);
-  s_open = true;
   s_shownMs = millis();
   s_holdMs = ms;
+  if (n.look == NOTIFY_FULL) showFull(n);
+  else showBanner(n);
+  s_open = true;
+}
+
+// An update of the notice on screen, same look: new text in place, no slide.
+// restartMs: a timeout the update named; -1 keeps the running time.
+void updateOpen(const Notice& n, int64_t restartMs) {
+  if (restartMs >= 0) {
+    s_shownMs = millis();
+    s_holdMs = (uint32_t)restartMs;
+  }
+  if (s_full) {
+    lv_obj_delete(s_fullCol);
+    fullContent(s_full, n);
+    if (s_fullLine) lv_obj_delete(s_fullLine);
+    s_fullLine = timeLine(s_full, n, 0, logicalH() - 3, logicalW());
+  } else if (s_banner) {
+    lv_obj_clean(s_banner);  // a slide-in still running carries on
+    bannerContent(s_banner, n);
+  }
+  countText();
+}
+
+void dismissAt(size_t i) {
+  if (i == 0 && s_open) {
+    closeOpen(true);
+    return;
+  }
+  const bool wasShown = i == 0 && s_headShown;
+  s_queue.erase(s_queue.begin() + i);
+  if (i == 0) s_headShown = false;
+  if (s_queue.empty()) s_shown = 0;
+  else if (wasShown) s_shown++;
+  countText();
+}
+
+int findNotice(const String& id, const String& title) {
+  if (!id.length() && !title.length()) return -1;
+  for (size_t i = 0; i < s_queue.size(); i++) {
+    const Notice& q = s_queue[i];
+    if (id.length() ? q.id == id : (!q.id.length() && q.title == title)) return (int)i;
+  }
+  return -1;
 }
 }  // namespace
 
@@ -339,7 +405,7 @@ bool notifyBannerShown() { return s_banner || s_bannerOut; }
 // From closeModal, whoever closed it.
 void notifyClosed() {
   if (!s_full) return;
-  s_full = nullptr;
+  s_full = s_fullCol = s_fullLine = nullptr;
   s_clock = s_countLbl = nullptr;
   finish();
 }
@@ -358,6 +424,7 @@ void notifyTick() {
   if (getScreenState() != SCREEN_DECK || compMode() != COMP_NONE || touchIsDown()) return;
   if (s_queue.front().look == NOTIFY_FULL && s_ed.root) return;  // waits for the editor to close
   show(s_queue.front());
+  s_queue.front().leftMs = 0;  // used; a later teardown measures it again
 }
 
 }  // namespace deckui
@@ -368,52 +435,86 @@ bool deckNotify(JsonVariantConst in, String& err) {
     err = "Expected a JSON object";
     return false;
   }
+  const String id = in["id"] | "";
+  if (id.length() > 64) {
+    err = "id is too long";
+    return false;
+  }
+  const String title = fontSafeText(in["title"] | "");
+  const String message = fontSafeText(in["message"] | "");
+  const String icon = in["icon"] | "";
+  if (icon.length() > 64) {
+    err = "icon is too long";
+    return false;
+  }
+  const char* colorText = in["color"] | "";
+  uint32_t color = 0;
+  if ((!in["color"].isNull() && !in["color"].is<const char*>()) || (colorText[0] && !deckParseColor(colorText, color))) {
+    err = "color must be #RRGGBB";
+    return false;
+  }
+  int32_t timeoutS = -1;  // -1 also from the message: a template that always sends the field
+  if (!in["timeout"].isNull()) {
+    timeoutS = in["timeout"] | -2;
+    if (!in["timeout"].is<int>() || timeoutS < -1 || timeoutS > 86400) {
+      err = "timeout must be -1 (default), 0 (until tapped) or up to 86400 seconds";
+      return false;
+    }
+  }
+  const char* lookText = in["look"] | "";
+  int look = -1;
+  if (!strcmp(lookText, "banner")) look = NOTIFY_BANNER;
+  else if (!strcmp(lookText, "full")) look = NOTIFY_FULL;
+  else if (lookText[0]) {
+    err = "look must be banner or full";
+    return false;
+  }
+
+  // Expired but not yet closed by notifyTick: close it, so an update shows as new.
+  if (s_open && s_holdMs && millis() - s_shownMs >= s_holdMs) closeOpen(true);
+  const int at = findNotice(id, title);
+  if (in["dismiss"] | false) {
+    if (!id.length() && !title.length()) {
+      err = "dismiss needs the id or the title";
+      return false;
+    }
+    if (at >= 0) dismissAt(at);
+    return true;
+  }
+
+  // The same id (or title, without an id) updates it: empty or missing fields keep their value.
   Notice n;
-  n.title = fontSafeText(in["title"] | "");
-  n.message = fontSafeText(in["message"] | "");
+  if (at >= 0) n = s_queue[at];
+  else n.look = s_notifyLook;
+  n.id = id;
+  if (title.length()) n.title = title;
+  if (message.length()) n.message = message;
+  if (icon.length()) n.icon = icon;
+  if (colorText[0]) n.color = color;
+  if (timeoutS >= 0) n.timeoutS = timeoutS;
+  if (look >= 0) n.look = look;
   if (!n.title.length() && !n.message.length()) {
     err = "A title or a message is needed";
     return false;
   }
-  n.icon = (const char*)(in["icon"] | "");
-  if (n.icon.length() > 64) {
-    err = "icon is too long";
-    return false;
-  }
-  if (!in["color"].isNull() && !deckParseColor(in["color"] | "", n.color)) {
-    err = "color must be #RRGGBB";
-    return false;
-  }
-  if (!in["timeout"].isNull()) {
-    const int32_t t = in["timeout"] | -1;
-    if (!in["timeout"].is<int>() || t < 0 || t > 86400) {
-      err = "timeout must be 0 (until tapped) to 86400 seconds";
-      return false;
-    }
-    n.timeoutS = t;
-  }
-  const char* look = in["look"] | "";
-  if (!strcmp(look, "banner")) n.look = NOTIFY_BANNER;
-  else if (!strcmp(look, "full")) n.look = NOTIFY_FULL;
-  else if (!look[0]) n.look = s_notifyLook;
-  else {
-    err = "look must be banner or full";
-    return false;
-  }
-  if (in["wake"] | true) deckPresenceWake();
+  // An update only wakes the screen when it asks: a live value must not keep it lit.
+  if (in["wake"] | (at < 0)) deckPresenceWake();
 
-  // The same title again replaces it: on screen it is shown anew, waiting it keeps its place.
-  if (n.title.length()) {
-    for (size_t i = 0; i < s_queue.size(); i++) {
-      if (s_queue[i].title != n.title) continue;
-      s_queue[i] = n;
-      if (i == 0 && s_open) {
-        s_replacing = true;
-        closeOpen(false);
-        s_replacing = false;
-      }
-      return true;
+  if (at >= 0) {
+    const bool onScreen = at == 0 && s_open;
+    const bool lookChanged = n.look != s_queue[at].look;
+    if (timeoutS >= 0 || (lookChanged && n.timeoutS < 0)) n.leftMs = 0;
+    else if (onScreen) n.leftMs = heldLeftMs();
+    s_queue[at] = n;
+    if (!onScreen) return true;
+    if (lookChanged) {
+      s_replacing = true;
+      closeOpen(false);
+      s_replacing = false;
+    } else {
+      updateOpen(n, timeoutS >= 0 ? (int64_t)timeoutS * 1000 : -1);
     }
+    return true;
   }
   if (s_queue.size() >= QUEUE_MAX) s_queue.erase(s_queue.begin() + (s_headShown ? 1 : 0));
   s_queue.push_back(n);
