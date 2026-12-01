@@ -20,7 +20,7 @@ constexpr uint32_t kI2cFreqHz = 400000;
 constexpr uint16_t kI2cTimeoutMs = 5;
 constexpr uint8_t kTofAddr = 0x29;          // VL53L0X default address
 // ST's no-target sentinel: returned when nothing reflects within range. It is
-// NOT a distance — ESPHome drops these as NaN; treat them the same, or the
+// NOT a distance - ESPHome drops these as NaN; treat them the same, or the
 // baseline learns "empty" and the jump filter rejects every real reading.
 constexpr uint16_t kNoTargetMm = 8190;
 // Ranging: continuous mode, 120 ms timing budget (~15 Hz free-run).
@@ -30,7 +30,7 @@ constexpr uint16_t kInvalidMm = 0xFFFF;     // ignore invalid readings
 // Staleness: no valid frame for >900 ms => not present.
 constexpr uint32_t kStaleMs = 900;
 // Fresh-after-gap wake (ESPHome's pre-wake): the first real reading after a
-// gap this long, within kWakeMaxMm — someone arrived. The empty scene is
+// gap this long, within kWakeMaxMm - someone arrived. The empty scene is
 // often beyond sensor range (no baseline exists), so arrival must not wait
 // for the drop path.
 constexpr uint32_t kFreshGapMs = 800;
@@ -218,9 +218,11 @@ void processSample(uint32_t now) {
 
   // Wake on arrival within 1.2 m after a gap: no baseline/drop needed when
   // the empty scene is beyond sensor range (the common desk case). Wake at
-  // sample time through the presence module's own entry point — waiting for
+  // sample time through the presence module's own entry point - waiting for
   // presenceTick's next 250 ms evaluation would add up to a quarter second.
   if (!s_present && freshAfterGap && raw <= kWakeMaxMm) {
+    // Restart delayed-off so presenceTick sees the arrival (night-wake hold).
+    s_condSinceMs = now;
     setPresent(true, now);
     deckPresenceWake();
     return;
