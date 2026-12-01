@@ -304,6 +304,10 @@
     $("hapticFields").classList.toggle("hidden", !$("hapticEnabled").checked);
   }
   $("hapticEnabled").addEventListener("change", updateHapticFields);
+  function updateTofFields() {
+    $("tofFields").classList.toggle("hidden", !$("tofEnabled").checked);
+  }
+  $("tofEnabled").addEventListener("change", updateTofFields);
   $("hapticTest").addEventListener("click", async () => {
     const fd = new URLSearchParams();
     ["hapticPin", "hapticStrength", "hapticMs"].forEach((id) => fd.append(id, $(id).value));
@@ -718,6 +722,17 @@
     setVal("hapticMs", hp.pulseMs == null ? 40 : hp.pulseMs);
     $("hapticAllowedPins").textContent = $("ledAllowedPins").textContent;
     updateHapticFields();
+    const tof = c.tof || {};
+    setCheck("tofEnabled", tof.enabled);
+    const tofAllowed = (l.allowedPins || []);
+    ["tofSda", "tofScl"].forEach((id) => {
+      const field = $(id);
+      field.replaceChildren(new Option("Choose GPIO", "0"));
+      tofAllowed.forEach((pin) => field.add(new Option("GPIO " + pin, pin)));
+    });
+    setVal("tofSda", tof.sdaPin == null ? 0 : tof.sdaPin);
+    setVal("tofScl", tof.sclPin == null ? 0 : tof.sclPin);
+    updateTofFields();
     fillEncoders(c.encoders);
     const au = c.audio || {};
     setCheck("audioEnabled", au.enabled);

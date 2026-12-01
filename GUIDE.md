@@ -62,7 +62,7 @@ Open the device IP (or `http://<hostname>.local`) in a browser:
 - **Wallpapers:** pictures for the Glass theme and the photo frame: your own uploads, daily pictures the deck downloads from Windows Spotlight once a day, both mixed, or the built-in ones, and how often they change behind the tiles and in the photo frame. See [Wallpapers and microSD](#wallpapers-and-microsd).
 - **Printers:** Bambu Lab printers, their errors and alerts, the energy of a print. Shown once printers are turned on under General. See [Bambu Lab printers](#bambu-lab-printers).
 - **Brightness & sleep:** day brightness and the night schedule, screen sleep and presence.
-- **Hardware:** the speaker, the status LED and its Home Assistant entity, the vibration motor, rotary encoders (Waveshare 7B, see [Rotary encoders](#rotary-encoders-waveshare-7b)).
+- **Hardware:** the speaker, the status LED and its Home Assistant entity, the vibration motor, proximity wake (VL53L0X), rotary encoders (Waveshare 7B, see [Rotary encoders](#rotary-encoders-waveshare-7b)).
 - **AI Agent:** the voice assistant, on a board with microphones (the Waveshare 7B). See [AI agent](#ai-agent-waveshare-7b).
 - **Time:** 12/24 h clock, timezone, and where the time comes from: network time (pool.ntp.org, the default) or Home Assistant, for a deck on a network that reaches only Home Assistant. With Home Assistant the deck reads its clock over the WebSocket on every connection and then hourly; the timezone is still the deck's own. A new deck runs in UTC until the first browser opens the portal, which sets its own timezone (a place with irregular clock changes gets its present offset only).
 - **Network:** WiFi, hostname / mDNS, static IP. A new deck is `touchdeck.local`, or `touchdeck-<mac>.local` when another deck on the network already has that name.
@@ -424,6 +424,12 @@ An optional vibration motor gives a short pulse each time a tile is tapped or he
 Connect IN to a free GPIO, VCC to 5V and GND to GND. The 4-pin 1.25 mm extended IO header (P3 or P4 on the board schematic) has pin 1 = GND, pin 2 = 3.3V, pin 3 = GPIO 17, pin 4 = GPIO 18; 5V comes from pin 1 (VIN) of the UART connector P1, see [Wiring the LED](#wiring-the-led).
 
 Turn it on under **Hardware > Vibration motor**, pick the GPIO, set the strength (20 to 100 %) and the pulse length (10 to 200 ms), and press **Test**. The motor and the status LED cannot share a pin.
+
+## Proximity wake
+
+An optional VL53L0X time-of-flight distance sensor wakes the screen when a person approaches. Wire the breakout to any two free GPIOs, **3.3 V**, SDA and SCL (the sensor keeps its own I2C bus, separate from touch); it is off until enabled. On the Guition JC3248W535 the defaults are **GPIO 17** (SDA) and **GPIO 18** (SCL).
+
+Turn it on under **Hardware > Proximity wake** and pick the SDA and SCL pins. When someone comes near, presence kicks in: the screen wakes, stays awake while you are there, and the normal sleep timer applies once you leave.
 
 ## Rotary encoders (Waveshare 7B)
 

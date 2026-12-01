@@ -1,5 +1,6 @@
 // Deck UI: screen sleep and wake from presence (presenceSettings, Screen page).
 #include "deck_ui_int.h"
+#include "deck_tof.h"
 
 namespace deckui {
 
@@ -10,6 +11,7 @@ uint32_t s_presentMs = 0;   // last tick with presence, 0 = none since boot
 
 bool presenceNow() {
   const PresenceSettings& p = presenceSettings;
+  if (tofPresent()) return true;  // VL53L0X proximity wake; no wake logic duplicated here
   if (p.pc && pcAnyOnline()) return true;
   if (p.printing && printersJobActive()) return true;
   for (const String& id : p.entities) {
@@ -68,6 +70,11 @@ void deckPresenceJson(JsonObject out) {
   out["asleep"] = idleSleepActive();
   out["idle_s"] = (millis() - s_activeMs) / 1000;
   out["sleep_min"] = p.sleepMin;
+  // ToF proximity diagnostics (deck_tof): live distance/baseline/frame flow.
+  out["tof_present"] = tofPresent();
+  out["tof_cm"] = tofDistanceCm();
+  out["tof_base_cm"] = tofBaselineCm();
+  out["tof_frames"] = tofFrameCount();
   JsonObject states = out["states"].to<JsonObject>();
   for (const String& id : p.entities) {
     if (!id.length()) continue;

@@ -17,6 +17,7 @@ LedSettings ledSettings;
 AdvancedSettings advSettings = {};
 PresenceSettings presenceSettings;
 HapticSettings hapticSettings;
+TofSettings tofSettings;
 #if BOARD_HAS_ENCODER
 EncoderSettings defaultEncoderSettings(size_t i) {
   EncoderSettings s;
@@ -246,6 +247,18 @@ void defaultNetworkSettings(NetworkSettings& ns) {
   sanitizeHostname("touchdeck", ns.hostname, sizeof(ns.hostname));
 }
 
+// ToF pins: enabled needs two distinct allowed pins. Needs ledPinAllowed()
+// from led.h; called on load and before every NVS write.
+static void sanitizeTofPins() {
+  if (tofSettings.sdaPin == tofSettings.sclPin) tofSettings.sclPin = 0;
+  if (!tofSettings.enabled) return;  // a stored pin is just a remembered choice
+  if (tofSettings.sdaPin == 0 || tofSettings.sclPin == 0 || tofSettings.sdaPin == tofSettings.sclPin ||
+      !ledPinAllowed(tofSettings.sdaPin) || !ledPinAllowed(tofSettings.sclPin)) {
+    Serial.println("ToF: GPIOs not allowed on this board, disabling");
+    tofSettings.enabled = false;
+  }
+}
+
 // ---------------------------------------------------------------------------
 //  Persistence. Blobs are taken only when size (and version) match.
 // ---------------------------------------------------------------------------
@@ -366,6 +379,9 @@ void loadSettings() {
   hapticSettings.pin = prefs.getUChar("happin", 0);
   hapticSettings.strength = constrain(prefs.getUChar("hapstr", 100), HAPTIC_MIN_STRENGTH, 100);
   hapticSettings.pulseMs = constrain(prefs.getUChar("hapms", 40), HAPTIC_MIN_MS, HAPTIC_MAX_MS);
+  tofSettings.enabled = prefs.getBool("tofEn", false);
+  tofSettings.sdaPin = prefs.getUChar("tofSda", tofSettings.sdaPin);
+  tofSettings.sclPin = prefs.getUChar("tofScl", tofSettings.sclPin);
 #if BOARD_HAS_ENCODER
   loadEncoders();
 #endif
@@ -418,6 +434,7 @@ void loadSettings() {
   netSettings.timezoneStr[sizeof(netSettings.timezoneStr) - 1] = '\0';
   sanitizeLedPin();
   sanitizeHapticPin();
+  sanitizeTofPins();
 #if BOARD_HAS_ENCODER
   sanitizeEncoderSettings();
 #endif
@@ -426,6 +443,7 @@ void loadSettings() {
 void saveSettings() {
   sanitizeLedPin();
   sanitizeHapticPin();
+  sanitizeTofPins();
 #if BOARD_HAS_ENCODER
   sanitizeEncoderSettings();
 #endif
@@ -495,6 +513,9 @@ void saveSettings() {
   prefs.putUChar("happin", hapticSettings.pin);
   prefs.putUChar("hapstr", hapticSettings.strength);
   prefs.putUChar("hapms", hapticSettings.pulseMs);
+  prefs.putBool("tofEn", tofSettings.enabled);
+  prefs.putUChar("tofSda", tofSettings.sdaPin);
+  prefs.putUChar("tofScl", tofSettings.sclPin);
 #if BOARD_HAS_ENCODER
   saveEncoders();
 #endif

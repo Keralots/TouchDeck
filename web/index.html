@@ -1529,6 +1529,44 @@
                     >
                   </div>
                 </div>
+                <div class="card" id="tofCard">
+                  <div class="card-head">
+                    <h2 class="card-title">Proximity wake</h2>
+                  </div>
+                  <label class="check-row standalone"
+                    ><input type="checkbox" id="tofEnabled" name="tofEnabled" /><span class="check-box"></span
+                    ><span class="check-text"
+                      ><strong>Wake when someone approaches</strong
+                      ><span class="ct-hint"
+                        >An optional VL53L0X time-of-flight distance sensor: a person walking up wakes the
+                        screen and presence holds it awake, then the normal sleep timer applies.</span
+                      ></span
+                    ></label
+                  >
+                  <div class="subcard hidden" id="tofFields">
+                    <div class="grid-2">
+                      <div class="field">
+                        <label class="field-label" for="tofSda">SDA GPIO</label
+                        ><select id="tofSda" name="tofSda"></select>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="tofScl">SCL GPIO</label
+                        ><select id="tofScl" name="tofScl"></select>
+                      </div>
+                    </div>
+                    <p class="field-hint">
+                      VL53L0X on its own I2C bus. Pick two free GPIOs; allowed on this board: see the lists.
+                      SDA and SCL must differ and not collide with the status LED, vibration motor or encoders.
+                    </p>
+                  </div>
+                  <div class="note">
+                    <span class="note-k">Wiring</span
+                    ><span
+                      >VL53L0X breakout on any two free GPIOs, 3.3 V, SDA/SCL; the deck's touch keeps its own
+                      I2C pins. Defaults GPIO 17/18 on boards that wire it.</span
+                    >
+                  </div>
+                </div>
                 <div class="card hidden" id="encoderCard">
                   <div class="card-head">
                     <h2 class="card-title">Rotary encoders</h2>
