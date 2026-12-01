@@ -17,6 +17,11 @@
 #error "No board selected: define BOARD_IS_<name> in the platformio.ini env"
 #endif
 
+// Core of the panel flush task. Core 1 by default: on-chip WiFi runs on core 0.
+#ifndef BOARD_PANEL_FLUSH_CORE
+#define BOARD_PANEL_FLUSH_CORE 1
+#endif
+
 // Every board header also defines boardPinReserved(pin, sdCard), the pins an
 // optional module (LED, vibration motor) may not claim, and boardSdPin(pin),
 // card pins that are free while the card is off.

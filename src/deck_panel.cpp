@@ -1332,26 +1332,29 @@ void buildPart(const Frame& f, uint16_t* dst, int ny0, int lo, int hi) {
   }
 }
 
-// A helper on core 0 takes batches of the same job (panelShare). The caller
-// never waits for a helper that has not started (WiFi can hold core 0).
+// A helper on the other core takes batches of the same job (panelShare). The
+// caller never waits for a helper that has not started (WiFi can hold core 0).
 struct SharedJob {
   void (*fn)(void*, int, int);
   void* ctx;
   int n, batch;
 };
 SharedJob s_job;
-// 0 idle, 4 being posted, 1 posted, 2 helper in, 3 helper out
+// 0 idle, 4 being posted, JOB_POSTED[core] posted for that core's helper, 2 helper in, 3 helper out.
+// Posted names the helper: one on the caller's core would never run while the caller spins.
+constexpr int JOB_POSTED[2] = {1, 5};
 std::atomic<int> s_jobNext{0}, s_jobState{0};
-TaskHandle_t s_helper = nullptr;
+TaskHandle_t s_helper[2] = {};  // per core; only where a caller runs on the other core
 
 void runBatches(const SharedJob& j) {
   for (int lo; (lo = s_jobNext.fetch_add(j.batch)) < j.n;) j.fn(j.ctx, lo, std::min(lo + j.batch, j.n));
 }
 
-void helperTask(void*) {
+void helperTask(void* arg) {
+  const int core = (int)(intptr_t)arg;
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    int posted = 1;
+    int posted = JOB_POSTED[core];
     if (!s_jobState.compare_exchange_strong(posted, 2)) continue;  // stale wake-up
     runBatches(s_job);
     s_jobState.store(3);
@@ -1668,19 +1671,21 @@ void publishFrameStats() {
 }  // namespace
 
 // --- Public API -------------------------------------------------------------------
-// LVGL and the flush task both post here (same core): a busy helper means alone.
+// LVGL and the flush task both post here: a busy helper means alone.
 void panelShare(void (*fn)(void* ctx, int lo, int hi), void* ctx, int n, int batch) {
+  const int other = xPortGetCoreID() ^ 1;
+  TaskHandle_t helper = s_helper[other];
   int idle = 0;
-  if (!s_helper || n <= batch || !s_jobState.compare_exchange_strong(idle, 4)) {
+  if (!helper || n <= batch || !s_jobState.compare_exchange_strong(idle, 4)) {
     fn(ctx, 0, n);
     return;
   }
   s_job = {fn, ctx, n, batch};
   s_jobNext.store(0);
-  s_jobState.store(1);
-  xTaskNotifyGive(s_helper);
+  s_jobState.store(JOB_POSTED[other]);
+  xTaskNotifyGive(helper);
   runBatches(s_job);
-  int posted = 1;
+  int posted = JOB_POSTED[other];
   if (!s_jobState.compare_exchange_strong(posted, 0)) {
     while (s_jobState.load() != 3) {
     }
@@ -1700,6 +1705,26 @@ uint32_t panelFrameClockMs() {
   return lastMs;
 }
 
+// Runs fn on that core and waits for it: interrupts allocated inside land there.
+static bool runOnCore(int core, bool (*fn)()) {
+  if (xPortGetCoreID() == core) return fn();
+  struct Call {
+    bool (*fn)();
+    bool ok;
+    TaskHandle_t waiter;
+  } call = {fn, false, xTaskGetCurrentTaskHandle()};
+  auto body = [](void* arg) {
+    Call& c = *(Call*)arg;
+    c.ok = c.fn();
+    xTaskNotifyGive(c.waiter);
+    vTaskDelete(nullptr);
+  };
+  if (xTaskCreatePinnedToCore(body, "deck_init", 8192, &call, uxTaskPriorityGet(nullptr), nullptr, core) != pdPASS)
+    return false;
+  ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  return call.ok;
+}
+
 bool panelBegin(uint8_t rotation) {
   s_rot = (rotation + BOARD_ROT_BASE) & 3;
   for (int i = 0; i < 2; i++) {
@@ -1712,14 +1737,19 @@ bool panelBegin(uint8_t rotation) {
   }
   s_overlayLvDone = xSemaphoreCreateBinary();
   if (!s_overlayLvDone) return false;
-  if (!transportBegin()) return false;
+  // The refresh interrupt must share the flush's core: a swap is posted in two
+  // steps, and an interrupt running beside them could free a buffer still scanned.
+  if (!runOnCore(BOARD_PANEL_FLUSH_CORE, transportBegin)) return false;
 
   s_lvReady = xSemaphoreCreateCounting(2, 0);  // up to two LVGL frames in flight
   s_quiet = xSemaphoreCreateBinary();
-  // Core 1 at high priority: on core 0 the flush loses to WiFi/lwIP under
-  // network load (measured on the S3: ~30 fps slides instead of 60).
-  xTaskCreatePinnedToCore(helperTask, "deck_build", 3072, nullptr, 15, &s_helper, 0);
-  xTaskCreatePinnedToCore(transportTask, "deck_flush", 4096, nullptr, 20, &s_task, 1);
+  // High priority. S3: core 1, on core 0 the flush lost to WiFi/lwIP (~30 fps slides).
+  // P4: WiFi runs on the C6, so the flush takes core 0 and leaves core 1 to the loop.
+  for (int c = 0; c < 2; c++)
+    if (c != ARDUINO_RUNNING_CORE || c != BOARD_PANEL_FLUSH_CORE)
+      xTaskCreatePinnedToCore(helperTask, c ? "deck_build1" : "deck_build", 3072, (void*)(intptr_t)c, 15,
+                              &s_helper[c], c);
+  xTaskCreatePinnedToCore(transportTask, "deck_flush", 4096, nullptr, 20, &s_task, BOARD_PANEL_FLUSH_CORE);
   Serial.printf("Deck panel: up, rotation %u, internal free %u, largest %u, PSRAM free %u\n",
                 (unsigned)rotation,
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
