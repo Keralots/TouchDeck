@@ -4,6 +4,7 @@
 #include <esp_app_desc.h>
 #include <esp_attr.h>
 #include <esp_system.h>
+#include <esp_private/panic_internal.h>  // g_panic_abort_details: the abort()/assert message
 
 namespace {
 
@@ -15,6 +16,7 @@ struct CrashRecord {
   int core;
   uint32_t pc;
   char reason[48];
+  char abortMsg[160];  // "assert failed: ..." when the panic came from abort()
   bool corrupt, more;
   uint8_t depth;
   uint32_t backtrace[CRASH_DEPTH];
@@ -30,6 +32,9 @@ void onPanic(arduino_panic_info_t* info, void*) {
   size_t n = 0;
   for (; n < sizeof(s_rec.reason) - 1 && reason[n]; n++) s_rec.reason[n] = reason[n];
   s_rec.reason[n] = 0;
+  const char* msg = g_panic_abort && g_panic_abort_details ? g_panic_abort_details : "";
+  for (n = 0; n < sizeof(s_rec.abortMsg) - 1 && msg[n]; n++) s_rec.abortMsg[n] = msg[n] < ' ' ? ' ' : msg[n];
+  s_rec.abortMsg[n] = 0;
   s_rec.depth = info->backtrace_len < CRASH_DEPTH ? info->backtrace_len : CRASH_DEPTH;
   for (unsigned i = 0; i < s_rec.depth; i++) s_rec.backtrace[i] = info->backtrace[i];
   s_rec.corrupt = info->backtrace_corrupt;
@@ -45,9 +50,10 @@ void crashLogBegin() {
   if (s_rec.magic == CRASH_MAGIC && esp_reset_reason() != ESP_RST_POWERON) {
     char sha[9];
     esp_app_get_elf_sha256(sha, sizeof(sha));
-    char line[300];
-    int len = snprintf(line, sizeof(line), "elf %s core %d %s pc 0x%08lx bt", sha, s_rec.core,
-                       s_rec.reason, (unsigned long)s_rec.pc);
+    s_rec.abortMsg[sizeof(s_rec.abortMsg) - 1] = 0;  // RTC record from an older build
+    char line[480];
+    int len = snprintf(line, sizeof(line), "elf %s core %d %s%s%s pc 0x%08lx bt", sha, s_rec.core,
+                       s_rec.reason, s_rec.abortMsg[0] ? " | " : "", s_rec.abortMsg, (unsigned long)s_rec.pc);
     for (unsigned i = 0; i < s_rec.depth && i < CRASH_DEPTH && len < (int)sizeof(line) - 12; i++)
       len += snprintf(line + len, sizeof(line) - len, " 0x%08lx", (unsigned long)s_rec.backtrace[i]);
     if (len < (int)sizeof(line) - 12)

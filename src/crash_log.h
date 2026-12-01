@@ -3,7 +3,7 @@
 
 #include <Arduino.h>
 
-// Last panic: reason, PC and backtrace caught by the panic hook, kept in RTC
+// Last panic: reason, abort/assert message, PC and backtrace caught by the panic hook, kept in RTC
 // memory across the reboot and then in NVS. Decode with addr2line against the
 // ELF whose sha256 prefix the line names.
 
