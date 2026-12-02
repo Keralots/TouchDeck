@@ -321,6 +321,7 @@
         ["number", "Number"],
         ["chart", "Chart"],
         ["bar", "Bar"],
+        ["rows", "Rows"],
       ]
         .map(
           (o) =>
@@ -344,9 +345,38 @@
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
       '" title="Remove">&#215;</button></div>' +
+      (t.style === "rows" ? rowsField(t, i, ml) : "") +
       (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
       "</div>"
     );
+  }
+  /* Rows style: up to four metrics with bars, up to three more in the line under them. */
+  function rowsField(t, i, ml) {
+    const sel = (kind, k, cur) =>
+      '<select data-' +
+      kind +
+      '="' +
+      i +
+      ":" +
+      k +
+      '"><option value="">-</option>' +
+      ml.map((x) => '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") +
+      "</select>";
+    const rows = t.rows || [],
+      det = t.detail || [];
+    return (
+      '<div class="dk-more"><div class="dk-row">Rows ' +
+      [0, 1, 2, 3].map((k) => sel("mr", k, rows[k])).join("") +
+      '</div><div class="dk-row">Line under them ' +
+      [0, 1, 2].map((k) => sel("md", k, det[k])).join("") +
+      "</div></div>"
+    );
+  }
+  /* Rows a new rows tile starts with: the deck's default set, else a PC's first metrics. */
+  function defaultRows(t) {
+    const ml = mlist(t);
+    if (pcOf(t) === DECK) return { rows: [2, 3, 4, 5], detail: [6, 7] };
+    return { rows: ml.slice(0, 4).map((x) => x.id), detail: [] };
   }
   /* PC volume slider: the companion sets the master volume; a tap mutes. */
   const isPcVol = (t) => t.type === "slider" && t.control === "pc-volume";
@@ -4568,6 +4598,8 @@
           t.pc = e.target.value;
           const ml = mlist(t);
           if (t.type === "metric" && ml.length && !ml.find((y) => y.id === t.metric)) t.metric = ml[0].id;
+          if (t.style === "rows") Object.assign(t, defaultRows(t), { metric: defaultRows(t).rows[0] || t.metric });
+          if (t.style === "rows" && !(t.detail || []).length) delete t.detail;
           setDirty(true);
           renderPage();
         }),
@@ -4599,14 +4631,36 @@
           renderPage();
         }),
     );
+    const pickRow = (x, key) => {
+      const [i, k] = x.dataset[key === "rows" ? "mr" : "md"].split(":").map(Number);
+      return (e) => {
+        const t = p.tiles[i],
+          list = (t[key] || []).slice();
+        list[k] = +e.target.value || 0;
+        const ids = list.filter((v) => v > 0);
+        if (key === "rows" && !ids.length) return renderPage();
+        if (ids.length) t[key] = ids;
+        else delete t[key];
+        if (key === "rows") t.metric = ids[0];
+        setDirty(true);
+        renderPage();
+      };
+    };
+    el.querySelectorAll("[data-mr]").forEach((x) => (x.onchange = pickRow(x, "rows")));
+    el.querySelectorAll("[data-md]").forEach((x) => (x.onchange = pickRow(x, "detail")));
     el.querySelectorAll("[data-st]").forEach(
       (x) =>
         (x.onchange = (e) => {
           const t = p.tiles[+x.dataset.st];
           if (e.target.value === "number") delete t.style;
-          else {
-            t.style = e.target.value;
-            if (tileSize(t) === "1x1") setSize(t, "2x1");
+          else t.style = e.target.value;
+          if (t.style === "rows") {
+            if (!(t.rows || []).length) Object.assign(t, defaultRows(t));
+            if (!t.detail || !t.detail.length) delete t.detail;
+          } else {
+            delete t.rows;
+            delete t.detail;
+            if (t.style && tileSize(t) === "1x1") setSize(t, "2x1");
           }
           setDirty(true);
           renderPage();
