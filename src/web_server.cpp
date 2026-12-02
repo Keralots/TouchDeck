@@ -349,8 +349,6 @@ static void handleApiConfig() {
   display["wallDaily"] = wallSourceDaily(dispSettings.wallSource);
   display["wallSource"] = dispSettings.wallSource;
   display["wallFollow"] = dispSettings.wallFollow;
-  display["photoFx"] = dispSettings.photoFx;
-  display["photoGlow"] = dispSettings.photoGlow;
   display["nightWall"] = dispSettings.nightWall;
   display["nightBy"] = dispSettings.nightBy;
   display["nightFromMinute"] = dispSettings.nightFromMin;
@@ -528,8 +526,6 @@ static void handleConfigExport() {
   display["wallDaily"] = wallSourceDaily(dispSettings.wallSource);
   display["wallSource"] = dispSettings.wallSource;
   display["wallFollow"] = dispSettings.wallFollow;
-  display["photoFx"] = dispSettings.photoFx;
-  display["photoGlow"] = dispSettings.photoGlow;
   display["nightWall"] = dispSettings.nightWall;
   display["nightBy"] = dispSettings.nightBy;
   display["nightFromMinute"] = dispSettings.nightFromMin;
@@ -798,8 +794,6 @@ static void handleConfigImport() {
   nextDisplay.wallDaily = displayDefaults.wallDaily;
   nextDisplay.wallSource = 0;
   nextDisplay.wallFollow = displayDefaults.wallFollow;
-  nextDisplay.photoFx = displayDefaults.photoFx;
-  strlcpy(nextDisplay.photoGlow, displayDefaults.photoGlow, sizeof(nextDisplay.photoGlow));
   nextDisplay.nightWall = displayDefaults.nightWall;
   nextDisplay.nightBy = displayDefaults.nightBy;
   nextDisplay.nightFromMin = displayDefaults.nightFromMin;
@@ -831,9 +825,6 @@ static void handleConfigImport() {
   }
   nextDisplay.wallDaily = wallSourceDaily(nextDisplay.wallSource);
   if (!display["wallFollow"].isNull()) READ_BOOL(display, "wallFollow", nextDisplay.wallFollow);
-  if (!display["photoFx"].isNull()) READ_INT(display, "photoFx", 0, 31, nextDisplay.photoFx, uint8_t);
-  if (display["photoGlow"].is<const char*>())
-    strlcpy(nextDisplay.photoGlow, display["photoGlow"].as<const char*>(), sizeof(nextDisplay.photoGlow));
   if (!display["nightWall"].isNull()) READ_INT(display, "nightWall", 0, 6, nextDisplay.nightWall, uint8_t);
   if (!display["nightBy"].isNull()) READ_INT(display, "nightBy", 0, 1, nextDisplay.nightBy, uint8_t);
   if (!display["nightFromMinute"].isNull())
@@ -1968,15 +1959,6 @@ static void handleSaveWallpapers() {
   dispSettings.wallDaily = wallSourceDaily(dispSettings.wallSource);
   const bool oldFollow = dispSettings.wallFollow;
   if (server.hasArg("wallFollow")) dispSettings.wallFollow = server.arg("wallFollow") == "1";
-  // The photo effects card sends a marker, so its unticked boxes read as off.
-  if (server.hasArg("photoFxForm")) {
-    static const char* const keys[] = {"pfxGlow", "pfxSparks", "pfxEmbers", "pfxSmoke", "pfxGlitch"};
-    uint8_t fx = 0;
-    for (int i = 0; i < 5; i++)
-      if (server.hasArg(keys[i])) fx |= 1 << i;
-    dispSettings.photoFx = fx;
-    strlcpy(dispSettings.photoGlow, server.arg("photoGlow").c_str(), sizeof(dispSettings.photoGlow));
-  }
   const uint32_t oldNight = dispSettings.nightWall | dispSettings.nightBy << 8 |
                             (uint32_t)dispSettings.nightFromMin << 9 | (uint32_t)dispSettings.nightToMin << 20;
   dispSettings.nightWall = (uint8_t)clampedArg("nightWall", dispSettings.nightWall, 0, 6);
@@ -2767,6 +2749,44 @@ static void handleWallsFile() {
   server.streamFile(f, "image/jpeg");
 }
 
+// Photo effects stored in one picture: GET reads them, POST (fx, glow) rewrites the file.
+static void handleWallsFx() {
+  bool p;
+  if (!wallOrientation(p)) return;
+  const String name = wallApiRef(server.arg("n"));
+  if (!deck::wallValidRef(name) || deck::wallArtIndex(name) >= 0) {
+    sendJsonMessage(400, false, "not an own or daily picture");
+    return;
+  }
+  if (!deck::wallExists(p, name)) {
+    sendJsonMessage(404, false, "picture not found");
+    return;
+  }
+  deck::WallFx fx;
+  if (server.method() == HTTP_POST) {
+    fx.layers = (uint8_t)server.arg("fx").toInt() & deck::WALL_FX_LAYERS;
+    const String glow = server.arg("glow");
+    if (glow.length() >= sizeof(fx.glow)) {
+      sendJsonMessage(400, false, "glow points too long");
+      return;
+    }
+    strlcpy(fx.glow, glow.c_str(), sizeof(fx.glow));
+    if (!deck::wallFxWrite(p, name, fx)) {
+      sendJsonMessage(409, false, "busy loading a wallpaper or the file could not be written, try again");
+      return;
+    }
+  } else {
+    deck::wallFxRead(deck::wallGalleryPath(p, name).c_str(), fx);
+  }
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["fx"] = fx.layers;
+  doc["glow"] = fx.glow;
+  String out;
+  serializeJson(doc, out);
+  server.send(200, "application/json", out);
+}
+
 static void wallUploadCleanup() {
   if (wallUpload) wallUpload.close();
   deck::wallFs().remove(wallUploadPath());
@@ -3527,6 +3547,8 @@ void initWebServer() {
   server.on("/api/deck/wallpaper", HTTP_GET, handleWallStatus);
   server.on("/api/deck/walls", HTTP_GET, handleWallsStatus);
   server.on("/api/deck/walls/file", HTTP_GET, handleWallsFile);
+  server.on("/api/deck/walls/fx", HTTP_GET, handleWallsFx);
+  server.on("/api/deck/walls/fx", HTTP_POST, handleWallsFx);
   server.on("/api/deck/walls", HTTP_POST, handleWallFinish, portalAuthUpload(handleWallUpload));
   server.on("/api/deck/walls/delete", HTTP_POST, handleWallsDelete);
   server.on("/api/deck/walls/show", HTTP_POST, handleWallsShow);

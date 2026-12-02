@@ -94,6 +94,21 @@ uint32_t wallGeneration();
 int wallLiveScene(ArtTime& at, int& dimPct);
 // An own or daily picture is on screen and settled (not a built-in scene).
 bool wallPhotoLive(int& dimPct);
+
+// Photo effects a picture carries in its own file: a JPEG APP10 segment "TDFX\0" + JSON
+// {"v":1,"fx":layers,"glow":"x,y,r;..."} right after SOI, so uploads and downloads keep it.
+constexpr uint8_t WALL_FX_LAYERS = 31;  // glow 1, sparks 2, embers 4, smoke 8, glitch 16
+struct WallFx {
+  uint8_t layers = 0;
+  char glow[64] = "";
+};
+bool wallFxRead(const char* path, WallFx& fx);
+bool wallFxRewrite(const char* path, const WallFx& fx);  // the file only, see wallFxWrite
+// Loop task: rewrites the picture with fx (layers 0 and no glow drop the segment).
+// False while a wallpaper job runs or on a file error.
+bool wallFxWrite(bool portrait, const String& name, const WallFx& fx);
+// The effects of the picture on screen (none for built-in scenes).
+const WallFx& wallPhotoFx();
 // A new wallpaper or new light is being made or waits to go in.
 bool wallBusy();
 bool wallJobRunning();

@@ -777,8 +777,9 @@ void photoFree() {
 bool photoStart(uint32_t ms) {
   photoStop();
   // Same picture and settings on another page: base and maps still hold, only the glows go in again.
-  if (PH.base && PH.gen == wallGeneration() && PH.w == L.w && PH.h == L.h && PH.fx == dispSettings.photoFx &&
-      !strcmp(PH.glowCfg, dispSettings.photoGlow)) {
+  const WallFx& fx = wallPhotoFx();
+  if (PH.base && PH.gen == wallGeneration() && PH.w == L.w && PH.h == L.h && PH.fx == fx.layers &&
+      !strcmp(PH.glowCfg, fx.glow)) {
     PH.lastMs = ms;
     for (Puff& p : PH.puffs) p.at = ms;
     // A stop can cut a compose short: the puffs go in again too, a few px wider for a half-moved one.
@@ -796,8 +797,8 @@ bool photoStart(uint32_t ms) {
   PH.w = L.w;
   PH.h = L.h;
   for (int y = 0; y < L.h; y++) memcpy(baseRow(y), sharpRow(y), L.w * 2);
-  PH.fx = dispSettings.photoFx;
-  strlcpy(PH.glowCfg, dispSettings.photoGlow, sizeof(PH.glowCfg));
+  PH.fx = fx.layers;
+  strlcpy(PH.glowCfg, fx.glow, sizeof(PH.glowCfg));
   parseGlows(PH.glowCfg);
   const float m = std::min(L.w, L.h) / 600.0f;
   for (Puff& p : PH.puffs) {
@@ -1028,7 +1029,7 @@ void stop() {
 void liveTick() {
   if (!s_animDue) return;
   const uint32_t ms = s_animMs;
-  const uint8_t pfx = dispSettings.photoFx;
+  const uint8_t pfx = wallPhotoFx().layers;
   const bool showing = (s_fx || pfx) && s_theme == THEME_GLASS && getScreenState() == SCREEN_DECK && tilesShowing() &&
                        sh.active >= 0 && sh.active < s_count;
   ArtTime at;
@@ -1046,7 +1047,7 @@ void liveTick() {
   const bool ready = p.root && p.grid && p.glass && !p.wallBake && !p.glassKey.empty() && !glassBakeRunning() &&
                      lv_obj_get_style_bg_image_src(p.root, LV_PART_MAIN) == p.glass && wallSharp() &&
                      wallSharp()->header.w == p.glass->header.w && wallSharp()->header.h == p.glass->header.h;
-  const bool photoChanged = scene == SCENE_PHOTO && (PH.fx != pfx || strcmp(PH.glowCfg, dispSettings.photoGlow) != 0);
+  const bool photoChanged = scene == SCENE_PHOTO && (PH.fx != pfx || strcmp(PH.glowCfg, wallPhotoFx().glow) != 0);
   if (L.page >= 0 && (L.page != sh.active || !stillOurs() || L.scene != scene || !ready || photoChanged)) stop();
   if (!ready) return;
   if (L.page >= 0 && L.key != p.glassKey) {

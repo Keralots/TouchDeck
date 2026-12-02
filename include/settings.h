@@ -48,8 +48,6 @@ struct DisplaySettings {
   bool     wallDaily;         // Daily downloads enabled
   uint8_t  wallSource;        // 0 = own, 1 = daily, 2 = both, 3 = built-in
   bool     wallFollow;        // built-in pictures follow the time of day
-  uint8_t  photoFx;           // moving effects on an own picture, PHOTO_FX_* bits
-  char     photoGlow[64];     // glow points "x,y,r;..." in % of the picture width/height
   uint8_t  nightWall;         // night picture: 0 = off, else built-in scene + 1
   uint8_t  nightBy;           // 0 = sunset to sunrise, 1 = nightFromMin to nightToMin
   uint16_t nightFromMin;      // local minute of the day

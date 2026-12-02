@@ -40,6 +40,7 @@ struct WallJob {
   uint64_t settings;
   uint32_t epoch, requestId;
   char name[15], path[64];
+  WallFx fx;
   uint16_t* sharp;
   uint8_t* blurred;
   bool ok, automatic;
@@ -49,6 +50,7 @@ struct WallJob {
   ArtTime art;
 };
 WallJob s_job = {};
+WallFx s_photoFx;
 ArtTime s_loadedArt = {};
 bool s_loadedNight = false;
 // Night picture: a built-in scene from sunset (or a set hour) to sunrise.
@@ -539,6 +541,8 @@ bool prepareImage(WallJob& job) {
     free(tmp);
     return false;
   }
+  job.fx = {};
+  if (jpeg) wallFxRead(job.path, job.fx);
   if (!loaded) gradient(r, g, b, w, h, 3);
   const uint32_t decodeMs = millis() - start;
   start = millis();
@@ -646,6 +650,7 @@ void installImage(WallJob& job) {
   s_dim = job.dim;
   s_loadedName = job.name;
   s_loadedNight = job.night;
+  s_photoFx = job.fx;
   if (!job.night) {
     s_current[job.w < job.h] = job.name;
     wallProtect(job.w < job.h, 0, sourceRef(job.name));
@@ -726,6 +731,19 @@ int wallLiveScene(ArtTime& at, int& dimPct) {
   at = s_loadedArt;
   dimPct = s_dim;
   return artIndex(s_loadedName.c_str());
+}
+
+const WallFx& wallPhotoFx() { return s_photoFx; }
+
+bool wallFxWrite(bool portrait, const String& name, const WallFx& fx) {
+  if (wallBusy() || wallArtIndex(name) >= 0) return false;
+  const String path = wallGalleryPath(portrait, name);
+  if (!wallFxRewrite(path.c_str(), fx)) return false;
+  // The picture on screen: its effects change at once, no reload.
+  if (s_sharp && (s_h > s_w) == portrait && artIndex(s_loadedName.c_str()) < 0 &&
+      wallGalleryPath(portrait, s_loadedName) == path)
+    s_photoFx = fx;
+  return true;
 }
 
 bool wallPhotoLive(int& dimPct) {
