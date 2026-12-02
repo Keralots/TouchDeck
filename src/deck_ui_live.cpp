@@ -566,6 +566,7 @@ struct Photo {
   Puff puffs[PUFFS];
   lv_area_t slices[MAX_SLICES];
   std::vector<lv_area_t> jobs;  // slow-layer rows still to compose, see runCompose
+  std::vector<lv_area_t> shown;  // areas of those jobs, copied to the glass once all are composed
   bool glowTurn = true;
   int nSlices = 0, puffTurn = 0;
   uint32_t glitchAt = 0, glitchEnd = 0, lastMs = 0;
@@ -595,7 +596,7 @@ bool overlaps(const lv_area_t& a, const lv_area_t& b) {
   return a.x1 <= b.x2 && a.x2 >= b.x1 && a.y1 <= b.y2 && a.y2 >= b.y1;
 }
 
-// The slow layer for area a: picture plus every glow and smoke puff on it, into base and glass.
+// The slow layer for area a: picture plus every glow and smoke puff on it, into base.
 void composeBase(lv_area_t a) {
   if (!clip(a)) return;
   const Glow* gl[MAX_GLOWS];
@@ -609,7 +610,6 @@ void composeBase(lv_area_t a) {
   for (int y = a.y1; y <= a.y2; y++) {
     const uint16_t* s = sharpRow(y);
     uint16_t* b = baseRow(y);
-    uint16_t* d = glassRow(y);
     const uint8_t* mrow = L.mask + y * L.stride;
     const uint8_t* grow[MAX_GLOWS];
     const uint8_t* prow[PUFFS];
@@ -649,19 +649,24 @@ void composeBase(lv_area_t a) {
                           clamp255(bl + ((ab >> 16) * keep >> 8)), x, y);
       }
       b[x] = q;
-      d[x] = q;
     }
   }
-  invalidate(a);
 }
 
-// Slow-layer work waits here and runs in row bands within a time budget per
-// frame, so a big glow or smoke puff never makes one frame miss the panel.
+// Slow-layer work waits here and runs in row bands within a time budget per frame, so a big
+// glow or smoke puff never makes one frame miss the panel; the glass gets it all in one frame.
 constexpr int COMPOSE_ROWS = 16;
 constexpr uint32_t COMPOSE_BUDGET_US = 2000;
 
 void queueCompose(lv_area_t a) {
-  if (clip(a)) PH.jobs.push_back(a);
+  if (!clip(a)) return;
+  PH.jobs.push_back(a);
+  PH.shown.push_back(a);
+}
+
+void clearCompose() {
+  PH.jobs.clear();
+  PH.shown.clear();
 }
 
 void runCompose(uint32_t budgetUs) {
@@ -673,6 +678,10 @@ void runCompose(uint32_t budgetUs) {
     a.y1 = y2 + 1;
     if (a.y1 > a.y2) PH.jobs.erase(PH.jobs.begin());
     if (micros() - t0 >= budgetUs) break;
+  }
+  if (PH.jobs.empty()) {
+    for (const lv_area_t& a : PH.shown) restoreFromBase(a);
+    PH.shown.clear();
   }
 }
 
@@ -746,6 +755,38 @@ void radialMap(std::vector<uint8_t>& map, int R, int power) {
     }
 }
 
+// Lattice value noise in 0..1, smooth between the integer points.
+float valueNoise(float x, float y, uint32_t seed) {
+  const auto h = [seed](int i, int j) {
+    uint32_t v = (uint32_t)i * 374761393u + (uint32_t)j * 668265263u + seed * 2246822519u;
+    v = (v ^ (v >> 13)) * 1274126177u;
+    return (float)((v ^ (v >> 16)) & 0xFFFF) / 65535.0f;
+  };
+  const int i = (int)floorf(x), j = (int)floorf(y);
+  float u = x - i, v = y - j;
+  u = u * u * (3 - 2 * u);
+  v = v * v * (3 - 2 * v);
+  const float a = h(i, j) + (h(i + 1, j) - h(i, j)) * u, c = h(i, j + 1) + (h(i + 1, j + 1) - h(i, j + 1)) * u;
+  return a + (c - a) * v;
+}
+
+// A smoke puff: a flat oval falling off like radialMap power 2, broken up by three octaves of noise.
+void smokeMap(std::vector<uint8_t>& map, int R, uint32_t seed) {
+  const int n = 2 * R + 1;
+  map.assign((size_t)n * n, 0);
+  const float k = 2.4f / R;
+  for (int y = 0; y < n; y++)
+    for (int x = 0; x < n; x++) {
+      const float dx = (float)(x - R) / R, dy = (float)(y - R) / (R * .65f), q = dx * dx + dy * dy;
+      if (q >= 1) continue;
+      const float f = (1 - q) * (1 - q);
+      const float nz = .55f * valueNoise(x * k, y * k, seed) + .3f * valueNoise(x * k * 2.1f, y * k * 2.1f, seed + 1) +
+                       .15f * valueNoise(x * k * 4.3f, y * k * 4.3f, seed + 2);
+      const float v = 255 * f * std::max(0.0f, (nz - .25f) / .75f) * 1.5f;
+      map[(size_t)y * n + x] = (uint8_t)lrintf(std::min(255.0f, v));
+    }
+}
+
 void parseGlows(const char* cfg) {
   PH.glows.clear();
   const char* s = cfg;
@@ -769,6 +810,11 @@ void puffBox(Puff& p) {
   p.box = {cx - R, cy - R, cx + R, cy + R};
 }
 
+// Breathing between 10 and 20 % of full colour at 100 %.
+int puffAlpha(const Puff& p, float T) {
+  return (int)(255 * PH.amt[FX_SMOKE] * (.15f + .05f * sinf(T * PH.spd[FX_SMOKE] * .4f + p.phase)));
+}
+
 void photoStop();
 
 // 6-14 s between glitches at 100 %.
@@ -789,7 +835,7 @@ bool photoStart(uint32_t ms) {
     PH.lastMs = ms;
     for (Puff& p : PH.puffs) p.at = ms;
     // A stop can cut a compose short: the puffs go in again too, a few px wider for a half-moved one.
-    PH.jobs.clear();
+    clearCompose();
     for (Glow& g : PH.glows)
       if (PH.fx & PFX_GLOW) queueCompose(g.box);
     for (Puff& p : PH.puffs)
@@ -815,12 +861,12 @@ bool photoStart(uint32_t ms) {
   const float m = std::min(L.w, L.h) / 600.0f;
   for (Puff& p : PH.puffs) {
     p.r = (PH.fx & PFX_SMOKE) ? (55 + rndf() * 40) * m : 0;
-    if (p.r > 0) radialMap(p.map, (int)ceilf(p.r), 2);
+    if (p.r > 0) smokeMap(p.map, (int)ceilf(p.r), rnd());
     p.x = rndf() * L.w;
     p.y = L.h * (.15f + .8f * rndf());
     p.vx = (5 + rndf() * 9) * m * PH.spd[FX_SMOKE] * (rnd() & 1 ? 1 : -1);
     p.phase = rndf() * 6.283f;
-    p.a = 30;
+    p.a = puffAlpha(p, ms / 1000.0f);
     p.at = ms;
     puffBox(p);
   }
@@ -830,7 +876,7 @@ bool photoStart(uint32_t ms) {
   PH.glitchAt = ms + glitchGap();
   PH.glitchEnd = 0;
   PH.lastMs = ms;
-  PH.jobs.clear();
+  clearCompose();
   for (Glow& g : PH.glows) {
     g.p = 128;
     queueCompose(g.box);
@@ -866,12 +912,14 @@ void photoFrame(uint32_t ms) {
     const float pdt = (ms - p.at) / 1000.0f;
     p.at = ms;
     lv_area_t old = p.box;
-    p.x += p.vx * pdt;
+    // A puff gets only a few turns a second: at most 1 px and 2 alpha steps each, else it jumps.
+    const auto lim = [](float v, float k) { return v > k ? k : v < -k ? -k : v; };
+    p.x += lim(p.vx * pdt, 1);
     if (p.x - p.r > L.w) p.x = -p.r;
     if (p.x + p.r < 0) p.x = L.w + p.r;
     const float t = T * PH.spd[FX_SMOKE];
-    p.y += sinf(t * .3f + p.phase) * 6 * m * PH.spd[FX_SMOKE] * pdt;
-    p.a = (int)(255 * PH.amt[FX_SMOKE] * (.10f + .05f * sinf(t * .4f + p.phase)));
+    p.y += lim(sinf(t * .3f + p.phase) * 6 * m * PH.spd[FX_SMOKE] * pdt, .5f);
+    p.a += (int)lim((float)(puffAlpha(p, T) - p.a), 2);
     puffBox(p);
     if (overlaps(old, p.box)) {
       queueCompose({LV_MIN(old.x1, p.box.x1), LV_MIN(old.y1, p.box.y1), LV_MAX(old.x2, p.box.x2), LV_MAX(old.y2, p.box.y2)});
@@ -972,7 +1020,7 @@ void photoFrame(uint32_t ms) {
 
 // Ends the moving layer; base and maps stay for the next page (photoFree drops them).
 void photoStop() {
-  PH.jobs.clear();
+  clearCompose();
   PH.sparks.clear();
   PH.embers.clear();
   PH.nSlices = 0;
