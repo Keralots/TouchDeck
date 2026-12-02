@@ -23,9 +23,10 @@ constexpr uint32_t FADE_FRAMES = 128;  // ramp when a sound is cut short
 constexpr uint32_t MAX_CLIP_FRAMES = 1024 * 1024;  // 2 MB of mono PCM
 constexpr uint32_t CACHE_MAX_BYTES = 256 * 1024;   // larger file clips load per play
 constexpr int FILE_CACHE = 3;
-// Playing outranks deck_build (15) on core 0, which otherwise starves the
-// 46 ms DMA ring during photo frame transitions; loading and synthesis stay low.
-constexpr UBaseType_t PRIO_WORK = 2, PRIO_PLAY = 17;
+// Playing outranks deck_build (15) and the P4's deck_flush (20) on core 0, which
+// otherwise starve the 46 ms DMA ring during frame transitions; esp_timer is 22.
+// Loading and synthesis stay low.
+constexpr UBaseType_t PRIO_WORK = 2, PRIO_PLAY = 21;
 
 struct Clip {
   int16_t* pcm;  // mono, PSRAM
