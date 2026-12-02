@@ -267,6 +267,10 @@ extern bool s_animDue, s_animPainted;
 extern bool s_animFastDue;  // every refresh, for the 60 fps options under Appearance
 extern uint32_t s_animMs;
 bool tilesShowing();
+// Copies rects of an RGB565 page background (background coords; its origin at x0, y0 on
+// screen) into both LVGL framebuffers and posts them without an LVGL render. Only for
+// background nothing is drawn over. Loop task, between LVGL frames.
+bool deckPaintDirect(const lv_draw_buf_t* bg, int x0, int y0, const lv_area_t* rects, int n);
 
 constexpr uint32_t SPARK_SNAP_MS = 5000;
 

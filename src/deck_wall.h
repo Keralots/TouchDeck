@@ -114,7 +114,9 @@ constexpr int WALL_DITHER_ONE = 32640;
 // Inline: per pixel loops.
 inline uint16_t wallDither565(int r, int g, int b, int x, int y) {
   const int t = wallDitherT(x, y);
-  int r5 = (r * 31 * 128 + t) / 32640, g6 = (g * 63 * 128 + WALL_DITHER_ONE - t) / 32640, b5 = (b * 31 * 128 + t) / 32640;
+  // n / 32640 as a multiply: exact for every n up to 255 * 63 * 128 + 32640 (checked), and a divide is slow on the P4.
+  const auto div = [](int n) { return (int)(((uint64_t)(uint32_t)n * 2105377u) >> 36); };
+  int r5 = div(r * 31 * 128 + t), g6 = div(g * 63 * 128 + WALL_DITHER_ONE - t), b5 = div(b * 31 * 128 + t);
   if (r5 > 31) r5 = 31;
   if (g6 > 63) g6 = 63;
   if (b5 > 31) b5 = 31;
