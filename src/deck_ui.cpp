@@ -1837,7 +1837,10 @@ void deckTick() {
   lap(PP_ANIM);
   lv_timer_handler();
   // Direct paint that no LVGL frame took along: post the last frame again with those rects.
-  if (s_directPending && s_lvLastIdx >= 0) {
+  // At most one frame out before it, so with the next LVGL frame three stay within the token
+  // semaphore (a lost token stalls flushWaitCb for 250 ms). Else retry next pass.
+  while (s_directPending && s_lvOut > 1 && panelWaitLvReady(0)) s_lvOut--;
+  if (s_directPending && s_lvLastIdx >= 0 && s_lvOut <= 1) {
     s_directPending = false;
     panelLvShowAt(s_animFastAtUs);
     s_lvOut++;
