@@ -1,5 +1,6 @@
 // Deck UI: PC metric tiles, gliding charts and sensor rows.
 #include "deck_ui_int.h"
+#include "device_metrics.h"
 
 namespace deckui {
 
@@ -278,10 +279,14 @@ bool setOpa(lv_obj_t* o, lv_opa_t opa) {
   return true;
 }
 
+const PcSource* metricSource(const TileDef& d) {
+  return d.pc == DEVICE_PC_ID ? deviceSource() : pcSource(d.pc);
+}
+
 // Pull the latest companion packet into one metric tile. True when it changed.
 bool applyPcToTile(TileRt& r) {
   const TileDef& d = *r.def;
-  const PcSource* pc = pcSource(d.pc);
+  const PcSource* pc = metricSource(d);
   const PcMetric* m = pcMetricFind(pc, d.metric);
   bool changed = false;
   if (!m) {
@@ -299,6 +304,8 @@ bool applyPcToTile(TileRt& r) {
   if (!d.label.length()) text |= setText(r.name, m->name);
   MetricText mt;
   formatMetricText(*m, m->value, mt);
+  // The deck's uptime reads as "3d 4h".
+  if (pc == deviceSource() && formatDuration(m->value, m->unit, mt.value, sizeof(mt.value))) mt.unit[0] = 0;
   text |= setText(r.sub, mt.value);
   text |= setText(r.unit, mt.unit);
   if (text) fitValue(r);
@@ -310,11 +317,16 @@ bool applyPcToTile(TileRt& r) {
   for (int i = 0; i < n; i++) hi = max(hi, pcHistoryAt(hs, (uint8_t)i));
   // A rate without a set scale never warns; its bar is relative to the recent peak.
   const bool autoRate = metricIsRate(*m) && !d.scaleMax;
+  // WiFi signal: the bar spans -90..-30 dBm and never warns.
+  const bool dbm = !strcmp(m->unit, "dBm");
   const float scale = autoRate ? max(hi, m->value) : metricScaleMax(*m, d.scaleMax);
-  const float pct = scale > 0 ? m->value * 100.0f / scale : 0;
+  const float pct = !isfinite(m->value) ? 0
+                    : dbm                 ? (m->value + 90) * 100.0f / 60
+                    : scale > 0           ? m->value * 100.0f / scale
+                                          : 0;
   // Enter the warning colour at warnThresholdPct, leave it 5 points below.
   const float enter = (float)dispSettings.warnThresholdPct;
-  const bool warn = !autoRate && enter > 0 && (r.warn ? pct >= enter - 5 : pct >= enter);
+  const bool warn = !autoRate && !dbm && enter > 0 && (r.warn ? pct >= enter - 5 : pct >= enter);
   if (warn != r.warn) {
     r.warn = warn;
     lv_obj_set_style_text_color(r.sub, lv_color_hex(warn ? C_WARN : tileTextRt(r)), 0);
@@ -573,7 +585,8 @@ static void pcApplyTile(TileRt& r) {
 void pcSync(bool force) {
   static size_t rest = SIZE_MAX;  // next tile of the walk over the other pages
   static int shown = -1;          // the page done when the packet came
-  const bool fresh = force || pcVersion() != s_pcSeen;
+  // Both counters only grow, so their sum moves on a packet or a deck sample.
+  const bool fresh = force || pcVersion() + deviceMetricsVersion() != s_pcSeen;
   const uint32_t t0 = micros();
   // A new packet finishes the walk of the one before.
   while (rest < s_tiles.size() && (fresh || micros() - t0 < 300)) {
@@ -581,7 +594,7 @@ void pcSync(bool force) {
     if (r.page != shown) pcApplyTile(r);
   }
   if (!fresh) return;
-  s_pcSeen = pcVersion();
+  s_pcSeen = pcVersion() + deviceMetricsVersion();
   shown = force ? -1 : sh.active;
   rest = force ? SIZE_MAX : 0;
   for (TileRt& r : s_tiles)

@@ -197,6 +197,7 @@
       if (c.screen) scr = c.screen;
       pcm = (c.metrics || []).slice().sort((a, b) => a.id - b.id);
       pcs = c.pcs || [];
+      DECK.metrics = c.deckMetrics || [];
       if (!ori && c.display) ori = c.display.rotation % 2 ? "landscape" : "portrait";
     } catch (e) {
       pcm = [];
@@ -205,19 +206,23 @@
   }
   /* Known PCs (first = default); a metric tile's PC and its metric list. */
   let pcs = [];
-  const pcOf = (t) => pcs.find((x) => x.id === (t.pc || "")) || (!t.pc && pcs[0]) || null;
+  /* The deck's own readings: a metric tile with pc "@deck". */
+  const DECK = { id: "@deck", name: "This deck", online: true, metrics: [] };
+  const pcOf = (t) =>
+    t.pc === DECK.id ? DECK : pcs.find((x) => x.id === (t.pc || "")) || (!t.pc && pcs[0]) || null;
   const mlist = (t) => {
     const p = pcOf(t);
     return p ? (p.metrics || []).slice().sort((a, b) => a.id - b.id) : pcm;
   };
   function pcSel(t, i) {
-    if (pcs.length < 2 && !t.pc) return "";
+    const all = DECK.metrics.length ? pcs.concat(DECK) : pcs;
+    if (all.length < 2 && !t.pc) return "";
     const cur = pcOf(t);
     return (
       '<select data-pc="' +
       i +
       '">' +
-      pcs
+      all
         .map(
           (x) =>
             '<option value="' +
@@ -269,7 +274,7 @@
             ">" +
             esc(x.name) +
             " (" +
-            esc(Math.round(x.value * 10) / 10) +
+            esc(x.value == null ? "--" : Math.round(x.value * 10) / 10) +
             " " +
             esc(x.unit) +
             ")</option>",
@@ -298,10 +303,10 @@
       '" placeholder="' +
       esc(m ? m.name : "Metric") +
       '"><div class="dk-tsub">' +
-      (pcs.length > 1 && pcOf(t) ? esc(pcOf(t).name) + " " : "PC ") +
+      (pcOf(t) === DECK ? "Deck " : pcs.length > 1 && pcOf(t) ? esc(pcOf(t).name) + " " : "PC ") +
       "metric #" +
       t.metric +
-      (m ? " - " + esc(Math.round(m.value * 10) / 10) + " " + esc(m.unit) : "") +
+      (m ? " - " + esc(m.value == null ? "--" : Math.round(m.value * 10) / 10) + " " + esc(m.unit) : "") +
       "</div></div>" +
       '<div class="dk-tact">' +
       pcSel(t, i) +
@@ -3444,7 +3449,7 @@
       +cells.toFixed(2) +
       " of " +
       c * r +
-      ' cells used</p><div class="dk-row" style="margin-top:12px"><button type="button" class="btn btn-accent" id="dkAddTile">+ Add tile from Home Assistant</button><button type="button" class="btn" id="dkAddPc">+ Add PC metric</button><button type="button" class="btn" id="dkAddHttp">+ Add HTTP button</button><button type="button" class="btn" id="dkAddPcCmd">+ Add PC control</button><button type="button" class="btn" id="dkAddPcVol">+ Add PC volume</button><button type="button" class="btn" id="dkAddMedia">+ Add now playing</button><button type="button" class="btn" id="dkAddClock">+ Add clock</button><button type="button" class="btn" id="dkAddViz">+ Add visualizer</button><button type="button" class="btn" id="dkAddWeather">+ Add weather</button>' +
+      ' cells used</p><div class="dk-row" style="margin-top:12px"><button type="button" class="btn btn-accent" id="dkAddTile">+ Add tile from Home Assistant</button><button type="button" class="btn" id="dkAddPc">+ Add PC metric</button><button type="button" class="btn" id="dkAddDev">+ Add deck metric</button><button type="button" class="btn" id="dkAddHttp">+ Add HTTP button</button><button type="button" class="btn" id="dkAddPcCmd">+ Add PC control</button><button type="button" class="btn" id="dkAddPcVol">+ Add PC volume</button><button type="button" class="btn" id="dkAddMedia">+ Add now playing</button><button type="button" class="btn" id="dkAddClock">+ Add clock</button><button type="button" class="btn" id="dkAddViz">+ Add visualizer</button><button type="button" class="btn" id="dkAddWeather">+ Add weather</button>' +
       (window.snAgent ? '<button type="button" class="btn" id="dkAddAgent">+ Add AI agent</button>' : "") +
       '<button type="button" class="btn" id="dkAddHttpSensor">+ Add HTTP sensor</button>' +
       (prnOn() && (deck.printers || []).length
@@ -4523,6 +4528,18 @@
         }),
     );
     el.querySelectorAll("[data-ht]").forEach((x) => (x.onclick = () => testHttp(tapOf(x), +x.dataset.ht)));
+    $("dkAddDev").onclick = async () => {
+      if (!DECK.metrics.length) await loadPc();
+      if (!DECK.metrics.length) {
+        alert("This firmware has no deck metrics.");
+        return;
+      }
+      const used = p.tiles.filter((t) => t.type === "metric" && t.pc === DECK.id).map((t) => t.metric);
+      const m = DECK.metrics.find((x) => !used.includes(x.id)) || DECK.metrics[0];
+      addTile(p, { id: "m" + Date.now().toString(36), type: "metric", pc: DECK.id, metric: m.id, style: "number" });
+      setDirty(true);
+      renderPage();
+    };
     $("dkAddPc").onclick = async () => {
       if (!pcs.some((pc) => (pc.metrics || []).length)) await loadPc();
       const pc = pcs.find((pc) => (pc.metrics || []).length);

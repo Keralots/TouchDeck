@@ -9,6 +9,7 @@
 #include "wifi_manager.h"
 #include "display_ui.h"
 #include "pc_metrics.h"
+#include "device_metrics.h"
 #include "led.h"
 #include "haptic.h"
 #include "deck_tof.h"
@@ -469,6 +470,18 @@ static void handleApiConfig() {
         metric["value"] = m.value;
         metric["unit"] = m.unit;
       }
+    }
+  }
+  // The deck's own readings, for metric tiles with "pc": "@deck".
+  if (const PcSource* dev = deviceSource()) {
+    JsonArray list = doc["deckMetrics"].to<JsonArray>();
+    for (uint8_t i = 0; i < dev->data.count; i++) {
+      const PcMetric& m = dev->data.metrics[i];
+      JsonObject metric = list.add<JsonObject>();
+      metric["id"] = m.id;
+      metric["name"] = m.name;
+      if (isfinite(m.value)) metric["value"] = m.value;
+      metric["unit"] = m.unit;
     }
   }
 
