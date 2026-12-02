@@ -3,6 +3,7 @@
 #include <src/misc/cache/instance/lv_image_cache.h>
 #include "deck_art.h"
 #include "deck_config.h"
+#include "deck_daily.h"
 #include "deck_panel.h"
 #include "deck_weather.h"
 #include <LittleFS.h>
@@ -16,6 +17,10 @@
 #include "settings.h"
 #include "config.h"
 #include <src/libs/tjpgd/tjpgd.h>
+
+namespace deckui {
+bool frameActive();
+}
 
 namespace deck {
 namespace {
@@ -40,6 +45,7 @@ struct WallJob {
   uint64_t settings;
   uint32_t epoch, requestId;
   char name[15], path[64];
+  WallFx fx;
   uint16_t* sharp;
   uint8_t* blurred;
   bool ok, automatic;
@@ -49,6 +55,7 @@ struct WallJob {
   ArtTime art;
 };
 WallJob s_job = {};
+WallFx s_photoFx;
 ArtTime s_loadedArt = {};
 bool s_loadedNight = false;
 // Night picture: a built-in scene from sunset (or a set hour) to sunrise.
@@ -539,6 +546,8 @@ bool prepareImage(WallJob& job) {
     free(tmp);
     return false;
   }
+  job.fx = {};
+  if (jpeg) wallFxRead(job.path, job.fx);
   if (!loaded) gradient(r, g, b, w, h, 3);
   const uint32_t decodeMs = millis() - start;
   start = millis();
@@ -646,6 +655,7 @@ void installImage(WallJob& job) {
   s_dim = job.dim;
   s_loadedName = job.name;
   s_loadedNight = job.night;
+  s_photoFx = job.fx;
   if (!job.night) {
     s_current[job.w < job.h] = job.name;
     wallProtect(job.w < job.h, 0, sourceRef(job.name));
@@ -728,6 +738,26 @@ int wallLiveScene(ArtTime& at, int& dimPct) {
   return artIndex(s_loadedName.c_str());
 }
 
+const WallFx& wallPhotoFx() { return s_photoFx; }
+
+bool wallFxWrite(bool portrait, const String& name, const WallFx& fx) {
+  // A daily download may evict the picture while it is rewritten, the photo frame may hold it open.
+  if (wallBusy() || dailyRunning() || deckui::frameActive() || wallArtIndex(name) >= 0) return false;
+  const String path = wallGalleryPath(portrait, name);
+  if (!wallFxRewrite(path.c_str(), fx)) return false;
+  // The picture on screen: its effects change at once, no reload.
+  if (s_sharp && (s_h > s_w) == portrait && artIndex(s_loadedName.c_str()) < 0 &&
+      wallGalleryPath(portrait, s_loadedName) == path)
+    s_photoFx = fx;
+  return true;
+}
+
+bool wallPhotoLive(int& dimPct) {
+  if (!s_sharp || jobState() != JOB_IDLE || artIndex(s_loadedName.c_str()) >= 0) return false;
+  dimPct = s_dim;
+  return true;
+}
+
 bool wallValidName(const String& name) {
   if (name.length() != 12 || !name.endsWith(".jpg")) return false;
   for (int i = 0; i < 8; i++)
@@ -761,7 +791,12 @@ String WallFile::name() const {
 }
 
 uint8_t wallSource() { loadSource(); return s_source; }
-bool wallDaily() { return wallSource() == 1 || wallSource() == 2; }
+uint8_t wallFrameSource() { return presenceSettings.frameSource ? presenceSettings.frameSource - 1 : wallSource(); }
+// Downloads run while the wallpaper or the photo frame shows daily pictures.
+bool wallDaily() {
+  return wallSource() == 1 || wallSource() == 2 ||
+         (presenceSettings.frame && (wallFrameSource() == 1 || wallFrameSource() == 2));
+}
 
 void wallSetSource(uint8_t source) {
   loadSource();
@@ -808,6 +843,26 @@ WallFiles wallFiles(bool portrait) {
   if (files.empty() && !(deckFsReady() && LittleFS.exists(wallPath(screenW(portrait), screenH(portrait)))))
     return wallArtFiles();
   return files;
+}
+
+WallFiles wallFrameFiles(bool portrait) {
+  if (!presenceSettings.frameSource) return wallFiles(portrait);  // as the wallpaper, legacy picture rule included
+  const uint8_t source = wallFrameSource();
+  if (source == 3) return wallArtFiles();
+  WallFiles files;
+  for (int daily = 0; daily < 2; daily++) {
+    if ((daily && source == 0) || (!daily && source == 1)) continue;
+    auto part = wallListDir(wallDir(portrait, daily));
+    for (auto& f : part) {
+      f.id = (uint32_t)f.id | (uint64_t)daily << 32;
+      f.qualified = true;
+    }
+    files.insert(files.end(), part.begin(), part.end());
+  }
+  std::sort(files.begin(), files.end(), [](const WallFile& a, const WallFile& b) {
+    return (a.id >> 32) != (b.id >> 32) ? (a.id >> 32) > (b.id >> 32) : a.id < b.id;
+  });
+  return files.empty() ? wallArtFiles() : files;
 }
 
 String wallCurrent(bool portrait) { initGallery(portrait); return s_current[portrait]; }

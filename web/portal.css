@@ -1259,3 +1259,27 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
   gap: 8px;
 }
+
+/* Photo effects card: one block per layer. */
+.pfx-layers .subcard {
+  margin-top: 0;
+}
+.pfx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.pfx-head input[type="color"] {
+  width: 40px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.pfx-layer .field {
+  margin-top: 10px;
+}

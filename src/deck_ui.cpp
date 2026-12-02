@@ -106,6 +106,8 @@ uint32_t tickCb() { return panelFrameClockMs(); }
 
 // Posted LVGL frames whose framebuffer the flush task has not released yet.
 int s_lvOut = 0;
+int s_lvLastIdx = -1;          // framebuffer of the last posted frame
+bool s_directPending = false;  // deckPaintDirect rects wait for the next posted frame
 
 void flushCb(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
   danim(DA_AREA, a->x1 | (a->y1 << 16), a->x2 | (a->y2 << 16));
@@ -116,6 +118,8 @@ void flushCb(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
   }
   const uint8_t* fb1 = (const uint8_t*)panelLvBuffer(1);
   const int idx = (px >= fb1 && px < fb1 + FRAME_BYTES) ? 1 : 0;
+  s_lvLastIdx = idx;
+  s_directPending = false;
   panelPostLv(idx, s_gen);
   danim(DA_LVFLUSH, idx);
   s_lvOut++;
@@ -144,6 +148,31 @@ void lvWriteCb(lv_event_t* e) {
   } else {
     panelLvWriteDone();
   }
+}
+
+bool deckPaintDirect(const lv_draw_buf_t* bg, int x0, int y0, const lv_area_t* rects, int n) {
+  if (s_lvLastIdx < 0 || n <= 0 || !bg || bg->header.cf != LV_COLOR_FORMAT_RGB565) return false;
+  const int W = logicalW(), H = logicalH();
+  const uint32_t bs = bg->header.stride / 2;
+  const uint16_t* src = (const uint16_t*)bg->data;
+  // Both buffers: LVGL only syncs the areas it drew itself into the next one.
+  for (int i = 0; i < 2; i++) {
+    uint16_t* fb = panelLvBuffer(i);
+    panelWaitLvWritable(fb);
+    for (int k = 0; k < n; k++) {
+      const lv_area_t& a = rects[k];
+      const int sx1 = LV_MAX(a.x1, -x0), sx2 = LV_MIN(a.x2, W - 1 - x0);
+      if (sx1 > sx2) continue;
+      for (int y = LV_MAX(a.y1, -y0); y <= a.y2 && y + y0 < H; y++)
+        memcpy(fb + (y + y0) * W + sx1 + x0, src + y * bs + sx1, (sx2 - sx1 + 1) * 2);
+    }
+    panelLvWriteDone();
+  }
+  for (int k = 0; k < n; k++)
+    panelLvDirty(LV_MAX(rects[k].x1 + x0, 0), LV_MAX(rects[k].y1 + y0, 0), LV_MIN(rects[k].x2 + x0, W - 1),
+                 LV_MIN(rects[k].y2 + y0, H - 1));
+  s_directPending = true;
+  return true;
 }
 
 void indevRead(lv_indev_t* indev, lv_indev_data_t* data) {
@@ -1807,6 +1836,16 @@ void deckTick() {
   syncSwipeZones();
   lap(PP_ANIM);
   lv_timer_handler();
+  // Direct paint that no LVGL frame took along: post the last frame again with those rects.
+  // At most one frame out before it, so with the next LVGL frame three stay within the token
+  // semaphore (a lost token stalls flushWaitCb for 250 ms). Else retry next pass.
+  while (s_directPending && s_lvOut > 1 && panelWaitLvReady(0)) s_lvOut--;
+  if (s_directPending && s_lvLastIdx >= 0 && s_lvOut <= 1) {
+    s_directPending = false;
+    panelLvShowAt(s_animFastAtUs);
+    s_lvOut++;
+    panelPostLv(s_lvLastIdx, s_gen);
+  }
   lap(PP_LV);
   if (!systemScreen) refreshOneSnapshot();
   lap(PP_SNAP);
@@ -1882,6 +1921,8 @@ void deckApplyRotation(uint8_t rotation) {
   // set_buffers restarts LVGL on buffer 0: no frame of ours may be in flight.
   while (s_lvOut > 0 && panelWaitLvReady(250)) s_lvOut--;
   s_lvOut = 0;
+  s_lvLastIdx = -1;
+  s_directPending = false;
   panelSetRotation(rotation);
   lv_display_set_resolution(s_disp, logicalW(), logicalH());
   lv_display_set_buffers(s_disp, panelLvBuffer(0), panelLvBuffer(1), FRAME_BYTES,

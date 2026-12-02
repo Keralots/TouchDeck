@@ -73,6 +73,7 @@ struct PresenceSettings {
   uint8_t dimPct = 0;     // asleep: 0 = backlight off, else at most this % of full
   bool frame = false;
   uint8_t frameEvery = 5;
+  uint8_t frameSource = 0;  // 0 = as the wallpaper, else wallSource + 1
   bool frameClock = true;
   bool frameAnim = true;
   bool pc = false;

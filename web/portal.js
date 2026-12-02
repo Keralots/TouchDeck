@@ -773,6 +773,7 @@
     setVal("sleepMin", p.sleep || 0);
     setVal("sleepMode", p.frame ? "frame" : p.dim ? "dim" : "off");
     setVal("frameEvery", p.frameEvery || 5);
+    setVal("frameSource", p.frameSource || 0);
     setCheck("frameClock", p.frameClock !== false);
     setCheck("frameAnim", p.frameAnim !== false);
     setVal("sleepDim", p.dim || 10);
@@ -1495,6 +1496,7 @@
       Math.max(0, Math.floor(((s.free || 0) - 256 * 1024) / (60 * 1024))) +
       " more pictures fit";
     $("wallMore_" + o).classList.toggle("hidden", s.files.length >= (s.count || 0));
+    pfxSync();
     $("wallMore_" + o).disabled = wallBusy || wallRefreshing;
     const legacy = $("wallLegacy_" + o);
     legacy.replaceChildren();
@@ -1597,17 +1599,159 @@
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
-      return await new Promise((resolve, reject) =>
+      const blob = await new Promise((resolve, reject) =>
         c.toBlob(
           (blob) => (blob ? resolve(blob) : reject(new Error("JPEG conversion failed"))),
           "image/jpeg",
           0.9,
         ),
       );
+      const fx = await pfxFromFile(file);
+      if (!fx) return blob;
+      const at = (v, from, off, to) => Math.round(((v / 100) * from * scale + off) / to * 1000) / 10;
+      const pts = (fx.glow || "")
+        .split(";")
+        .map((p) => p.split(",").map(Number))
+        .filter((p) => p.length === 3 && p.every(Number.isFinite))
+        .map(([x, y, r]) =>
+          [at(x, img.width, (c.width - w) / 2, c.width), at(y, img.height, (c.height - h) / 2, c.height),
+           Math.min(8, at(r, img.width, 0, c.width))].join(",")); /* the deck skips a radius over 8 */
+      /* The deck keeps 63 characters: drop whole points rather than cut one. */
+      while (pts.join(";").length > 63) pts.pop();
+      fx.glow = pts.join(";");
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      return new Blob([bytes.subarray(0, 2), pfxSegment(fx), bytes.subarray(2)], { type: "image/jpeg" });
     } finally {
       img.close();
     }
   }
+  /* Photo effects in a JPEG: APP10 "TDFX\0" + JSON, first in the file (see deck_wall_fx.cpp). */
+  const PFX_SIG = [84, 68, 70, 88, 0];
+  async function pfxFromFile(file) {
+    const b = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
+    if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+    for (let at = 2; at + 4 <= b.length && b[at] === 0xff && b[at + 1] !== 0xda && b[at + 1] !== 0xd9; ) {
+      const len = (b[at + 2] << 8) | b[at + 3];
+      if (len < 2) break;
+      if (b[at + 1] === 0xea && PFX_SIG.every((v, i) => b[at + 4 + i] === v)) {
+        try {
+          const j = JSON.parse(new TextDecoder().decode(b.subarray(at + 4 + PFX_SIG.length, at + 2 + len)));
+          if (!j || typeof j !== "object") return null;
+          return { ...j, fx: (j.fx | 0) & 31, glow: String(j.glow || "") };
+        } catch {
+          return null;
+        }
+      }
+      at += 2 + len;
+    }
+    return null;
+  }
+  function pfxSegment(fx) {
+    /* The deck reads at most 512 bytes (TDFX signature + JSON): keys it does not know go first. */
+    let js = new TextEncoder().encode(JSON.stringify({ ...fx, v: 1 }));
+    if (js.length > 507) {
+      const { fx: layers, glow, col, amt, spd } = fx;
+      js = new TextEncoder().encode(JSON.stringify({ v: 1, fx: layers, glow, col, amt, spd }));
+    }
+    if (js.length > 507) throw new Error("photo effects too large to keep");
+    const len = 2 + PFX_SIG.length + js.length;
+    return new Uint8Array([0xff, 0xea, len >> 8, len & 255, ...PFX_SIG, ...js]);
+  }
+  /* The effects card edits the one selected picture, else the own picture on screen. It shows only
+   for a picture that carries effects, or always with ?fx in the address (to give a picture effects). */
+  const PFX_IDS = ["pfxGlow", "pfxSparks", "pfxEmbers", "pfxSmoke", "pfxGlitch"],
+    PFX_COL = ["78c8ff", "ff28c8", "6ebeff", "285fd2"],
+    pfxAuthor = new URLSearchParams(location.search).has("fx");
+  let pfxKey = null,
+    pfxPick = null,
+    pfxLoaded = null; /* the target whose settings fill the card; Save waits for it */
+  function pfxTarget() {
+    for (const o of ["l", "p"])
+      if (walls[o].selected.size === 1) return { o, n: [...walls[o].selected][0] };
+    /* Same rule as the deck editor: an odd rotation is landscape. */
+    const o = config && config.display && config.display.rotation % 2 === 0 ? "p" : "l",
+      cur = walls[o].current || "";
+    return cur && !cur.startsWith("b/") && walls[o].files.some((f) => f.n === cur) ? { o, n: cur } : null;
+  }
+  function pfxQuery(t) {
+    return "walls/fx?o=" + t.o + "&gallery=" + wallGallery() + "&n=" + encodeURIComponent(t.n);
+  }
+  function pfxRange(id, v) {
+    setVal(id, v);
+    $(id + "Val").textContent = $(id).value + "%";
+  }
+  function pfxFill(j) {
+    PFX_IDS.forEach((id, i) => {
+      setCheck(id, (j.fx >> i) & 1);
+      pfxRange("pfxAmt" + i, (j.amt && j.amt[i]) || 100);
+      pfxRange("pfxSpd" + i, (j.spd && j.spd[i]) || 100);
+    });
+    PFX_COL.forEach((c, i) => setVal("pfxCol" + i, "#" + ((j.col && j.col[i]) || c)));
+    setVal("photoGlow", j.glow || "");
+  }
+  function pfxRead() {
+    const j = {
+      fx: PFX_IDS.reduce((m, id, i) => m | ($(id).checked ? 1 << i : 0), 0),
+      glow: $("photoGlow").value.trim(),
+      col: PFX_COL.map((c, i) => $("pfxCol" + i).value.replace("#", "").toLowerCase()),
+      amt: PFX_IDS.map((id, i) => Number($("pfxAmt" + i).value)),
+      spd: PFX_IDS.map((id, i) => Number($("pfxSpd" + i).value)),
+    };
+    return j;
+  }
+  PFX_IDS.forEach((id, i) =>
+    ["pfxAmt", "pfxSpd"].forEach((k) =>
+      $(k + i).addEventListener("input", () => ($(k + i + "Val").textContent = $(k + i).value + "%")),
+    ),
+  );
+  $("pfxDefaults").onclick = () => pfxFill({ fx: pfxRead().fx, glow: $("photoGlow").value });
+  async function pfxSync() {
+    const t = wallGallery() === "b" ? null : pfxTarget(),
+      key = t ? t.o + wallGallery() + t.n : "";
+    if (key === pfxKey) return;
+    pfxKey = key;
+    pfxPick = t;
+    pfxLoaded = null;
+    $("pfxCard").classList.toggle("hidden", !pfxAuthor);
+    $("pfxSave").disabled = true;
+    $("pfxDownload").classList.toggle("hidden", !t);
+    if (!t) {
+      $("pfxTarget").textContent = "Select one of your pictures in the gallery to give it effects.";
+      return;
+    }
+    $("pfxDownload").href =
+      "/api/deck/walls/file?o=" + t.o + "&gallery=" + wallGallery() + "&n=" + encodeURIComponent(t.n);
+    $("pfxDownload").download = t.n;
+    $("pfxTarget").textContent = "Picture: " + t.n;
+    try {
+      const j = await wallApi(pfxQuery(t));
+      if (pfxPick !== t) return;
+      pfxFill(j);
+      pfxLoaded = t;
+      $("pfxSave").disabled = false;
+      $("pfxCard").classList.toggle("hidden", !pfxAuthor && !j.fx);
+      $("pfxTarget").textContent = "Picture: " + t.n + (j.fx ? "" : " - no effects yet");
+    } catch (e) {
+      if (pfxPick !== t) return;
+      pfxKey = null; /* the next refresh tries again */
+      $("pfxTarget").textContent = "Picture: " + t.n + " - " + e.message;
+    }
+  }
+  $("pfxSave").onclick = async () => {
+    const t = pfxPick;
+    if (!t || pfxLoaded !== t) return;
+    const j = pfxRead();
+    $("pfxSave").disabled = true;
+    try {
+      await wallApi(pfxQuery(t) + "&cfg=" + encodeURIComponent(JSON.stringify(j)), "POST");
+      showToast(j.fx ? "Effects saved in " + t.n : "Effects removed from " + t.n);
+      if (pfxPick === t) $("pfxTarget").textContent = "Picture: " + t.n + (j.fx ? "" : " - no effects yet");
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      $("pfxSave").disabled = !pfxPick || pfxLoaded !== pfxPick;
+    }
+  };
   async function wallBatch(o, files) {
     if (wallBusy || !files.length) return;
     wallBusy = true;

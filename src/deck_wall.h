@@ -3,6 +3,7 @@
 #define DECK_WALL_H
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <lvgl.h>
 #include "deck_sd.h"
 #include "board.h"
@@ -44,6 +45,9 @@ void wallSetSource(uint8_t source);
 String wallGalleryPath(bool portrait, const String& name = "");
 // The pictures of the source; the built-in ones while it has none.
 WallFiles wallFiles(bool portrait);
+// The photo frame's source (0..3 like wallSource) and its pictures, every name qualified.
+uint8_t wallFrameSource();
+WallFiles wallFrameFiles(bool portrait);
 WallFiles wallArtFiles();
 WallFiles wallListDir(const char* path);
 String wallCurrent(bool portrait);
@@ -89,6 +93,43 @@ uint32_t wallGeneration();
 // The built-in scene on screen and the light and dim it was drawn with;
 // -1 for a photo, or while the scene is being redrawn in place.
 int wallLiveScene(ArtTime& at, int& dimPct);
+// An own or daily picture is on screen and settled (not a built-in scene).
+bool wallPhotoLive(int& dimPct);
+
+// Photo effects a picture carries in its own file: a JPEG APP10 segment "TDFX\0" + JSON
+// {"v":1,"fx":layers,"glow":"x,y,r;...","col":[...],"amt":[...],"spd":[...]} right after SOI,
+// so uploads and downloads keep it. Arrays are per layer in bit order; missing = defaults.
+constexpr uint8_t WALL_FX_LAYERS = 31;  // glow 1, sparks 2, embers 4, smoke 8, glitch 16
+constexpr int WALL_FX_N = 5, WALL_FX_COLORS = 4;  // glitch has no colour
+constexpr uint32_t WALL_FX_COLOR[WALL_FX_COLORS] = {0x78C8FF, 0xFF28C8, 0x6EBEFF, 0x285FD2};
+constexpr int WALL_FX_PCT_MIN = 10, WALL_FX_PCT_MAX = 300;
+// amt: glow/smoke strength, spark/ember count, glitch slices; spd: motion, glitch = how often. In %.
+struct WallFx {
+  uint8_t layers = 0;
+  char glow[64] = "";
+  uint32_t color[WALL_FX_COLORS] = {WALL_FX_COLOR[0], WALL_FX_COLOR[1], WALL_FX_COLOR[2], WALL_FX_COLOR[3]};
+  uint16_t amount[WALL_FX_N] = {100, 100, 100, 100, 100};
+  uint16_t speed[WALL_FX_N] = {100, 100, 100, 100, 100};
+  bool operator==(const WallFx& o) const {
+    return layers == o.layers && !strcmp(glow, o.glow) && !memcmp(color, o.color, sizeof(color)) &&
+           !memcmp(amount, o.amount, sizeof(amount)) && !memcmp(speed, o.speed, sizeof(speed));
+  }
+  bool operator!=(const WallFx& o) const { return !(*this == o); }
+};
+// JSON object without "v"; missing or bad entries read as defaults.
+void wallFxFromJson(JsonVariantConst j, WallFx& fx);
+void wallFxToJson(const WallFx& fx, JsonObject j);
+bool wallFxRead(const char* path, WallFx& fx);
+bool wallFxRewrite(const char* path, const WallFx& fx);  // the file only, see wallFxWrite
+// A rewrite cut short leaves "<name>.jpg.old" (the original, set aside) or "<name>.jpg.fx" (the new one).
+bool wallFxLeftover(const char* name);
+// Full VFS paths: puts a set-aside original back when its picture is missing (true), else deletes the leftover.
+bool wallFxRecover(const String& leftover, const String& jpg);
+// Loop task: rewrites the picture with fx (layers 0 and no glow drop the segment).
+// False while a wallpaper job runs or on a file error.
+bool wallFxWrite(bool portrait, const String& name, const WallFx& fx);
+// The effects of the picture on screen (none for built-in scenes).
+const WallFx& wallPhotoFx();
 // A new wallpaper or new light is being made or waits to go in.
 bool wallBusy();
 bool wallJobRunning();
@@ -109,7 +150,9 @@ constexpr int WALL_DITHER_ONE = 32640;
 // Inline: per pixel loops.
 inline uint16_t wallDither565(int r, int g, int b, int x, int y) {
   const int t = wallDitherT(x, y);
-  int r5 = (r * 31 * 128 + t) / 32640, g6 = (g * 63 * 128 + WALL_DITHER_ONE - t) / 32640, b5 = (b * 31 * 128 + t) / 32640;
+  // n / 32640 as a multiply: exact for every n up to 255 * 63 * 128 + 32640 (checked), and a divide is slow on the P4.
+  const auto div = [](int n) { return (int)(((uint64_t)(uint32_t)n * 2105377u) >> 36); };
+  int r5 = div(r * 31 * 128 + t), g6 = div(g * 63 * 128 + WALL_DITHER_ONE - t), b5 = div(b * 31 * 128 + t);
   if (r5 > 31) r5 = 31;
   if (g6 > 63) g6 = 63;
   if (b5 > 31) b5 = 31;

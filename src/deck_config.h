@@ -18,6 +18,9 @@
 // A PC metric tile: { "type": "metric", "metric": <companion id>,
 //   "pc": "<companion pc_id>" (optional, default the first known PC),
 //   "style": "number" | "chart" | "bar", "scaleMax": 0 (= by unit) }.
+// "pc": "@deck" shows the deck's own readings (ids in device_metrics.h).
+// "style": "rows", "rows": [2, 3, 4, 5] (1..4 metric ids), "detail": [6, 7]
+// (0..3 ids): label, bar and value per row, the detail values in a line under them.
 //
 // A sensor tile: { "type": "sensor", "entity": "sensor.temperature",
 //   "style": "number" | "chart", "hours": 24 (1..168),
@@ -239,7 +242,8 @@ struct TileDef {
   HttpSensorDef http;
   String unit;  // HTTP sensor: unit for JSON numbers only
   String detail;  // HTTP sensor: second line template, see above
-  std::vector<SensorRowDef> rows;  // HTTP sensor: label + bar + value lines
+  std::vector<SensorRowDef> rows;  // HTTP sensor: label + bar + value lines; metric: path = metric id
+  std::vector<uint8_t> detailMetrics;  // metric rows: ids shown in the line under the rows
   bool duration = false;  // sensor: "format": "duration"
   int8_t decimals = -1;   // sensor: "decimals" 0..3, -1 = auto
   bool hasColor = false;

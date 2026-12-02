@@ -182,6 +182,7 @@ static const LangEntry kPl[] = {
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},
   {L_MEDIA_NEXT, "Następnie: %s"},
+  {L_UPTIME, "Czas pracy"},
   {L_AG_LISTENING, "Słucham"},
   {L_AG_THINKING, "Myślę"},
   {L_AG_SPEAKING, "Mówię"},

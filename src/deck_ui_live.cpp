@@ -2,6 +2,8 @@
 // the moon or sun, stars twinkle, now and then a shooting star. Pixels change
 // only between the tiles, in the shown page's baked background.
 #include "deck_ui_int.h"
+#include "deck_panel.h"
+#include "src/core/lv_obj_draw_private.h"  // lv_obj_get_ext_draw_size: the cached value
 #include <math.h>
 
 namespace deckui {
@@ -163,16 +165,58 @@ bool overTile(const lv_area_t& a) {
   return false;
 }
 
-// Joins areas while the joined one costs less to redraw than both, then asks LVGL.
-void flushDirty() {
-  std::vector<lv_area_t>& d = s_dirty;
+bool overlaps(const lv_area_t& a, const lv_area_t& b);
+
+// What LVGL draws over the page background outside the tile rects (background coords):
+// other screen children, the top and system layers, extra page children, tile draw margins.
+// Direct paint over them would cut them until their next redraw.
+void foreignRects(Page& p, const lv_area_t& rc, std::vector<lv_area_t>& out) {
+  const auto add = [&](lv_obj_t* o, bool always) {
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+    const int32_t e = lv_obj_get_ext_draw_size(o);
+    if (!always && e <= 0) return;
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    lv_area_increase(&a, LV_MAX(e, 0), LV_MAX(e, 0));
+    lv_area_move(&a, -rc.x1, -rc.y1);
+    if (clip(a)) out.push_back(a);
+  };
+  for (uint32_t i = 0; i < lv_obj_get_child_count(p.grid); i++) add(lv_obj_get_child(p.grid, i), false);
+  for (uint32_t i = 0; i < lv_obj_get_child_count(p.root); i++) {
+    lv_obj_t* o = lv_obj_get_child(p.root, i);
+    add(o, o != p.grid && o != p.title && o != p.clock && o != p.wifi);
+  }
+  lv_obj_t* scr = lv_obj_get_screen(p.root);
+  for (uint32_t i = 0; i < lv_obj_get_child_count(scr); i++)
+    if (lv_obj_get_child(scr, i) != p.root) add(lv_obj_get_child(scr, i), true);
+  for (lv_obj_t* layer : {lv_layer_top(), lv_layer_sys()})
+    for (uint32_t i = 0; i < lv_obj_get_child_count(layer); i++) add(lv_obj_get_child(layer, i), true);
+}
+
+// The page root draws the background plainly: no fade, no transform, on the shown screen.
+bool plainRoot(Page& p) {
+  lv_obj_t* scr = lv_obj_get_screen(p.root);
+  return scr == lv_screen_active() && lv_obj_get_style_opa(p.root, LV_PART_MAIN) == LV_OPA_COVER &&
+         lv_obj_get_style_opa(scr, LV_PART_MAIN) == LV_OPA_COVER &&
+         lv_obj_get_style_bg_image_opa(p.root, LV_PART_MAIN) == LV_OPA_COVER &&
+         lv_obj_get_style_bg_image_recolor_opa(p.root, LV_PART_MAIN) == LV_OPA_TRANSP &&
+         lv_obj_get_style_transform_scale_x(p.root, LV_PART_MAIN) == LV_SCALE_NONE &&
+         lv_obj_get_style_transform_scale_y(p.root, LV_PART_MAIN) == LV_SCALE_NONE &&
+         lv_obj_get_style_transform_rotation(p.root, LV_PART_MAIN) == 0 &&
+         lv_obj_get_scroll_x(p.root) == 0 && lv_obj_get_scroll_y(p.root) == 0;
+}
+
+uint32_t s_directAreas = 0;  // bench: areas painted without LVGL, since the last read
+
+// Joins areas while the joined one costs at most extraPx more pixels than both.
+void joinAreas(std::vector<lv_area_t>& d, int extraPx) {
   for (bool joined = true; joined && d.size() > 1;) {
     joined = false;
     for (size_t i = 0; i < d.size() && !joined; i++)
       for (size_t j = i + 1; j < d.size(); j++) {
         const lv_area_t u = {LV_MIN(d[i].x1, d[j].x1), LV_MIN(d[i].y1, d[j].y1), LV_MAX(d[i].x2, d[j].x2),
                              LV_MAX(d[i].y2, d[j].y2)};
-        if ((int)lv_area_get_size(&u) - (int)lv_area_get_size(&d[i]) - (int)lv_area_get_size(&d[j]) > AREA_PX ||
+        if ((int)lv_area_get_size(&u) - (int)lv_area_get_size(&d[i]) - (int)lv_area_get_size(&d[j]) > extraPx ||
             overTile(u))
           continue;
         d[i] = u;
@@ -181,13 +225,41 @@ void flushDirty() {
         break;
       }
   }
+}
+
+// Background only: copied straight into the framebuffers (an LVGL area costs ~230 us of
+// overhead on the 7B); areas under anything else LVGL draws are invalidated.
+void flushDirty() {
+  std::vector<lv_area_t>& d = s_dirty;
   if (!d.empty() && L.page >= 0) {
+    Page& p = s_pages[L.page];
     lv_area_t rc;
-    lv_obj_get_coords(s_pages[L.page].root, &rc);
+    lv_obj_get_coords(p.root, &rc);
+    if (plainRoot(p) && lv_obj_get_style_bg_image_src(p.root, LV_PART_MAIN) == L.glass) {
+      std::vector<lv_area_t> fr, direct;
+      foreignRects(p, rc, fr);
+      for (size_t i = 0; i < d.size();) {
+        bool hit = false;
+        for (const lv_area_t& f : fr) hit |= overlaps(d[i], f);
+        if (hit) {
+          i++;
+          continue;
+        }
+        direct.push_back(d[i]);
+        d.erase(d.begin() + i);
+      }
+      if (!direct.empty() && deckPaintDirect(L.glass, rc.x1, rc.y1, direct.data(), (int)direct.size())) {
+        for (const lv_area_t& g : direct) s_px += lv_area_get_size(&g);
+        s_directAreas += direct.size();
+      } else {
+        d.insert(d.end(), direct.begin(), direct.end());
+      }
+    }
+    joinAreas(d, AREA_PX);
     for (lv_area_t g : d) {
       s_px += lv_area_get_size(&g);
       lv_area_move(&g, rc.x1, rc.y1);
-      lv_obj_invalidate_area(s_pages[L.page].root, &g);
+      lv_obj_invalidate_area(p.root, &g);
       s_areas++;
     }
   }
@@ -475,9 +547,518 @@ void drawMeteor(uint32_t ms) {
   invalidate(dirty);
 }
 
+// ---- photo effects: moving light on an own picture ----
+
+constexpr int SCENE_PHOTO = 1000;
+constexpr uint8_t PFX_GLOW = 1, PFX_SPARKS = 2, PFX_EMBERS = 4, PFX_SMOKE = 8, PFX_GLITCH = 16;
+constexpr int MAX_GLOWS = 4, MAX_SPARKS = 28, MAX_EMBERS = 30, PUFFS = 4, SLICES = 5;
+constexpr int MAX_SLICES = SLICES * WALL_FX_PCT_MAX / 100;
+enum { FX_GLOW, FX_SPARKS, FX_EMBERS, FX_SMOKE, FX_GLITCH };  // index into WallFx arrays
+
+// Weight maps (0..255 over the box) are made once, so a frame only scales them.
+struct Glow { float x, y, r; int p; lv_area_t box; std::vector<uint8_t> map; };
+struct Mote { float x, y, vx, vy, life, max, size, phase; lv_area_t last; bool drawn; };
+struct Puff { float x, y, r, vx, phase; int a; uint32_t at; lv_area_t box; std::vector<uint8_t> map; };
+struct Photo {
+  uint16_t* base = nullptr;  // picture + glow + smoke; sparks, embers and the glitch restore from it
+  std::vector<Glow> glows;
+  std::vector<Mote> sparks, embers;
+  Puff puffs[PUFFS];
+  lv_area_t slices[MAX_SLICES];
+  std::vector<lv_area_t> jobs;  // slow-layer rows still to compose, see runCompose
+  std::vector<lv_area_t> shown;  // areas of those jobs, copied to the glass once all are composed
+  bool glowTurn = true;
+  int nSlices = 0, puffTurn = 0;
+  uint32_t glitchAt = 0, glitchEnd = 0, lastMs = 0;
+  uint8_t fx = 0;
+  WallFx cfg;
+  int col[WALL_FX_COLORS][3];
+  float amt[WALL_FX_N], spd[WALL_FX_N];  // cfg in 1.0 = 100 %
+  uint32_t gen = 0;  // base and maps belong to this picture and size
+  int w = 0, h = 0;
+};
+Photo PH;
+
+inline uint16_t* baseRow(int y) { return PH.base + (size_t)y * L.w; }
+inline int clamp255(int v) { return v > 255 ? 255 : v; }
+
+void restoreFromBase(lv_area_t a) {
+  if (!clip(a)) return;
+  const size_t from = s_dirty.size();
+  gapRects(a, s_dirty);
+  for (size_t k = from; k < s_dirty.size(); k++) {
+    const lv_area_t& g = s_dirty[k];
+    for (int y = g.y1; y <= g.y2; y++) memcpy(glassRow(y) + g.x1, baseRow(y) + g.x1, (g.x2 - g.x1 + 1) * 2);
+  }
+}
+
+bool overlaps(const lv_area_t& a, const lv_area_t& b) {
+  return a.x1 <= b.x2 && a.x2 >= b.x1 && a.y1 <= b.y2 && a.y2 >= b.y1;
+}
+
+// The slow layer for area a: picture plus every glow and smoke puff on it, into base.
+void composeBase(lv_area_t a) {
+  if (!clip(a)) return;
+  const Glow* gl[MAX_GLOWS];
+  const Puff* pf[PUFFS];
+  int ng = 0, np = 0;
+  for (const Glow& g : PH.glows)
+    if ((PH.fx & PFX_GLOW) && overlaps(g.box, a)) gl[ng++] = &g;
+  for (const Puff& p : PH.puffs)
+    if ((PH.fx & PFX_SMOKE) && p.r > 0 && overlaps(p.box, a)) pf[np++] = &p;
+  const int keep = L.keep;
+  for (int y = a.y1; y <= a.y2; y++) {
+    const uint16_t* s = sharpRow(y);
+    uint16_t* b = baseRow(y);
+    const uint8_t* mrow = L.mask + y * L.stride;
+    const uint8_t* grow[MAX_GLOWS];
+    const uint8_t* prow[PUFFS];
+    for (int i = 0; i < ng; i++)
+      grow[i] = y >= gl[i]->box.y1 && y <= gl[i]->box.y2
+                    ? gl[i]->map.data() + (size_t)(y - gl[i]->box.y1) * (gl[i]->box.x2 - gl[i]->box.x1 + 1)
+                    : nullptr;
+    for (int i = 0; i < np; i++)
+      prow[i] = y >= pf[i]->box.y1 && y <= pf[i]->box.y2
+                    ? pf[i]->map.data() + (size_t)(y - pf[i]->box.y1) * (pf[i]->box.x2 - pf[i]->box.x1 + 1)
+                    : nullptr;
+    for (int x = a.x1; x <= a.x2; x++) {
+      // Covered pixels are never shown; base keeps the plain picture there.
+      if (mrow[x >> 3] >> (x & 7) & 1) {
+        b[x] = s[x];
+        continue;
+      }
+      int ar = 0, ag = 0, ab = 0;
+      for (int i = 0; i < ng; i++) {
+        if (!grow[i] || x < gl[i]->box.x1 || x > gl[i]->box.x2) continue;
+        const int w = grow[i][x - gl[i]->box.x1] * gl[i]->p;
+        const int* c = PH.col[FX_GLOW];
+        ar += c[0] * w, ag += c[1] * w, ab += c[2] * w;
+      }
+      for (int i = 0; i < np; i++) {
+        if (!prow[i] || x < pf[i]->box.x1 || x > pf[i]->box.x2) continue;
+        const int w = prow[i][x - pf[i]->box.x1] * pf[i]->a;
+        const int* c = PH.col[FX_SMOKE];
+        ar += c[0] * w, ag += c[1] * w, ab += c[2] * w;
+      }
+      uint16_t q = s[x];
+      if (ar | ag | ab) {
+        int r, g, bl;
+        unpack(q, r, g, bl);
+        // w is 255 x 255 at most: >> 16 brings the colour back to 0..255, keep scales it for the dimming.
+        q = wallDither565(clamp255(r + ((ar >> 16) * keep >> 8)), clamp255(g + ((ag >> 16) * keep >> 8)),
+                          clamp255(bl + ((ab >> 16) * keep >> 8)), x, y);
+      }
+      b[x] = q;
+    }
+  }
+}
+
+// Slow-layer work waits here and runs in row bands within a time budget per frame, so a big
+// glow or smoke puff never makes one frame miss the panel; the glass gets it all in one frame.
+constexpr int COMPOSE_ROWS = 16;
+constexpr uint32_t COMPOSE_BUDGET_US = 2000;
+
+void queueCompose(lv_area_t a) {
+  if (!clip(a)) return;
+  PH.jobs.push_back(a);
+  PH.shown.push_back(a);
+}
+
+void clearCompose() {
+  PH.jobs.clear();
+  PH.shown.clear();
+}
+
+void runCompose(uint32_t budgetUs) {
+  const uint32_t t0 = micros();
+  while (!PH.jobs.empty()) {
+    lv_area_t& a = PH.jobs.front();
+    const int32_t y2 = LV_MIN(a.y2, a.y1 + COMPOSE_ROWS - 1);
+    composeBase({a.x1, a.y1, a.x2, y2});
+    a.y1 = y2 + 1;
+    if (a.y1 > a.y2) PH.jobs.erase(PH.jobs.begin());
+    if (micros() - t0 >= budgetUs) break;
+  }
+  if (PH.jobs.empty()) {
+    for (const lv_area_t& a : PH.shown) restoreFromBase(a);
+    PH.shown.clear();
+  }
+}
+
+// Adds colour c * k (0..1) to one glass pixel.
+inline void addGlass(int x, int y, const int c[3], float k) {
+  if (x < 0 || y < 0 || x >= L.w || y >= L.h || covered(x, y)) return;
+  uint16_t& px = glassRow(y)[x];
+  int r, g, b;
+  unpack(px, r, g, b);
+  const int kk = (int)(k * L.keep);
+  px = wallDither565(clamp255(r + (c[0] * kk >> 8)), clamp255(g + (c[1] * kk >> 8)), clamp255(b + (c[2] * kk >> 8)), x, y);
+}
+
+// A random point between rows y0 and y1 with no tile on it (fromBottom: its column is open at the bottom too);
+// false after a few misses.
+bool openPoint(float& x, float& y, float y0, float y1, bool fromBottom) {
+  for (int i = 0; i < 6; i++) {
+    const float tx = rndf() * L.w, ty = y0 + rndf() * (y1 - y0);
+    const int ix = (int)tx, iy = (int)ty;
+    if (ix >= 0 && ix < L.w && iy >= 0 && iy < L.h && !covered(ix, iy) && (!fromBottom || !covered(ix, L.h - 1))) {
+      x = tx;
+      y = ty;
+      return true;
+    }
+  }
+  return false;
+}
+
+void drawSpark(Mote& m) {
+  const float f = 1 - m.life / m.max, tx = m.x - m.vx * .05f, ty = m.y - m.vy * .05f, w = m.size * .6f + .6f;
+  lv_area_t a = {(int32_t)floorf(std::min(m.x, tx) - w - 1), (int32_t)floorf(std::min(m.y, ty) - w - 1),
+                 (int32_t)ceilf(std::max(m.x, tx) + w + 1), (int32_t)ceilf(std::max(m.y, ty) + w + 1)};
+  m.drawn = false;
+  if (!clip(a) || overTile(a)) return;
+  const float sx = m.x - tx, sy = m.y - ty, len2 = std::max(.01f, sx * sx + sy * sy);
+  for (int y = a.y1; y <= a.y2; y++)
+    for (int x = a.x1; x <= a.x2; x++) {
+      const float px = x + .5f - tx, py = y + .5f - ty, t = std::min(1.0f, std::max(0.0f, (px * sx + py * sy) / len2));
+      const float ex = px - sx * t, ey = py - sy * t, k = 1 - sqrtf(ex * ex + ey * ey) / w;
+      if (k > 0) addGlass(x, y, PH.col[FX_SPARKS], k * f * (.4f + .6f * t));
+    }
+  m.last = a;
+  m.drawn = true;
+  invalidate(a);
+}
+
+void drawEmber(Mote& m, float T) {
+  const float a0 = std::min(1.0f, m.life * 2) * (1 - m.life / m.max) * (.6f + .4f * sinf(T * 5 + m.phase));
+  const float R = m.size + .7f;
+  lv_area_t a = {(int32_t)floorf(m.x - R), (int32_t)floorf(m.y - R), (int32_t)ceilf(m.x + R), (int32_t)ceilf(m.y + R)};
+  m.drawn = false;
+  if (!clip(a) || overTile(a)) return;
+  for (int y = a.y1; y <= a.y2; y++)
+    for (int x = a.x1; x <= a.x2; x++) {
+      const float dx = x + .5f - m.x, dy = y + .5f - m.y, k = 1 - sqrtf(dx * dx + dy * dy) / R;
+      if (k > 0) addGlass(x, y, PH.col[FX_EMBERS], k * a0);
+    }
+  m.last = a;
+  m.drawn = true;
+  invalidate(a);
+}
+
+// (2R+1)^2 weights, 255 at the centre falling to 0 at R as (1 - d^2/R^2)^power.
+void radialMap(std::vector<uint8_t>& map, int R, int power) {
+  const int n = 2 * R + 1;
+  map.assign((size_t)n * n, 0);
+  for (int y = 0; y < n; y++)
+    for (int x = 0; x < n; x++) {
+      const float q = (float)((x - R) * (x - R) + (y - R) * (y - R)) / (R * R);
+      if (q >= 1) continue;
+      float f = 1 - q, v = f;
+      for (int k = 1; k < power; k++) v *= f;
+      map[(size_t)y * n + x] = (uint8_t)lrintf(255 * v);
+    }
+}
+
+// Lattice value noise in 0..1, smooth between the integer points.
+float valueNoise(float x, float y, uint32_t seed) {
+  const auto h = [seed](int i, int j) {
+    uint32_t v = (uint32_t)i * 374761393u + (uint32_t)j * 668265263u + seed * 2246822519u;
+    v = (v ^ (v >> 13)) * 1274126177u;
+    return (float)((v ^ (v >> 16)) & 0xFFFF) / 65535.0f;
+  };
+  const int i = (int)floorf(x), j = (int)floorf(y);
+  float u = x - i, v = y - j;
+  u = u * u * (3 - 2 * u);
+  v = v * v * (3 - 2 * v);
+  const float a = h(i, j) + (h(i + 1, j) - h(i, j)) * u, c = h(i, j + 1) + (h(i + 1, j + 1) - h(i, j + 1)) * u;
+  return a + (c - a) * v;
+}
+
+// A smoke puff: a flat oval falling off like radialMap power 2, broken up by three octaves of noise.
+void smokeMap(std::vector<uint8_t>& map, int R, uint32_t seed) {
+  const int n = 2 * R + 1;
+  map.assign((size_t)n * n, 0);
+  const float k = 2.4f / R;
+  for (int y = 0; y < n; y++)
+    for (int x = 0; x < n; x++) {
+      const float dx = (float)(x - R) / R, dy = (float)(y - R) / (R * .65f), q = dx * dx + dy * dy;
+      if (q >= 1) continue;
+      const float f = (1 - q) * (1 - q);
+      const float nz = .55f * valueNoise(x * k, y * k, seed) + .3f * valueNoise(x * k * 2.1f, y * k * 2.1f, seed + 1) +
+                       .15f * valueNoise(x * k * 4.3f, y * k * 4.3f, seed + 2);
+      const float v = 255 * f * std::max(0.0f, (nz - .25f) / .75f) * 2.2f;
+      map[(size_t)y * n + x] = (uint8_t)lrintf(std::min(255.0f, v));
+    }
+}
+
+void parseGlows(const char* cfg) {
+  PH.glows.clear();
+  const char* s = cfg;
+  while (*s && (int)PH.glows.size() < MAX_GLOWS) {
+    float x, y, r;
+    // Bounded: the map is (4.4 r + 1)^2 bytes, r in % of the width (8 % = 130 KB on the 7B).
+    if (sscanf(s, "%f,%f,%f", &x, &y, &r) == 3 && r > 0 && r <= 8 && x >= -50 && x <= 150 && y >= -50 &&
+        y <= 150) {
+      Glow g = {x * L.w / 100, y * L.h / 100, r * L.w / 100, 0, {}, {}};
+      const int R = (int)ceilf(g.r * 2.2f);
+      g.box = {(int32_t)g.x - R, (int32_t)g.y - R, (int32_t)g.x + R, (int32_t)g.y + R};
+      radialMap(g.map, R, 3);
+      PH.glows.push_back(std::move(g));
+    }
+    s = strchr(s, ';');
+    if (!s) break;
+    s++;
+  }
+}
+
+void puffBox(Puff& p) {
+  const int R = (int)ceilf(p.r), cx = (int)lrintf(p.x), cy = (int)lrintf(p.y);
+  p.box = {cx - R, cy - R, cx + R, cy + R};
+}
+
+// Breathing between 10 and 20 % of full colour at 100 %.
+int puffAlpha(const Puff& p, float T) {
+  return (int)(255 * PH.amt[FX_SMOKE] * (.15f + .05f * sinf(T * PH.spd[FX_SMOKE] * .4f + p.phase)));
+}
+
+void photoStop();
+
+// 6-14 s between glitches at 100 %.
+uint32_t glitchGap() { return (uint32_t)((6000 + rnd() % 8000) / PH.spd[FX_GLITCH]); }
+
+void photoFree() {
+  heap_caps_free(PH.base);
+  PH.base = nullptr;
+  PH.glows.clear();
+  for (Puff& p : PH.puffs) p.map.clear();
+}
+
+bool photoStart(uint32_t ms) {
+  photoStop();
+  // Same picture and settings on another page: base and maps still hold, only the glows go in again.
+  const WallFx& fx = wallPhotoFx();
+  if (PH.base && PH.gen == wallGeneration() && PH.w == L.w && PH.h == L.h && PH.cfg == fx) {
+    PH.lastMs = ms;
+    for (Puff& p : PH.puffs) p.at = ms;
+    // The glass went back to the plain picture: everything in base goes in again, after any queued work.
+    for (Glow& g : PH.glows)
+      if (PH.fx & PFX_GLOW) queueCompose(g.box);
+    for (Puff& p : PH.puffs)
+      if (p.r > 0) queueCompose(p.box);
+    return true;
+  }
+  photoFree();
+  PH.base = (uint16_t*)heap_caps_malloc((size_t)L.w * L.h * 2, MALLOC_CAP_SPIRAM);
+  if (!PH.base) return false;
+  PH.gen = wallGeneration();
+  PH.w = L.w;
+  PH.h = L.h;
+  for (int y = 0; y < L.h; y++) memcpy(baseRow(y), sharpRow(y), L.w * 2);
+  PH.cfg = fx;
+  PH.fx = fx.layers;
+  for (int i = 0; i < WALL_FX_COLORS; i++)
+    for (int k = 0; k < 3; k++) PH.col[i][k] = fx.color[i] >> (16 - 8 * k) & 255;
+  for (int i = 0; i < WALL_FX_N; i++) {
+    PH.amt[i] = fx.amount[i] / 100.0f;
+    PH.spd[i] = fx.speed[i] / 100.0f;
+  }
+  parseGlows(PH.cfg.glow);
+  const float m = std::min(L.w, L.h) / 600.0f;
+  for (Puff& p : PH.puffs) {
+    p.r = (PH.fx & PFX_SMOKE) ? (55 + rndf() * 40) * m : 0;
+    if (p.r > 0) smokeMap(p.map, (int)ceilf(p.r), rnd());
+    if (!openPoint(p.x, p.y, L.h * .1f, L.h * .9f, false)) {
+      p.x = rndf() * L.w;
+      p.y = L.h * (.15f + .8f * rndf());
+    }
+    p.vx = (5 + rndf() * 9) * m * PH.spd[FX_SMOKE] * (rnd() & 1 ? 1 : -1);
+    p.phase = rndf() * 6.283f;
+    p.a = covered((int)std::min(std::max(p.x, 0.0f), L.w - 1.0f), (int)std::min(std::max(p.y, 0.0f), L.h - 1.0f))
+              ? 0 : puffAlpha(p, ms / 1000.0f);
+    p.at = ms;
+    puffBox(p);
+  }
+  PH.sparks.clear();
+  PH.embers.clear();
+  PH.nSlices = 0;
+  PH.glitchAt = ms + glitchGap();
+  PH.glitchEnd = 0;
+  PH.lastMs = ms;
+  clearCompose();
+  for (Glow& g : PH.glows) {
+    g.p = 128;
+    queueCompose(g.box);
+  }
+  for (Puff& p : PH.puffs)
+    if (p.r > 0) queueCompose(p.box);
+  return true;
+}
+
+void photoFrame(uint32_t ms) {
+  const float dt = std::min(.1f, (ms - PH.lastMs) / 1000.0f), T = ms / 1000.0f, m = std::min(L.w, L.h) / 600.0f;
+  PH.lastMs = ms;
+  // Fast layer off first, so the slow layer and the new positions draw on a clean picture.
+  for (Mote& s : PH.sparks)
+    if (s.drawn) restoreFromBase(s.last);
+  for (Mote& e : PH.embers)
+    if (e.drawn) restoreFromBase(e.last);
+  for (int i = 0; i < PH.nSlices; i++) restoreFromBase(PH.slices[i]);
+  PH.nSlices = 0;
+  // Slow layer: the glows and one smoke puff take turns, each once the last update is composed.
+  const bool glows = (PH.fx & PFX_GLOW) && !PH.glows.empty(), smoke = PH.fx & PFX_SMOKE;
+  const bool turn = PH.jobs.empty() && (glows || smoke);
+  if (turn) PH.glowTurn = glows && (!smoke || !PH.glowTurn);
+  if (turn && PH.glowTurn) {
+    for (size_t i = 0; i < PH.glows.size(); i++) {
+      Glow& g = PH.glows[i];
+      const float t = T * PH.spd[FX_GLOW];
+      g.p = (int)(255 * PH.amt[FX_GLOW] * std::max(0.0f, .5f + .2f * sinf(t * 1.6f + i * 2.1f) + .1f * sinf(t * 23 + i) * sinf(t * 7)));
+      queueCompose(g.box);
+    }
+  } else if (turn) {
+    Puff& p = PH.puffs[PH.puffTurn++ % PUFFS];
+    const float pdt = (ms - p.at) / 1000.0f;
+    p.at = ms;
+    lv_area_t old = p.box;
+    // A puff gets only a few turns a second: at most 1 px and 4 alpha steps (about 3 colour levels) each, else it jumps.
+    const auto lim = [](float v, float k) { return v > k ? k : v < -k ? -k : v; };
+    p.x += lim(p.vx * pdt, 1);
+    const float t = T * PH.spd[FX_SMOKE];
+    p.y += lim(sinf(t * .3f + p.phase) * 6 * m * PH.spd[FX_SMOKE] * pdt, .5f);
+    // Under a tile or off screen it fades out and comes back in an open spot, so it stays seen.
+    const int cx = (int)p.x, cy = (int)p.y;
+    const bool hidden = cx < 0 || cy < 0 || cx >= L.w || cy >= L.h || covered(cx, cy);
+    p.a += (int)lim((float)((hidden ? 0 : puffAlpha(p, T)) - p.a), 4);
+    if (hidden && p.a <= 0 && openPoint(p.x, p.y, L.h * .1f, L.h * .9f, false)) {
+      p.a = 0;
+      p.vx = -p.vx;
+    }
+    puffBox(p);
+    if (overlaps(old, p.box)) {
+      queueCompose({LV_MIN(old.x1, p.box.x1), LV_MIN(old.y1, p.box.y1), LV_MAX(old.x2, p.box.x2), LV_MAX(old.y2, p.box.y2)});
+    } else {
+      queueCompose(old);
+      queueCompose(p.box);
+    }
+  }
+  runCompose(COMPOSE_BUDGET_US);
+  // Sparks: short magenta streaks in bursts; embers: blue dots rising from the bottom.
+  const float sv = PH.spd[FX_SPARKS], ev = PH.spd[FX_EMBERS];
+  if ((PH.fx & PFX_SPARKS) && rndf() < dt * 3 * PH.amt[FX_SPARKS]) {
+    float bx, by;
+    if (openPoint(bx, by, L.h * .3f, L.h * .95f, false))
+      for (int n = 1 + rnd() % 4; n > 0 && (int)PH.sparks.size() < MAX_SPARKS * PH.amt[FX_SPARKS]; n--) {
+        const float a = rndf() * 6.283f, v = (60 + rndf() * 160) * m * sv;
+        PH.sparks.push_back({bx, by, cosf(a) * v, sinf(a) * v - 30 * m * sv, 0, (.5f + rndf() * .7f) / sv, 1 + rndf() * 2 * m, 0,
+                             {}, false});
+      }
+  }
+  float ex, ey;
+  if ((PH.fx & PFX_EMBERS) && rndf() < dt * 6 * PH.amt[FX_EMBERS] && (int)PH.embers.size() < MAX_EMBERS * PH.amt[FX_EMBERS] &&
+      openPoint(ex, ey, L.h * .5f, L.h - 1.0f, true))
+    PH.embers.push_back({ex, (float)L.h + 3, (rndf() - .5f) * 12 * m * ev, -(18 + rndf() * 40) * m * ev, 0,
+                         (5 + rndf() * 6) / ev, (.8f + rndf() * 1.6f) * m, rndf() * 6.283f, {}, false});
+  for (size_t i = 0; i < PH.sparks.size();) {
+    Mote& s = PH.sparks[i];
+    s.life += dt;
+    if (s.life >= s.max || !(PH.fx & PFX_SPARKS)) {
+      PH.sparks.erase(PH.sparks.begin() + i);
+      continue;
+    }
+    s.vy += 60 * m * sv * sv * dt;
+    s.vx *= .98f;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    drawSpark(s);
+    i++;
+  }
+  for (size_t i = 0; i < PH.embers.size();) {
+    Mote& e = PH.embers[i];
+    e.life += dt;
+    if (e.life >= e.max || e.y < -4 || !(PH.fx & PFX_EMBERS)) {
+      PH.embers.erase(PH.embers.begin() + i);
+      continue;
+    }
+    e.x += (e.vx + sinf(T * 1.5f * ev + e.phase) * 10 * m * ev) * dt;
+    e.y += e.vy * dt;
+    drawEmber(e, T);
+    i++;
+  }
+  // Glitch: for about 140 ms, a few rows of the picture slide sideways with a colour cast.
+  if ((PH.fx & PFX_GLITCH) && (int32_t)(ms - PH.glitchAt) >= 0) {
+    if (!PH.glitchEnd) PH.glitchEnd = ms + 140;
+    if ((int32_t)(ms - PH.glitchEnd) >= 0) {
+      PH.glitchEnd = 0;
+      PH.glitchAt = ms + glitchGap();
+    } else {
+      const int n = std::max(1, std::min(MAX_SLICES, (int)lrintf(SLICES * PH.amt[FX_GLITCH])));
+      for (int i = 0; i < n; i++) {
+        const int h = (4 + rnd() % 22) * m, y0 = rnd() % std::max(1, L.h - h), dx = ((int)(rnd() % 37) - 18) * m;
+        const int tint = rnd() & 1;
+        // pack(unpack(q) + cast) per channel as tables: same result, a fraction of the work.
+        static uint16_t lut[2][3][64];
+        static bool lutReady = false;
+        if (!lutReady) {
+          const int add[2][3] = {{0, 30, 45}, {45, 0, 30}};
+          for (int t = 0; t < 2; t++)
+            for (int v = 0; v < 64; v++) {
+              const int r = (v & 31) << 3 | (v & 31) >> 2, g = v << 2 | v >> 4;
+              lut[t][0][v] = (uint16_t)(pack(r + add[t][0], 0, 0) & 0xF800);
+              lut[t][1][v] = (uint16_t)(pack(0, g + add[t][1], 0) & 0x07E0);
+              lut[t][2][v] = (uint16_t)(pack(0, 0, r + add[t][2]) & 0x001F);
+            }
+          lutReady = true;
+        }
+        const uint16_t(&lr)[64] = lut[tint][0], (&lg)[64] = lut[tint][1], (&lb)[64] = lut[tint][2];
+        lv_area_t a = {0, y0, L.w - 1, y0 + h - 1};
+        if (!clip(a)) continue;
+        const size_t from = s_dirty.size();
+        gapRects(a, s_dirty);
+        for (size_t k = from; k < s_dirty.size(); k++) {
+          const lv_area_t& o = s_dirty[k];
+          for (int y = o.y1; y <= o.y2; y++) {
+            const uint16_t* s = baseRow(y);
+            uint16_t* d = glassRow(y);
+            for (int x = o.x1; x <= o.x2; x++) {
+              const uint16_t q = s[std::min(L.w - 1, std::max(0, x - dx))];
+              d[x] = lr[q >> 11] | lg[q >> 5 & 63] | lb[q & 31];
+            }
+          }
+        }
+        PH.slices[PH.nSlices++] = a;
+      }
+    }
+  }
+}
+
+// Ends the moving layer; base and maps stay for the next page (photoFree drops them).
+// Pending slow-layer work stays queued: the base may hold half of it, the next start finishes it.
+void photoStop() {
+  PH.sparks.clear();
+  PH.embers.clear();
+  PH.nSlices = 0;
+}
+
 // ---- state ----
 
 void restoreAll() {
+  if (L.scene == SCENE_PHOTO && PH.base) {
+    // Only where something was drawn; base keeps its glow and smoke for the next start.
+    const auto back = [](lv_area_t a) {
+      if (!clip(a)) return;
+      restoreArea(a);
+      invalidate(a);
+    };
+    for (const Glow& g : PH.glows) back(g.box);
+    for (const lv_area_t& a : PH.shown) back(a);
+    for (const Puff& p : PH.puffs)
+      if (p.r > 0) back(p.box);
+    for (Mote& m : PH.sparks)
+      if (m.drawn) back(m.last), m.drawn = false;
+    for (Mote& m : PH.embers)
+      if (m.drawn) back(m.last), m.drawn = false;
+    for (int i = 0; i < PH.nSlices; i++) back(PH.slices[i]);
+    PH.nSlices = 0;
+  }
   if (L.waterDrawn) {
     drawWater(0, 0);
     invalidateWater();
@@ -499,7 +1080,10 @@ bool stillOurs() {
          lv_obj_get_style_bg_image_src(p.root, LV_PART_MAIN) == p.glass;
 }
 
+uint32_t s_stopUs = 0, s_startUs = 0;  // bench: last stop / photo start
+
 void stop() {
+  const uint32_t t0 = micros();
   if (stillOurs() && L.mask) {
     restoreAll();
     flushDirty();
@@ -507,12 +1091,14 @@ void stop() {
     s_animPainted = true;
   }
   s_dirty.clear();
+  photoStop();
   L.page = -1;
   L.glass = nullptr;
   L.stars.clear();
   L.met = {};
   L.waterDrawn = false;
   L.key.clear();
+  s_stopUs = std::max(s_stopUs, micros() - t0);
 }
 
 }  // namespace
@@ -520,20 +1106,26 @@ void stop() {
 void liveTick() {
   if (!s_animDue) return;
   const uint32_t ms = s_animMs;
-  const bool showing = s_fx && s_theme == THEME_GLASS && getScreenState() == SCREEN_DECK && tilesShowing() &&
+  const uint8_t pfx = wallPhotoFx().layers;
+  const bool showing = (s_fx || pfx) && s_theme == THEME_GLASS && getScreenState() == SCREEN_DECK && tilesShowing() &&
                        sh.active >= 0 && sh.active < s_count;
   ArtTime at;
   int dim = 0;
-  const int scene = showing ? wallLiveScene(at, dim) : -1;
+  int scene = showing ? wallLiveScene(at, dim) : -1;
+  if (scene >= 0 && !s_fx) scene = -1;
+  if (scene < 0 && showing && pfx && wallPhotoLive(dim)) scene = SCENE_PHOTO;
   if (scene < 0) {
-    if (L.page >= 0 && (!showing || !stillOurs())) stop();
+    if (L.page >= 0 && (!showing || !stillOurs() || L.scene == SCENE_PHOTO)) stop();
+    // A swipe also lands here: keep base for the next page unless the picture or the setting went.
+    if (L.page < 0 && PH.base && (!pfx || PH.gen != wallGeneration())) photoFree();
     return;
   }
   Page& p = s_pages[sh.active];
   const bool ready = p.root && p.grid && p.glass && !p.wallBake && !p.glassKey.empty() && !glassBakeRunning() &&
                      lv_obj_get_style_bg_image_src(p.root, LV_PART_MAIN) == p.glass && wallSharp() &&
                      wallSharp()->header.w == p.glass->header.w && wallSharp()->header.h == p.glass->header.h;
-  if (L.page >= 0 && (L.page != sh.active || !stillOurs() || L.scene != scene || !ready)) stop();
+  const bool photoChanged = scene == SCENE_PHOTO && PH.cfg != wallPhotoFx();
+  if (L.page >= 0 && (L.page != sh.active || !stillOurs() || L.scene != scene || !ready || photoChanged)) stop();
   if (!ready) return;
   if (L.page >= 0 && L.key != p.glassKey) {
     // Tiles came or went: back to the plain picture on the new layout, then start over.
@@ -557,16 +1149,35 @@ void liveTick() {
     L.h = p.glass->header.h;
     L.keep = (100 - dim) * 256 / 100;
     L.key = p.glassKey;
-    artLive(scene, L.w, L.h, at, L.art);
     if (!buildMask(p)) {
       L.page = -1;
       return;
     }
+    if (scene == SCENE_PHOTO) {
+      const uint32_t ts = micros();
+      const bool okStart = photoStart(ms);
+      s_startUs = std::max(s_startUs, micros() - ts);
+      if (!okStart) {
+        L.page = -1;
+        return;
+      }
+      flushDirty();
+      lv_image_cache_drop(L.glass);
+      s_animPainted = true;
+      Serial.printf("Deck: photo effects on page %d, fx %u, %d glows, %u ms\n", L.page, pfx, (int)PH.glows.size(),
+                    (unsigned)((micros() - t0) / 1000));
+      return;
+    }
+    artLive(scene, L.w, L.h, at, L.art);
     findStars();
     L.nextMeteor = ms + 2000 + rnd() % 3000;
     Serial.printf("Deck: live details on page %d, scene %d, %d stars, night %.2f, %u ms\n", L.page, scene,
                   (int)L.stars.size(), L.art.night, (unsigned)((micros() - t0) / 1000));
   }
+  if (L.scene == SCENE_PHOTO) {
+    photoFrame(ms);
+    L.frame++;
+  } else {
   // Water and stars take turns: each at half the frame rate, a frame does one.
   const bool waterTurn = !(L.frame++ & 1);
   if ((s_fx & FX_WATER) && L.art.horizon > 0) {
@@ -585,6 +1196,7 @@ void liveTick() {
   if (L.met.on) {
     drawMeteor(ms);
     if (!L.met.on) L.nextMeteor = ms + 1000u * (s_meteorMin + rnd() % (s_meteorMax - s_meteorMin + 1));
+  }
   }
   flushDirty();
   if (s_areas) {
@@ -619,6 +1231,11 @@ void deckLiveJson(JsonObject o) {
   o["us_max"] = s_usMax;
   o["areas_max"] = s_areasMax;
   o["px_max"] = s_pxMax;
+  o["stop_us_max"] = s_stopUs;
+  o["start_us_max"] = s_startUs;
+  o["direct_areas"] = s_directAreas;
+  s_directAreas = 0;
+  s_stopUs = s_startUs = 0;
   s_liveFrames = s_usSum = s_usMax = s_areasMax = s_pxMax = 0;
 }
 

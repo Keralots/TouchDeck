@@ -267,6 +267,10 @@ extern bool s_animDue, s_animPainted;
 extern bool s_animFastDue;  // every refresh, for the 60 fps options under Appearance
 extern uint32_t s_animMs;
 bool tilesShowing();
+// Copies rects of an RGB565 page background (background coords; its origin at x0, y0 on
+// screen) into both LVGL framebuffers and posts them without an LVGL render. Only for
+// background nothing is drawn over. Loop task, between LVGL frames.
+bool deckPaintDirect(const lv_draw_buf_t* bg, int x0, int y0, const lv_area_t* rects, int n);
 
 constexpr uint32_t SPARK_SNAP_MS = 5000;
 
@@ -345,6 +349,7 @@ bool copyHistoryChart(const TileDef& d, uint8_t hours, uint32_t& version, lv_obj
 void applySensorHistory(TileRt& r);
 String prettyState(const String& domain, const HaEntity& e, int8_t decimals = -1);
 void formatReading(float v, char* out, size_t n);
+bool formatDuration(float v, const String& unit, char* out, size_t n);
 void formatValue(float v, int8_t decimals, char* out, size_t n);
 String formatTemp(float v);
 String climateWord(const String& s);
@@ -608,6 +613,9 @@ bool sparkRender(TileRt& r, uint32_t now, bool ease, uint32_t dtMs);
 void sparkDrawEvent(lv_event_t* e);
 void sparkSizeEvent(lv_event_t* e);
 bool applyPcToTile(TileRt& r);  // true when the tile changed
+// A metric tile's source: the deck itself for "pc": "@deck", else a PC.
+const PcSource* metricSource(const TileDef& d);
+String metricRowText(const TileDef& d, size_t i);  // metric rows: row i's value text
 lv_obj_t* makeRows(lv_obj_t* t, const TileDef& d);
 lv_obj_t* makeDetail(lv_obj_t* t, const TileDef& d);
 void makeMetricContent(TileRt& r, lv_obj_t* t);

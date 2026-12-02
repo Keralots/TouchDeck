@@ -1741,7 +1741,7 @@ bool panelBegin(uint8_t rotation) {
   // steps, and an interrupt running beside them could free a buffer still scanned.
   if (!runOnCore(BOARD_PANEL_FLUSH_CORE, transportBegin)) return false;
 
-  s_lvReady = xSemaphoreCreateCounting(2, 0);  // up to two LVGL frames in flight
+  s_lvReady = xSemaphoreCreateCounting(4, 0);  // LVGL frames plus direct-paint reposts in flight
   s_quiet = xSemaphoreCreateBinary();
   // High priority. S3: core 1, on core 0 the flush lost to WiFi/lwIP (~30 fps slides).
   // P4: WiFi runs on the C6, so the flush takes core 0 and leaves core 1 to the loop.

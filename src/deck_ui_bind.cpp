@@ -902,6 +902,7 @@ String rowUnit(const TileDef& d) {
 
 // Row i's value text: its "value" template when asked for, else the reading.
 String rowText(const TileDef& d, size_t i, bool useTemplate) {
+  if (d.type == TILE_METRIC) return metricRowText(d, i);
   const SensorRowDef& row = d.rows[i];
   if (useTemplate && row.value.length()) return httpTemplate(d, row.value);
   HttpSensorValue v;

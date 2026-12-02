@@ -470,10 +470,55 @@ static void fitMetricIcon(TileRt& r, const lv_font_t* nf) {
   lv_obj_align(r.icon, LV_ALIGN_LEFT_MID, -pad, 0);  // children sit in the padded area
 }
 
+// Metric rows: the name on top, the rows under it, the detail line at the
+// bottom when there is room for it.
+void fitMetricRows(TileRt& r, int cw, int ch) {
+  struct Opt {
+    const lv_font_t* name;
+    const lv_font_t* row;
+  };
+  static const Opt kOpts[] = {{&deck_font_20, &deck_font_20}, {&deck_font_14, &deck_font_20},
+                              {&deck_font_14, &deck_font_14}, {&deck_font_14, &deck_font_12},
+                              {&deck_font_12, &deck_font_12}};
+  const int n = lv_obj_get_child_count(r.rows);
+  const Opt* o = &kOpts[4];
+  bool detail = false;
+  for (int pass = r.detail ? 0 : 1; pass < 2 && o == &kOpts[4]; pass++)
+    for (const Opt& k : kOpts) {
+      const int extra = pass ? 0 : lineH(k.row == &deck_font_20 ? &deck_font_14 : &deck_font_12);
+      if (lineH(k.name) + n * lineH(k.row) + extra <= ch) {
+        o = &k;
+        detail = !pass;
+        break;
+      }
+    }
+  showObj(r.sub, false);
+  fitName(r.name, o->name, 1);
+  fitMetricIcon(r, o->name);
+  lv_obj_set_width(r.name, cw);
+  lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, 0, -2);
+  showObj(r.name, true);
+  const lv_font_t* df = o->row == &deck_font_20 ? &deck_font_14 : &deck_font_12;
+  fitDetail(r, df, cw, LV_ALIGN_BOTTOM_LEFT, 0, detail);
+  const int top = lineH(o->name), bottom = detail ? lineH(df) : 0;
+  r.rowH = n ? LV_MAX(lineH(o->row), (ch - top - bottom) / n) : 0;
+  lv_obj_set_size(r.rows, cw, ch - top - bottom);
+  lv_obj_align(r.rows, LV_ALIGN_TOP_LEFT, 0, top);
+  r.valFont = o->row;
+  r.valW = cw;
+  layoutRows(r);
+  // Rows past the bottom go whole rather than cut in half.
+  for (int i = 0; i < n; i++) showObj(lv_obj_get_child(r.rows, i), (i + 1) * r.rowH <= ch - top - bottom);
+}
+
 // PC metric: a chart or bar under a smaller number on wide tiles with the
 // room, else the name on top and the number big at the bottom, else a row
 // (a wide one keeps the chart or bar, between the name and the number).
 void fitMetric(TileRt& r, int cw, int ch) {
+  if (r.rows) {
+    fitMetricRows(r, cw, ch);
+    return;
+  }
   const TileDef& d = *r.def;
   lv_obj_t* row = lv_obj_get_parent(r.sub);
   // Bar: name, number and the 8 px bar stacked; chart: the line under the number.

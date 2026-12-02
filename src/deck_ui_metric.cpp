@@ -1,5 +1,6 @@
 // Deck UI: PC metric tiles, gliding charts and sensor rows.
 #include "deck_ui_int.h"
+#include "device_metrics.h"
 
 namespace deckui {
 
@@ -278,10 +279,126 @@ bool setOpa(lv_obj_t* o, lv_opa_t opa) {
   return true;
 }
 
+const PcSource* metricSource(const TileDef& d) {
+  return d.pc == DEVICE_PC_ID ? deviceSource() : pcSource(d.pc);
+}
+
+// A reading as value and unit text.
+static void metricText(const PcSource* pc, const PcMetric& m, MetricText& mt) {
+  formatMetricText(m, m.value, mt);
+  // The deck's uptime reads as "3d 4h".
+  if (pc == deviceSource() && formatDuration(m.value, m.unit, mt.value, sizeof(mt.value))) mt.unit[0] = 0;
+}
+
+// "%" and "°" right after the number, other units after a space.
+static String withUnit(const MetricText& mt) {
+  if (!mt.unit[0]) return mt.value;
+  return String(mt.value) + (mt.unit[0] == '%' || !strncmp(mt.unit, "\xC2\xB0", 2) ? "" : " ") + mt.unit;
+}
+
+// Where a reading sits on its bar, and whether it may warn.
+struct MetricScale {
+  float pct, scale;
+  bool autoRate, canWarn;
+  int n;  // history samples
+};
+static MetricScale metricScale(const PcSource& pc, const PcMetric& m, uint16_t scaleMax) {
+  MetricScale s;
+  const SlotHistory& hs = pc.hist[m.id <= MAX_METRICS ? m.id : 0];
+  s.n = hs.metricId == m.id ? hs.count : 0;
+  float hi = -1e9f;
+  for (int i = 0; i < s.n; i++) hi = max(hi, pcHistoryAt(hs, (uint8_t)i));
+  // A rate without a set scale never warns; its bar is relative to the recent peak.
+  s.autoRate = metricIsRate(m) && !scaleMax;
+  // WiFi signal: the bar spans -90..-30 dBm and never warns.
+  const bool dbm = !strcmp(m.unit, "dBm");
+  s.scale = s.autoRate ? max(hi, m.value) : metricScaleMax(m, scaleMax);
+  s.pct = !isfinite(m.value) ? 0
+          : dbm               ? (m.value + 90) * 100.0f / 60
+          : s.scale > 0       ? m.value * 100.0f / s.scale
+                              : 0;
+  s.canWarn = !s.autoRate && !dbm;
+  return s;
+}
+
+// Enter the warning colour at warnThresholdPct, leave it 5 points below.
+static bool metricWarn(const MetricScale& s, bool was) {
+  const float enter = (float)dispSettings.warnThresholdPct;
+  return s.canWarn && enter > 0 && (was ? s.pct >= enter - 5 : s.pct >= enter);
+}
+
+static bool setBar(lv_obj_t* bar, float pct, uint32_t color) {
+  bool changed = false;
+  const int32_t v = (int32_t)constrain(pct, 0.0f, 100.0f);
+  if (lv_bar_get_value(bar) != v) {
+    lv_bar_set_value(bar, v, LV_ANIM_OFF);
+    changed = true;
+  }
+  const lv_color_t c = lv_color_hex(color);
+  if (!lv_color_eq(lv_obj_get_style_bg_color(bar, LV_PART_INDICATOR), c)) {
+    lv_obj_set_style_bg_color(bar, c, LV_PART_INDICATOR);
+    changed = true;
+  }
+  return changed;
+}
+
+String metricRowText(const TileDef& d, size_t i) {
+  const PcSource* pc = metricSource(d);
+  const PcMetric* m = pcMetricFind(pc, (uint8_t)d.rows[i].path.toInt());
+  if (!m) return "--";
+  MetricText mt;
+  metricText(pc, *m, mt);
+  return withUnit(mt);
+}
+
+// Rows: name, bar and value per metric (the box user data is its warn state),
+// the detail metrics' values in the line under them.
+static bool applyMetricRows(TileRt& r) {
+  const TileDef& d = *r.def;
+  const PcSource* pc = metricSource(d);
+  bool changed = false, text = false, any = false;
+  if (!d.label.length()) text |= setText(r.name, pc ? pc->name : tx(L_PC_OFFLINE));
+  const int n = LV_MIN((int)lv_obj_get_child_count(r.rows), (int)d.rows.size());
+  for (int i = 0; i < n; i++) {
+    lv_obj_t* box = lv_obj_get_child(r.rows, i);
+    lv_obj_t* value = lv_obj_get_child(box, 2);
+    const PcMetric* m = pcMetricFind(pc, (uint8_t)d.rows[i].path.toInt());
+    any |= m != nullptr;
+    text |= setText(lv_obj_get_child(box, 0), m ? m->name : "--");
+    text |= metricRowText(d, i) != lv_label_get_text(value);
+    const bool was = lv_obj_get_user_data(box) != nullptr;
+    const MetricScale s = m ? metricScale(*pc, *m, 0) : MetricScale{};
+    const bool warn = m && metricWarn(s, was);
+    if (warn != was) {
+      lv_obj_set_user_data(box, (void*)(uintptr_t)warn);
+      // Off inherits the tile text colour, so Glass auto text reaches it.
+      if (warn) lv_obj_set_style_text_color(value, lv_color_hex(C_WARN), 0);
+      else lv_obj_remove_local_style_prop(value, LV_STYLE_TEXT_COLOR, 0);
+      changed = true;
+    }
+    changed |= setBar(lv_obj_get_child(box, 1), s.pct, warn ? C_WARN : metricChart(d));
+  }
+  if (r.detail) {
+    String line;
+    for (uint8_t id : d.detailMetrics) {
+      const PcMetric* m = pcMetricFind(pc, id);
+      if (!m) continue;
+      MetricText mt;
+      metricText(pc, *m, mt);
+      if (line.length()) line += "  \xC2\xB7  ";
+      line += withUnit(mt);
+    }
+    changed |= setText(r.detail, line.c_str());
+  }
+  if (text) layoutRows(r);
+  return setOpa(r.obj, any ? LV_OPA_COVER : LV_OPA_50) || changed || text;
+}
+
 // Pull the latest companion packet into one metric tile. True when it changed.
 bool applyPcToTile(TileRt& r) {
   const TileDef& d = *r.def;
-  const PcSource* pc = pcSource(d.pc);
+  if (r.rows) return applyMetricRows(r);
+  const PcSource* pc = metricSource(d);
   const PcMetric* m = pcMetricFind(pc, d.metric);
   bool changed = false;
   if (!m) {
@@ -298,23 +415,14 @@ bool applyPcToTile(TileRt& r) {
   bool text = false;
   if (!d.label.length()) text |= setText(r.name, m->name);
   MetricText mt;
-  formatMetricText(*m, m->value, mt);
+  metricText(pc, *m, mt);
   text |= setText(r.sub, mt.value);
   text |= setText(r.unit, mt.unit);
   if (text) fitValue(r);
   changed |= text;
 
-  const SlotHistory& hs = pc->hist[d.metric <= MAX_METRICS ? d.metric : 0];
-  const int n = hs.metricId == d.metric ? hs.count : 0;
-  float hi = -1e9f;
-  for (int i = 0; i < n; i++) hi = max(hi, pcHistoryAt(hs, (uint8_t)i));
-  // A rate without a set scale never warns; its bar is relative to the recent peak.
-  const bool autoRate = metricIsRate(*m) && !d.scaleMax;
-  const float scale = autoRate ? max(hi, m->value) : metricScaleMax(*m, d.scaleMax);
-  const float pct = scale > 0 ? m->value * 100.0f / scale : 0;
-  // Enter the warning colour at warnThresholdPct, leave it 5 points below.
-  const float enter = (float)dispSettings.warnThresholdPct;
-  const bool warn = !autoRate && enter > 0 && (r.warn ? pct >= enter - 5 : pct >= enter);
+  const MetricScale s = metricScale(*pc, *m, d.scaleMax);
+  const bool warn = metricWarn(s, r.warn);
   if (warn != r.warn) {
     r.warn = warn;
     lv_obj_set_style_text_color(r.sub, lv_color_hex(warn ? C_WARN : tileTextRt(r)), 0);
@@ -322,24 +430,16 @@ bool applyPcToTile(TileRt& r) {
   }
   const uint32_t accent = warn ? C_WARN : metricChart(d);
   if (r.viz && d.style == METRIC_BAR) {
-    const int32_t v = (int32_t)constrain(pct, 0.0f, 100.0f);
-    if (lv_bar_get_value(r.viz) != v) {
-      lv_bar_set_value(r.viz, v, LV_ANIM_OFF);
-      changed = true;
-    }
-    const lv_color_t c = lv_color_hex(accent);
-    if (!lv_color_eq(lv_obj_get_style_bg_color(r.viz, LV_PART_INDICATOR), c)) {
-      lv_obj_set_style_bg_color(r.viz, c, LV_PART_INDICATOR);
-      changed = true;
-    }
+    changed |= setBar(r.viz, s.pct, accent);
   } else if (r.spark) {
-    changed |= sparkFeed(r, *pc, hs, n, scale, autoRate, accent);
+    const SlotHistory& hs = pc->hist[d.metric <= MAX_METRICS ? d.metric : 0];
+    changed |= sparkFeed(r, *pc, hs, s.n, s.scale, s.autoRate, accent);
   }
   return changed;
 }
 
 lv_obj_t* makeRows(lv_obj_t* t, const TileDef& d) {
-  if (!d.http.enabled || d.rows.empty()) return nullptr;
+  if ((!d.http.enabled && d.type != TILE_METRIC) || d.rows.empty()) return nullptr;
   const auto plain = [](lv_obj_t* o) {
     lv_obj_remove_flag(o, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
   };
@@ -415,6 +515,16 @@ void makeMetricContent(TileRt& r, lv_obj_t* t) {
   lv_label_set_text(r.unit, "");
   lv_obj_set_style_text_opa(r.unit, LV_OPA_70, 0);
   if (sensor) r.detail = makeDetail(t, d);
+  if (!sensor && !d.rows.empty()) {
+    r.rows = makeRows(t, d);
+    if (!d.detailMetrics.empty()) {
+      r.detail = lv_label_create(t);
+      lv_label_set_text(r.detail, "");
+      lv_label_set_long_mode(r.detail, LV_LABEL_LONG_MODE_DOTS);
+      lv_obj_set_style_text_opa(r.detail, LV_OPA_70, 0);
+    }
+    return;
+  }
 
   // Fonts and places come from fitMetric once the tile has its size.
   if (style == METRIC_NUMBER) return;
@@ -573,7 +683,8 @@ static void pcApplyTile(TileRt& r) {
 void pcSync(bool force) {
   static size_t rest = SIZE_MAX;  // next tile of the walk over the other pages
   static int shown = -1;          // the page done when the packet came
-  const bool fresh = force || pcVersion() != s_pcSeen;
+  // Both counters only grow, so their sum moves on a packet or a deck sample.
+  const bool fresh = force || pcVersion() + deviceMetricsVersion() != s_pcSeen;
   const uint32_t t0 = micros();
   // A new packet finishes the walk of the one before.
   while (rest < s_tiles.size() && (fresh || micros() - t0 < 300)) {
@@ -581,7 +692,7 @@ void pcSync(bool force) {
     if (r.page != shown) pcApplyTile(r);
   }
   if (!fresh) return;
-  s_pcSeen = pcVersion();
+  s_pcSeen = pcVersion() + deviceMetricsVersion();
   shown = force ? -1 : sh.active;
   rest = force ? SIZE_MAX : 0;
   for (TileRt& r : s_tiles)

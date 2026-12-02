@@ -9,6 +9,7 @@
 #include "wifi_manager.h"
 #include "display_ui.h"
 #include "pc_metrics.h"
+#include "device_metrics.h"
 #include "led.h"
 #include "haptic.h"
 #include "deck_tof.h"
@@ -176,6 +177,7 @@ static void presenceJson(JsonObject out) {
   out["frameEvery"] = presenceSettings.frameEvery;
   out["frameClock"] = presenceSettings.frameClock;
   out["frameAnim"] = presenceSettings.frameAnim;
+  out["frameSource"] = presenceSettings.frameSource;
   out["pc"] = presenceSettings.pc;
   out["printing"] = presenceSettings.printing;
   out["nightWake"] = presenceSettings.nightWake;
@@ -469,6 +471,18 @@ static void handleApiConfig() {
         metric["value"] = m.value;
         metric["unit"] = m.unit;
       }
+    }
+  }
+  // The deck's own readings, for metric tiles with "pc": "@deck".
+  if (const PcSource* dev = deviceSource()) {
+    JsonArray list = doc["deckMetrics"].to<JsonArray>();
+    for (uint8_t i = 0; i < dev->data.count; i++) {
+      const PcMetric& m = dev->data.metrics[i];
+      JsonObject metric = list.add<JsonObject>();
+      metric["id"] = m.id;
+      metric["name"] = m.name;
+      if (isfinite(m.value)) metric["value"] = m.value;
+      metric["unit"] = m.unit;
     }
   }
 
@@ -1127,6 +1141,7 @@ static void handleConfigImport() {
     if (!presence["frame"].isNull()) READ_BOOL(presence, "frame", nextPresence.frame);
     if (!presence["frameClock"].isNull()) READ_BOOL(presence, "frameClock", nextPresence.frameClock);
     if (!presence["frameAnim"].isNull()) READ_BOOL(presence, "frameAnim", nextPresence.frameAnim);
+    if (!presence["frameSource"].isNull()) READ_INT(presence, "frameSource", 0, 4, nextPresence.frameSource, uint8_t);
     if (!presence["nightWake"].isNull()) READ_BOOL(presence, "nightWake", nextPresence.nightWake);
     if (!presence["nightWakeLevel"].isNull())
       READ_INT(presence, "nightWakeLevel", 0, 255, nextPresence.nightWakeLevel, uint8_t);
@@ -1244,6 +1259,7 @@ static void handleSaveLight() {
   nextPresence.frameEvery = presenceSettings.frameEvery;
   nextPresence.frameClock = presenceSettings.frameClock;
   nextPresence.frameAnim = presenceSettings.frameAnim;
+  nextPresence.frameSource = presenceSettings.frameSource;
   nextPresence.sleepMin = (uint16_t)clampedArg("sleepMin", presenceSettings.sleepMin, 0, 1440);
   nextPresence.dimPct = server.arg("sleepMode") == "dim" ? (uint8_t)clampedArg("sleepDim", 10, 1, 100) : 0;
   nextPresence.pc = server.hasArg("presencePc");
@@ -1931,6 +1947,7 @@ static void handleSaveWallpapers() {
     presenceSettings.frameEvery = frameEvery;
     presenceSettings.frameClock = server.hasArg("frameClock");
     presenceSettings.frameAnim = server.hasArg("frameAnim");
+    if (server.hasArg("frameSource")) presenceSettings.frameSource = (uint8_t)clampedArg("frameSource", 0, 0, 4);
   }
   dispSettings.dailyMax = dailyMax;
   deck::wallInvalidateJobs();
@@ -2732,6 +2749,46 @@ static void handleWallsFile() {
   server.streamFile(f, "image/jpeg");
 }
 
+// Photo effects stored in one picture: GET reads them, POST (cfg = the JSON object) rewrites the file.
+static void handleWallsFx() {
+  bool p;
+  if (!wallOrientation(p)) return;
+  const String name = wallApiRef(server.arg("n"));
+  if (!deck::wallValidRef(name) || deck::wallArtIndex(name) >= 0) {
+    sendJsonMessage(400, false, "not an own or daily picture");
+    return;
+  }
+  if (!deck::wallExists(p, name)) {
+    sendJsonMessage(404, false, "picture not found");
+    return;
+  }
+  deck::WallFx fx;
+  if (server.method() == HTTP_POST) {
+    JsonDocument in;
+    if (deserializeJson(in, server.arg("cfg")) || !in.is<JsonObject>()) {
+      sendJsonMessage(400, false, "invalid effects");
+      return;
+    }
+    if (strlen(in["glow"] | "") >= sizeof(fx.glow)) {
+      sendJsonMessage(400, false, "glow points too long");
+      return;
+    }
+    deck::wallFxFromJson(in.as<JsonVariantConst>(), fx);
+    if (!deck::wallFxWrite(p, name, fx)) {
+      sendJsonMessage(409, false, "busy loading a wallpaper or the file could not be written, try again");
+      return;
+    }
+  } else {
+    deck::wallFxRead(deck::wallGalleryPath(p, name).c_str(), fx);
+  }
+  JsonDocument doc;
+  doc["ok"] = true;
+  deck::wallFxToJson(fx, doc.as<JsonObject>());
+  String out;
+  serializeJson(doc, out);
+  server.send(200, "application/json", out);
+}
+
 static void wallUploadCleanup() {
   if (wallUpload) wallUpload.close();
   deck::wallFs().remove(wallUploadPath());
@@ -2962,6 +3019,16 @@ static void handleWallsNext() {
 
 // GET /api/deck/perf[?min=ms] - bench hook: counters since the last read, then
 // a new window that keeps the loop passes slower than min (default 25 ms).
+void cpuBusy(float out[2]);
+// GET /api/deck/cpu - bench hook: busy % of each core since the last read.
+static void handleCpu() {
+  float b[2];
+  cpuBusy(b);
+  char t[64];
+  snprintf(t, sizeof(t), "{\"core0\":%.1f,\"core1\":%.1f}", b[0], b[1]);
+  server.send(200, "application/json", t);
+}
+
 static void handlePerf() {
   String out;
   deckPerfJson(out, (uint32_t)constrain(server.hasArg("min") ? server.arg("min").toInt() : 25, 1, 1000) * 1000);
@@ -3482,6 +3549,8 @@ void initWebServer() {
   server.on("/api/deck/wallpaper", HTTP_GET, handleWallStatus);
   server.on("/api/deck/walls", HTTP_GET, handleWallsStatus);
   server.on("/api/deck/walls/file", HTTP_GET, handleWallsFile);
+  server.on("/api/deck/walls/fx", HTTP_GET, handleWallsFx);
+  server.on("/api/deck/walls/fx", HTTP_POST, handleWallsFx);
   server.on("/api/deck/walls", HTTP_POST, handleWallFinish, portalAuthUpload(handleWallUpload));
   server.on("/api/deck/walls/delete", HTTP_POST, handleWallsDelete);
   server.on("/api/deck/walls/show", HTTP_POST, handleWallsShow);
@@ -3491,6 +3560,7 @@ void initWebServer() {
   server.on("/api/deck/wallpaper/remove", HTTP_POST, handleWallRemove);
   server.on("/api/deck/bench", HTTP_POST, handleDeckBench);
   server.on("/api/deck/perf", HTTP_GET, handlePerf);
+  server.on("/api/deck/cpu", HTTP_GET, handleCpu);
   server.on("/api/debug/anim", HTTP_GET, handleDebugAnimGet);
   server.on("/api/debug/anim", HTTP_POST, handleDebugAnimPost);
   server.on("/api/deck/weather-preview", HTTP_POST, handleWeatherPreview);

@@ -449,14 +449,32 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       }
       t.frame = (const char*)(tv["frame"] | "");
       if (t.type == TILE_METRIC) {
-        const int m = tv["metric"] | 0;
+        const char* st = tv["style"] | "number";
+        if (!strcmp(st, "rows")) {
+          JsonVariantConst rows = tv["rows"], detail = tv["detail"];
+          if (!rows.is<JsonArrayConst>() || rows.size() < 1 || rows.size() > MAX_SENSOR_ROWS ||
+              (!detail.isNull() && (!detail.is<JsonArrayConst>() || detail.size() > 3))) {
+            if (err) *err = where + ": rows must be 1.." + String(MAX_SENSOR_ROWS) + " metric ids, detail 0..3";
+            return false;
+          }
+          for (int pass = 0; pass < 2; pass++)
+            for (JsonVariantConst v : (pass ? detail : rows).as<JsonArrayConst>()) {
+              const int id = v | 0;
+              if (id < 1 || id > MAX_METRICS) {
+                if (err) *err = where + ": metric id must be 1.." + String(MAX_METRICS);
+                return false;
+              }
+              if (pass) t.detailMetrics.push_back((uint8_t)id);
+              else t.rows.push_back({"", String(id), ""});
+            }
+        }
+        const int m = tv["metric"] | (t.rows.empty() ? 0 : (int)t.rows[0].path.toInt());
         if (m < 1 || m > MAX_METRICS) {
           if (err) *err = where + ": metric id must be 1.." + String(MAX_METRICS);
           return false;
         }
         t.metric = (uint8_t)m;
         t.pc = (const char*)(tv["pc"] | "");
-        const char* st = tv["style"] | "number";
         t.style = !strcmp(st, "chart") ? METRIC_CHART : !strcmp(st, "bar") ? METRIC_BAR : METRIC_NUMBER;
         t.scaleMax = (uint16_t)constrain((int)(tv["scaleMax"] | 0), 0, 65535);
         p.tiles.push_back(t);
