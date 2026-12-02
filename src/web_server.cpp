@@ -2962,6 +2962,16 @@ static void handleWallsNext() {
 
 // GET /api/deck/perf[?min=ms] - bench hook: counters since the last read, then
 // a new window that keeps the loop passes slower than min (default 25 ms).
+void cpuBusy(float out[2]);
+// GET /api/deck/cpu - bench hook: busy % of each core since the last read.
+static void handleCpu() {
+  float b[2];
+  cpuBusy(b);
+  char t[64];
+  snprintf(t, sizeof(t), "{\"core0\":%.1f,\"core1\":%.1f}", b[0], b[1]);
+  server.send(200, "application/json", t);
+}
+
 static void handlePerf() {
   String out;
   deckPerfJson(out, (uint32_t)constrain(server.hasArg("min") ? server.arg("min").toInt() : 25, 1, 1000) * 1000);
@@ -3491,6 +3501,7 @@ void initWebServer() {
   server.on("/api/deck/wallpaper/remove", HTTP_POST, handleWallRemove);
   server.on("/api/deck/bench", HTTP_POST, handleDeckBench);
   server.on("/api/deck/perf", HTTP_GET, handlePerf);
+  server.on("/api/deck/cpu", HTTP_GET, handleCpu);
   server.on("/api/debug/anim", HTTP_GET, handleDebugAnimGet);
   server.on("/api/debug/anim", HTTP_POST, handleDebugAnimPost);
   server.on("/api/deck/weather-preview", HTTP_POST, handleWeatherPreview);
