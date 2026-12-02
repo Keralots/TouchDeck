@@ -611,6 +611,7 @@ void sparkSizeEvent(lv_event_t* e);
 bool applyPcToTile(TileRt& r);  // true when the tile changed
 // A metric tile's source: the deck itself for "pc": "@deck", else a PC.
 const PcSource* metricSource(const TileDef& d);
+String metricRowText(const TileDef& d, size_t i);  // metric rows: row i's value text
 lv_obj_t* makeRows(lv_obj_t* t, const TileDef& d);
 lv_obj_t* makeDetail(lv_obj_t* t, const TileDef& d);
 void makeMetricContent(TileRt& r, lv_obj_t* t);
