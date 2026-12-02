@@ -3,6 +3,7 @@
 #define DECK_WALL_H
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <lvgl.h>
 #include "deck_sd.h"
 #include "board.h"
@@ -96,12 +97,28 @@ int wallLiveScene(ArtTime& at, int& dimPct);
 bool wallPhotoLive(int& dimPct);
 
 // Photo effects a picture carries in its own file: a JPEG APP10 segment "TDFX\0" + JSON
-// {"v":1,"fx":layers,"glow":"x,y,r;..."} right after SOI, so uploads and downloads keep it.
+// {"v":1,"fx":layers,"glow":"x,y,r;...","col":[...],"amt":[...],"spd":[...]} right after SOI,
+// so uploads and downloads keep it. Arrays are per layer in bit order; missing = defaults.
 constexpr uint8_t WALL_FX_LAYERS = 31;  // glow 1, sparks 2, embers 4, smoke 8, glitch 16
+constexpr int WALL_FX_N = 5, WALL_FX_COLORS = 4;  // glitch has no colour
+constexpr uint32_t WALL_FX_COLOR[WALL_FX_COLORS] = {0x78C8FF, 0xFF28C8, 0x6EBEFF, 0x285FD2};
+constexpr int WALL_FX_PCT_MIN = 10, WALL_FX_PCT_MAX = 300;
+// amt: glow/smoke strength, spark/ember count, glitch slices; spd: motion, glitch = how often. In %.
 struct WallFx {
   uint8_t layers = 0;
   char glow[64] = "";
+  uint32_t color[WALL_FX_COLORS] = {WALL_FX_COLOR[0], WALL_FX_COLOR[1], WALL_FX_COLOR[2], WALL_FX_COLOR[3]};
+  uint16_t amount[WALL_FX_N] = {100, 100, 100, 100, 100};
+  uint16_t speed[WALL_FX_N] = {100, 100, 100, 100, 100};
+  bool operator==(const WallFx& o) const {
+    return layers == o.layers && !strcmp(glow, o.glow) && !memcmp(color, o.color, sizeof(color)) &&
+           !memcmp(amount, o.amount, sizeof(amount)) && !memcmp(speed, o.speed, sizeof(speed));
+  }
+  bool operator!=(const WallFx& o) const { return !(*this == o); }
 };
+// JSON object without "v"; missing or bad entries read as defaults.
+void wallFxFromJson(JsonVariantConst j, WallFx& fx);
+void wallFxToJson(const WallFx& fx, JsonObject j);
 bool wallFxRead(const char* path, WallFx& fx);
 bool wallFxRewrite(const char* path, const WallFx& fx);  // the file only, see wallFxWrite
 // Loop task: rewrites the picture with fx (layers 0 and no glow drop the segment).

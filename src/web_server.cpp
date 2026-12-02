@@ -2749,7 +2749,7 @@ static void handleWallsFile() {
   server.streamFile(f, "image/jpeg");
 }
 
-// Photo effects stored in one picture: GET reads them, POST (fx, glow) rewrites the file.
+// Photo effects stored in one picture: GET reads them, POST (cfg = the JSON object) rewrites the file.
 static void handleWallsFx() {
   bool p;
   if (!wallOrientation(p)) return;
@@ -2764,13 +2764,16 @@ static void handleWallsFx() {
   }
   deck::WallFx fx;
   if (server.method() == HTTP_POST) {
-    fx.layers = (uint8_t)server.arg("fx").toInt() & deck::WALL_FX_LAYERS;
-    const String glow = server.arg("glow");
-    if (glow.length() >= sizeof(fx.glow)) {
+    JsonDocument in;
+    if (deserializeJson(in, server.arg("cfg")) || !in.is<JsonObject>()) {
+      sendJsonMessage(400, false, "invalid effects");
+      return;
+    }
+    if (strlen(in["glow"] | "") >= sizeof(fx.glow)) {
       sendJsonMessage(400, false, "glow points too long");
       return;
     }
-    strlcpy(fx.glow, glow.c_str(), sizeof(fx.glow));
+    deck::wallFxFromJson(in.as<JsonVariantConst>(), fx);
     if (!deck::wallFxWrite(p, name, fx)) {
       sendJsonMessage(409, false, "busy loading a wallpaper or the file could not be written, try again");
       return;
@@ -2780,8 +2783,7 @@ static void handleWallsFx() {
   }
   JsonDocument doc;
   doc["ok"] = true;
-  doc["fx"] = fx.layers;
-  doc["glow"] = fx.glow;
+  deck::wallFxToJson(fx, doc.as<JsonObject>());
   String out;
   serializeJson(doc, out);
   server.send(200, "application/json", out);

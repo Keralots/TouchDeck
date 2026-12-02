@@ -2,6 +2,7 @@
 #include "deck_wall.h"
 #include <ArduinoJson.h>
 #include <esp_heap_caps.h>
+#include <algorithm>
 
 namespace deck {
 namespace {
@@ -15,22 +16,60 @@ bool isOurs(const uint8_t* p, size_t n) { return n >= SIG_LEN && !memcmp(p, SIG,
 bool parse(const uint8_t* p, size_t n, WallFx& fx) {
   JsonDocument doc;
   if (deserializeJson(doc, (const char*)p + SIG_LEN, n - SIG_LEN)) return false;
-  fx.layers = (doc["fx"] | 0) & WALL_FX_LAYERS;
-  strlcpy(fx.glow, doc["glow"] | "", sizeof(fx.glow));
+  wallFxFromJson(doc.as<JsonVariantConst>(), fx);
   return true;
 }
 
 String payload(const WallFx& fx) {
   JsonDocument doc;
+  wallFxToJson(fx, doc.to<JsonObject>());
   doc["v"] = 1;
-  doc["fx"] = fx.layers & WALL_FX_LAYERS;
-  doc["glow"] = fx.glow;
   String s;
   serializeJson(doc, s);
   return s;
 }
 
+uint16_t pct(int v) { return (uint16_t)std::min(WALL_FX_PCT_MAX, std::max(WALL_FX_PCT_MIN, v)); }
+
 }  // namespace
+
+void wallFxFromJson(JsonVariantConst j, WallFx& fx) {
+  fx = {};
+  fx.layers = (j["fx"] | 0) & WALL_FX_LAYERS;
+  strlcpy(fx.glow, j["glow"] | "", sizeof(fx.glow));
+  JsonArrayConst col = j["col"], amt = j["amt"], spd = j["spd"];
+  for (int i = 0; i < WALL_FX_COLORS && i < (int)col.size(); i++) {
+    const char* s = col[i] | "";
+    char* end;
+    const unsigned long v = strtoul(s, &end, 16);
+    if (strlen(s) == 6 && !*end) fx.color[i] = v;
+  }
+  for (int i = 0; i < WALL_FX_N && i < (int)amt.size(); i++) fx.amount[i] = pct(amt[i] | 100);
+  for (int i = 0; i < WALL_FX_N && i < (int)spd.size(); i++) fx.speed[i] = pct(spd[i] | 100);
+}
+
+// Arrays only when some entry differs from the default, so plain files stay small.
+void wallFxToJson(const WallFx& fx, JsonObject j) {
+  j["fx"] = fx.layers & WALL_FX_LAYERS;
+  j["glow"] = fx.glow;
+  const WallFx def;
+  if (memcmp(fx.color, def.color, sizeof(def.color))) {
+    JsonArray a = j["col"].to<JsonArray>();
+    char hex[8];
+    for (uint32_t c : fx.color) {
+      snprintf(hex, sizeof(hex), "%06lx", (unsigned long)(c & 0xFFFFFF));
+      a.add(hex);
+    }
+  }
+  if (memcmp(fx.amount, def.amount, sizeof(def.amount))) {
+    JsonArray a = j["amt"].to<JsonArray>();
+    for (uint16_t v : fx.amount) a.add(v);
+  }
+  if (memcmp(fx.speed, def.speed, sizeof(def.speed))) {
+    JsonArray a = j["spd"].to<JsonArray>();
+    for (uint16_t v : fx.speed) a.add(v);
+  }
+}
 
 bool wallFxRead(const char* path, WallFx& fx) {
   fx = {};

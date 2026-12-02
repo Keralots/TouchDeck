@@ -877,46 +877,6 @@
                   </div>
                 </div>
                 <div class="card">
-                  <h2 class="card-title">Photo effects</h2>
-                  <p class="field-hint">
-                    Moving details stored in the picture itself (Glass), drawn only between the tiles. Only pictures
-                    that carry effects move; a downloaded picture keeps them for another deck.
-                  </p>
-                  <p class="field-hint" id="pfxTarget" role="status"></p>
-                    <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxGlow" /><span class="check-box"></span
-                      ><span class="check-text"><strong>Glow points pulse</strong></span></label
-                    >
-                    <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxSparks" /><span class="check-box"></span
-                      ><span class="check-text"><strong>Paint sparks</strong></span></label
-                    >
-                    <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxEmbers" /><span class="check-box"></span
-                      ><span class="check-text"><strong>Rising embers</strong></span></label
-                    >
-                    <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxSmoke" /><span class="check-box"></span
-                      ><span class="check-text"><strong>Drifting smoke</strong></span></label
-                    >
-                    <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxGlitch" /><span class="check-box"></span
-                      ><span class="check-text"><strong>Rare glitch</strong></span></label
-                    >
-                  <div class="field">
-                    <label class="field-label" for="photoGlow">Glow points</label>
-                    <input type="text" id="photoGlow" maxlength="63" placeholder="49.5,35.2,2.4;36.6,77.3,4.3" />
-                    <p class="field-hint" data-tip>
-                      Up to four points, "x,y,r" separated by ";". Position and radius in % of the picture width
-                      (y in % of its height).
-                    </p>
-                  </div>
-                  <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px">
-                    <button type="button" class="btn" id="pfxSave">Save to picture</button
-                    ><a class="btn" id="pfxDownload" download>Download picture</a>
-                  </div>
-                </div>
-                <div class="card">
                   <h2 class="card-title">How often they change</h2>
                   <div class="wall-when">
                     <div class="subcard">
@@ -1071,9 +1031,153 @@
                     ></div>
                     <button type="button" class="btn hidden" id="wallMore_p">Show more</button>
                     <div id="wallErrors_p" role="status" class="field-hint"></div>
-                  </section>
-                </div>
+                      </div>
               </form>
+              <div class="card hidden" id="pfxCard">
+                <h2 class="card-title">Photo effects</h2>
+                <p class="field-hint">
+                  Moving details stored in the picture itself (Glass), drawn only between the tiles. A downloaded
+                  picture keeps them for another deck.
+                </p>
+                <p class="field-hint" id="pfxTarget" role="status"></p>
+                <div class="grid-2 pfx-layers">
+                    <div class="subcard pfx-layer">
+                      <div class="pfx-head">
+                        <label class="check-row standalone"
+                          ><input type="checkbox" id="pfxGlow" /><span class="check-box"></span
+                          ><span class="check-text"><strong>Glow points pulse</strong></span></label
+                        ><input type="color" id="pfxCol0" aria-label="Glow points pulse colour" />
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxAmt0">Strength</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxAmt0" min="10" max="300" step="10" /><span class="range-val" id="pfxAmt0Val"
+                            >--</span
+                          >
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxSpd0">Pulse speed</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxSpd0" min="10" max="300" step="10" /><span class="range-val" id="pfxSpd0Val"
+                            >--</span
+                          >
+                        </div>
+                      </div>
+                    </div>
+                    <div class="subcard pfx-layer">
+                      <div class="pfx-head">
+                        <label class="check-row standalone"
+                          ><input type="checkbox" id="pfxSparks" /><span class="check-box"></span
+                          ><span class="check-text"><strong>Paint sparks</strong></span></label
+                        ><input type="color" id="pfxCol1" aria-label="Paint sparks colour" />
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxAmt1">Amount</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxAmt1" min="10" max="300" step="10" /><span class="range-val" id="pfxAmt1Val"
+                            >--</span
+                          >
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxSpd1">Speed</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxSpd1" min="10" max="300" step="10" /><span class="range-val" id="pfxSpd1Val"
+                            >--</span
+                          >
+                        </div>
+                      </div>
+                    </div>
+                    <div class="subcard pfx-layer">
+                      <div class="pfx-head">
+                        <label class="check-row standalone"
+                          ><input type="checkbox" id="pfxEmbers" /><span class="check-box"></span
+                          ><span class="check-text"><strong>Rising embers</strong></span></label
+                        ><input type="color" id="pfxCol2" aria-label="Rising embers colour" />
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxAmt2">Amount</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxAmt2" min="10" max="300" step="10" /><span class="range-val" id="pfxAmt2Val"
+                            >--</span
+                          >
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxSpd2">Rise speed</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxSpd2" min="10" max="300" step="10" /><span class="range-val" id="pfxSpd2Val"
+                            >--</span
+                          >
+                        </div>
+                      </div>
+                    </div>
+                    <div class="subcard pfx-layer">
+                      <div class="pfx-head">
+                        <label class="check-row standalone"
+                          ><input type="checkbox" id="pfxSmoke" /><span class="check-box"></span
+                          ><span class="check-text"><strong>Drifting smoke</strong></span></label
+                        ><input type="color" id="pfxCol3" aria-label="Drifting smoke colour" />
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxAmt3">Density</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxAmt3" min="10" max="300" step="10" /><span class="range-val" id="pfxAmt3Val"
+                            >--</span
+                          >
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxSpd3">Drift speed</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxSpd3" min="10" max="300" step="10" /><span class="range-val" id="pfxSpd3Val"
+                            >--</span
+                          >
+                        </div>
+                      </div>
+                    </div>
+                    <div class="subcard pfx-layer">
+                      <div class="pfx-head">
+                        <label class="check-row standalone"
+                          ><input type="checkbox" id="pfxGlitch" /><span class="check-box"></span
+                          ><span class="check-text"><strong>Rare glitch</strong></span></label
+                        >
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxAmt4">Strength</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxAmt4" min="10" max="300" step="10" /><span class="range-val" id="pfxAmt4Val"
+                            >--</span
+                          >
+                        </div>
+                        <p class="field-hint" data-tip>Rows of the picture that slide while a glitch runs. It costs frame time: at 100 % a glitch frame takes about 11-14 ms on the 7-inch deck, and the cost grows with the strength. Above 100 % the deck may skip frames during a glitch.</p>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="pfxSpd4">How often</label>
+                        <div class="range-row">
+                          <input type="range" id="pfxSpd4" min="10" max="300" step="10" /><span class="range-val" id="pfxSpd4Val"
+                            >--</span
+                          >
+                        </div>
+                        <p class="field-hint" data-tip>100 % = one glitch every 6-14 s.</p>
+                      </div>
+                    </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="photoGlow">Glow points</label>
+                  <input type="text" id="photoGlow" maxlength="63" placeholder="49.5,35.2,2.4;36.6,77.3,4.3" />
+                  <p class="field-hint" data-tip>
+                    Up to four points, "x,y,r" separated by ";". Position and radius in % of the picture width
+                    (y in % of its height).
+                  </p>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px">
+                  <button type="button" class="btn" id="pfxSave">Save to picture</button
+                  ><button type="button" class="btn" id="pfxDefaults">Default look</button
+                  ><a class="btn" id="pfxDownload" download>Download picture</a>
+                </div>
+              </div>
             </section>
 
             <section class="page" data-page="light">

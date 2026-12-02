@@ -1634,7 +1634,8 @@
       if (b[at + 1] === 0xea && PFX_SIG.every((v, i) => b[at + 4 + i] === v)) {
         try {
           const j = JSON.parse(new TextDecoder().decode(b.subarray(at + 4 + PFX_SIG.length, at + 2 + len)));
-          return { fx: (j.fx | 0) & 31, glow: String(j.glow || "") };
+          if (!j || typeof j !== "object") return null;
+          return { ...j, fx: (j.fx | 0) & 31, glow: String(j.glow || "") };
         } catch {
           return null;
         }
@@ -1644,31 +1645,64 @@
     return null;
   }
   function pfxSegment(fx) {
-    const js = new TextEncoder().encode(JSON.stringify({ v: 1, fx: fx.fx, glow: fx.glow }));
+    const js = new TextEncoder().encode(JSON.stringify({ ...fx, v: 1 }));
     const len = 2 + PFX_SIG.length + js.length;
     return new Uint8Array([0xff, 0xea, len >> 8, len & 255, ...PFX_SIG, ...js]);
   }
-  /* The effects card edits the one selected picture, else the own picture on screen. */
-  const PFX_IDS = ["pfxGlow", "pfxSparks", "pfxEmbers", "pfxSmoke", "pfxGlitch"];
-  let pfxKey = "",
+  /* The effects card edits the one selected picture, else the own picture on screen. It shows only
+   for a picture that carries effects, or always with ?fx in the address (to give a picture effects). */
+  const PFX_IDS = ["pfxGlow", "pfxSparks", "pfxEmbers", "pfxSmoke", "pfxGlitch"],
+    PFX_COL = ["78c8ff", "ff28c8", "6ebeff", "285fd2"],
+    pfxAuthor = new URLSearchParams(location.search).has("fx");
+  let pfxKey = null,
     pfxPick = null;
   function pfxTarget() {
     for (const o of ["l", "p"])
       if (walls[o].selected.size === 1) return { o, n: [...walls[o].selected][0] };
-    const s = (config && config.screen) || { w: 480, h: 320 },
-      o = s.w >= s.h ? "l" : "p",
+    /* Same rule as the deck editor: an odd rotation is landscape. */
+    const o = config && config.display && config.display.rotation % 2 === 0 ? "p" : "l",
       cur = walls[o].current || "";
     return cur && !cur.startsWith("b/") && walls[o].files.some((f) => f.n === cur) ? { o, n: cur } : null;
   }
   function pfxQuery(t) {
     return "walls/fx?o=" + t.o + "&gallery=" + wallGallery() + "&n=" + encodeURIComponent(t.n);
   }
+  function pfxRange(id, v) {
+    setVal(id, v);
+    $(id + "Val").textContent = $(id).value + "%";
+  }
+  function pfxFill(j) {
+    PFX_IDS.forEach((id, i) => {
+      setCheck(id, (j.fx >> i) & 1);
+      pfxRange("pfxAmt" + i, (j.amt && j.amt[i]) || 100);
+      pfxRange("pfxSpd" + i, (j.spd && j.spd[i]) || 100);
+    });
+    PFX_COL.forEach((c, i) => setVal("pfxCol" + i, "#" + ((j.col && j.col[i]) || c)));
+    setVal("photoGlow", j.glow || "");
+  }
+  function pfxRead() {
+    const j = {
+      fx: PFX_IDS.reduce((m, id, i) => m | ($(id).checked ? 1 << i : 0), 0),
+      glow: $("photoGlow").value.trim(),
+      col: PFX_COL.map((c, i) => $("pfxCol" + i).value.replace("#", "").toLowerCase()),
+      amt: PFX_IDS.map((id, i) => Number($("pfxAmt" + i).value)),
+      spd: PFX_IDS.map((id, i) => Number($("pfxSpd" + i).value)),
+    };
+    return j;
+  }
+  PFX_IDS.forEach((id, i) =>
+    ["pfxAmt", "pfxSpd"].forEach((k) =>
+      $(k + i).addEventListener("input", () => ($(k + i + "Val").textContent = $(k + i).value + "%")),
+    ),
+  );
+  $("pfxDefaults").onclick = () => pfxFill({ fx: pfxRead().fx, glow: $("photoGlow").value });
   async function pfxSync() {
     const t = wallGallery() === "b" ? null : pfxTarget(),
       key = t ? t.o + wallGallery() + t.n : "";
     if (key === pfxKey) return;
     pfxKey = key;
     pfxPick = t;
+    $("pfxCard").classList.toggle("hidden", !pfxAuthor);
     $("pfxSave").disabled = !t;
     $("pfxDownload").classList.toggle("hidden", !t);
     if (!t) {
@@ -1682,8 +1716,8 @@
     try {
       const j = await wallApi(pfxQuery(t));
       if (pfxPick !== t) return;
-      PFX_IDS.forEach((id, i) => setCheck(id, (j.fx >> i) & 1));
-      setVal("photoGlow", j.glow || "");
+      pfxFill(j);
+      $("pfxCard").classList.toggle("hidden", !pfxAuthor && !j.fx);
       $("pfxTarget").textContent = "Picture: " + t.n + (j.fx ? "" : " - no effects yet");
     } catch (e) {
       $("pfxTarget").textContent = "Picture: " + t.n + " - " + e.message;
@@ -1692,12 +1726,12 @@
   $("pfxSave").onclick = async () => {
     const t = pfxPick;
     if (!t) return;
-    const fx = PFX_IDS.reduce((m, id, i) => m | ($(id).checked ? 1 << i : 0), 0);
+    const j = pfxRead();
     $("pfxSave").disabled = true;
     try {
-      await wallApi(pfxQuery(t) + "&fx=" + fx + "&glow=" + encodeURIComponent($("photoGlow").value.trim()), "POST");
-      showToast(fx ? "Effects saved in " + t.n : "Effects removed from " + t.n);
-      $("pfxTarget").textContent = "Picture: " + t.n + (fx ? "" : " - no effects yet");
+      await wallApi(pfxQuery(t) + "&cfg=" + encodeURIComponent(JSON.stringify(j)), "POST");
+      showToast(j.fx ? "Effects saved in " + t.n : "Effects removed from " + t.n);
+      $("pfxTarget").textContent = "Picture: " + t.n + (j.fx ? "" : " - no effects yet");
     } catch (e) {
       showToast(e.message, true);
     } finally {
