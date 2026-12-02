@@ -201,8 +201,6 @@ void defaultDisplaySettings(DisplaySettings& ds) {
   ds.wallDaily        = false;
   ds.wallSource       = 0;
   ds.wallFollow       = true;
-  ds.photoFx          = 0;
-  ds.photoGlow[0]     = 0;
   ds.nightWall        = 0;
   ds.nightBy          = 0;
   ds.nightFromMin     = 19 * 60;
@@ -307,8 +305,6 @@ void loadSettings() {
                                                : prefs.getBool("wdaily", false) ? 1 : 0;
   dispSettings.wallDaily = wallSourceDaily(dispSettings.wallSource);
   dispSettings.wallFollow = prefs.getBool("wfollow", true);
-  dispSettings.photoFx = prefs.getUChar("pfx", 0) & 31;
-  prefs.getString("pglow", dispSettings.photoGlow, sizeof(dispSettings.photoGlow));
   dispSettings.nightWall = min<uint8_t>(prefs.getUChar("wnight", 0), 6);
   dispSettings.nightBy = min<uint8_t>(prefs.getUChar("wnby", 0), 1);
   dispSettings.nightFromMin = min<uint16_t>(prefs.getUShort("wnfrom", 19 * 60), 1439);
@@ -468,8 +464,6 @@ void saveSettings() {
   prefs.putBool("wdaily", wallSourceDaily(dispSettings.wallSource));
   prefs.putUChar("wsrc", dispSettings.wallSource);
   prefs.putBool("wfollow", dispSettings.wallFollow);
-  prefs.putUChar("pfx", dispSettings.photoFx);
-  prefs.putString("pglow", dispSettings.photoGlow);
   prefs.putUChar("wnight", dispSettings.nightWall);
   prefs.putUChar("wnby", dispSettings.nightBy);
   prefs.putUShort("wnfrom", dispSettings.nightFromMin);

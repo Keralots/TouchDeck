@@ -878,35 +878,42 @@
                 </div>
                 <div class="card">
                   <h2 class="card-title">Photo effects</h2>
-                  <input type="hidden" name="photoFxForm" value="1" />
-                  <p class="field-hint">Moving details on your own pictures (Glass), drawn only between the tiles.</p>
+                  <p class="field-hint">
+                    Moving details stored in the picture itself (Glass), drawn only between the tiles. Only pictures
+                    that carry effects move; a downloaded picture keeps them for another deck.
+                  </p>
+                  <p class="field-hint" id="pfxTarget" role="status"></p>
                     <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxGlow" name="pfxGlow" /><span class="check-box"></span
+                      ><input type="checkbox" id="pfxGlow" /><span class="check-box"></span
                       ><span class="check-text"><strong>Glow points pulse</strong></span></label
                     >
                     <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxSparks" name="pfxSparks" /><span class="check-box"></span
+                      ><input type="checkbox" id="pfxSparks" /><span class="check-box"></span
                       ><span class="check-text"><strong>Paint sparks</strong></span></label
                     >
                     <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxEmbers" name="pfxEmbers" /><span class="check-box"></span
+                      ><input type="checkbox" id="pfxEmbers" /><span class="check-box"></span
                       ><span class="check-text"><strong>Rising embers</strong></span></label
                     >
                     <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxSmoke" name="pfxSmoke" /><span class="check-box"></span
+                      ><input type="checkbox" id="pfxSmoke" /><span class="check-box"></span
                       ><span class="check-text"><strong>Drifting smoke</strong></span></label
                     >
                     <label class="check-row standalone"
-                      ><input type="checkbox" id="pfxGlitch" name="pfxGlitch" /><span class="check-box"></span
+                      ><input type="checkbox" id="pfxGlitch" /><span class="check-box"></span
                       ><span class="check-text"><strong>Rare glitch</strong></span></label
                     >
                   <div class="field">
                     <label class="field-label" for="photoGlow">Glow points</label>
-                    <input type="text" id="photoGlow" name="photoGlow" maxlength="63" placeholder="49.5,35.2,2.4;36.6,77.3,4.3" />
+                    <input type="text" id="photoGlow" maxlength="63" placeholder="49.5,35.2,2.4;36.6,77.3,4.3" />
                     <p class="field-hint" data-tip>
                       Up to four points, "x,y,r" separated by ";". Position and radius in % of the picture width
                       (y in % of its height).
                     </p>
+                  </div>
+                  <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px">
+                    <button type="button" class="btn" id="pfxSave">Save to picture</button
+                    ><a class="btn" id="pfxDownload" download>Download picture</a>
                   </div>
                 </div>
                 <div class="card">
