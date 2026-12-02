@@ -18,6 +18,7 @@
 // A PC metric tile: { "type": "metric", "metric": <companion id>,
 //   "pc": "<companion pc_id>" (optional, default the first known PC),
 //   "style": "number" | "chart" | "bar", "scaleMax": 0 (= by unit) }.
+// "pc": "@deck" shows the deck's own readings (ids in device_metrics.h).
 //
 // A sensor tile: { "type": "sensor", "entity": "sensor.temperature",
 //   "style": "number" | "chart", "hours": 24 (1..168),

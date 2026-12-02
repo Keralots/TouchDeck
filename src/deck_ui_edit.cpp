@@ -590,7 +590,7 @@ String edTileName(const TileDef& d) {
   for (const TileRt& r : s_tiles)
     if (r.def == &d && r.name && *lv_label_get_text(r.name)) return lv_label_get_text(r.name);
   if (d.type != TILE_METRIC || d.label.length()) return tileLabel(d);
-  const PcMetric* m = pcMetricFind(pcSource(d.pc), d.metric);
+  const PcMetric* m = pcMetricFind(metricSource(d), d.metric);
   if (m) return m->name;
   char b[40];
   snprintf(b, sizeof(b), tx(L_ED_PC_METRIC), (int)d.metric);

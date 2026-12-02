@@ -345,6 +345,7 @@ bool copyHistoryChart(const TileDef& d, uint8_t hours, uint32_t& version, lv_obj
 void applySensorHistory(TileRt& r);
 String prettyState(const String& domain, const HaEntity& e, int8_t decimals = -1);
 void formatReading(float v, char* out, size_t n);
+bool formatDuration(float v, const String& unit, char* out, size_t n);
 void formatValue(float v, int8_t decimals, char* out, size_t n);
 String formatTemp(float v);
 String climateWord(const String& s);
@@ -608,6 +609,8 @@ bool sparkRender(TileRt& r, uint32_t now, bool ease, uint32_t dtMs);
 void sparkDrawEvent(lv_event_t* e);
 void sparkSizeEvent(lv_event_t* e);
 bool applyPcToTile(TileRt& r);  // true when the tile changed
+// A metric tile's source: the deck itself for "pc": "@deck", else a PC.
+const PcSource* metricSource(const TileDef& d);
 lv_obj_t* makeRows(lv_obj_t* t, const TileDef& d);
 lv_obj_t* makeDetail(lv_obj_t* t, const TileDef& d);
 void makeMetricContent(TileRt& r, lv_obj_t* t);

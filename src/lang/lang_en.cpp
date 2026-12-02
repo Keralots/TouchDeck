@@ -184,6 +184,7 @@ static const LangEntry kEn[] = {
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},  // a PC's name
   {L_MEDIA_NEXT, "Next: %s"},       // the next track
+  {L_UPTIME, "Uptime"},             // the deck's own metric tile
   {L_AG_LISTENING, "Listening"},
   {L_AG_THINKING, "Thinking"},
   {L_AG_SPEAKING, "Speaking"},

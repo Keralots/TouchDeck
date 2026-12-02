@@ -182,6 +182,7 @@ static const LangEntry kDe[] = {
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},
   {L_MEDIA_NEXT, "Danach: %s"},
+  {L_UPTIME, "Laufzeit"},
   {L_AG_LISTENING, "Hört zu"},
   {L_AG_THINKING, "Denkt nach"},
   {L_AG_SPEAKING, "Spricht"},

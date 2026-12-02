@@ -13,6 +13,7 @@
 #include "wifi_manager.h"
 #include "web_server.h"
 #include "pc_metrics.h"
+#include "device_metrics.h"
 #include "led.h"
 #include "haptic.h"
 #include "deck_tof.h"
@@ -92,6 +93,7 @@ void loop() {
   deckPerfWebUs = micros() - t;
   t = micros();
   pcMetricsHandle();
+  deviceMetricsTick();
   deckPerfPcUs = micros() - t;
 
   // Finish boot/connect transitions.
