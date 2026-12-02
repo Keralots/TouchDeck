@@ -1609,14 +1609,16 @@
       const fx = await pfxFromFile(file);
       if (!fx) return blob;
       const at = (v, from, off, to) => Math.round(((v / 100) * from * scale + off) / to * 1000) / 10;
-      fx.glow = (fx.glow || "")
+      const pts = (fx.glow || "")
         .split(";")
         .map((p) => p.split(",").map(Number))
         .filter((p) => p.length === 3 && p.every(Number.isFinite))
         .map(([x, y, r]) =>
           [at(x, img.width, (c.width - w) / 2, c.width), at(y, img.height, (c.height - h) / 2, c.height),
-           at(r, img.width, 0, c.width)].join(","))
-        .join(";");
+           at(r, img.width, 0, c.width)].join(","));
+      /* The deck keeps 63 characters: drop whole points rather than cut one. */
+      while (pts.join(";").length > 63) pts.pop();
+      fx.glow = pts.join(";");
       const bytes = new Uint8Array(await blob.arrayBuffer());
       return new Blob([bytes.subarray(0, 2), pfxSegment(fx), bytes.subarray(2)], { type: "image/jpeg" });
     } finally {
@@ -1645,7 +1647,13 @@
     return null;
   }
   function pfxSegment(fx) {
-    const js = new TextEncoder().encode(JSON.stringify({ ...fx, v: 1 }));
+    /* The deck reads at most 512 bytes (TDFX signature + JSON): keys it does not know go first. */
+    let js = new TextEncoder().encode(JSON.stringify({ ...fx, v: 1 }));
+    if (js.length > 507) {
+      const { fx: layers, glow, col, amt, spd } = fx;
+      js = new TextEncoder().encode(JSON.stringify({ v: 1, fx: layers, glow, col, amt, spd }));
+    }
+    if (js.length > 507) throw new Error("photo effects too large to keep");
     const len = 2 + PFX_SIG.length + js.length;
     return new Uint8Array([0xff, 0xea, len >> 8, len & 255, ...PFX_SIG, ...js]);
   }
@@ -1655,7 +1663,8 @@
     PFX_COL = ["78c8ff", "ff28c8", "6ebeff", "285fd2"],
     pfxAuthor = new URLSearchParams(location.search).has("fx");
   let pfxKey = null,
-    pfxPick = null;
+    pfxPick = null,
+    pfxLoaded = null; /* the target whose settings fill the card; Save waits for it */
   function pfxTarget() {
     for (const o of ["l", "p"])
       if (walls[o].selected.size === 1) return { o, n: [...walls[o].selected][0] };
@@ -1702,8 +1711,9 @@
     if (key === pfxKey) return;
     pfxKey = key;
     pfxPick = t;
+    pfxLoaded = null;
     $("pfxCard").classList.toggle("hidden", !pfxAuthor);
-    $("pfxSave").disabled = !t;
+    $("pfxSave").disabled = true;
     $("pfxDownload").classList.toggle("hidden", !t);
     if (!t) {
       $("pfxTarget").textContent = "Select one of your pictures in the gallery to give it effects.";
@@ -1717,6 +1727,8 @@
       const j = await wallApi(pfxQuery(t));
       if (pfxPick !== t) return;
       pfxFill(j);
+      pfxLoaded = t;
+      $("pfxSave").disabled = false;
       $("pfxCard").classList.toggle("hidden", !pfxAuthor && !j.fx);
       $("pfxTarget").textContent = "Picture: " + t.n + (j.fx ? "" : " - no effects yet");
     } catch (e) {
@@ -1725,7 +1737,7 @@
   }
   $("pfxSave").onclick = async () => {
     const t = pfxPick;
-    if (!t) return;
+    if (!t || pfxLoaded !== t) return;
     const j = pfxRead();
     $("pfxSave").disabled = true;
     try {
@@ -1735,7 +1747,7 @@
     } catch (e) {
       showToast(e.message, true);
     } finally {
-      $("pfxSave").disabled = false;
+      $("pfxSave").disabled = pfxLoaded !== pfxPick;
     }
   };
   async function wallBatch(o, files) {

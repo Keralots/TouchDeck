@@ -792,7 +792,9 @@ void parseGlows(const char* cfg) {
   const char* s = cfg;
   while (*s && (int)PH.glows.size() < MAX_GLOWS) {
     float x, y, r;
-    if (sscanf(s, "%f,%f,%f", &x, &y, &r) == 3 && r > 0) {
+    // Bounded: the map is (4.4 r + 1)^2 bytes, r in % of the width (8 % = 130 KB on the 7B).
+    if (sscanf(s, "%f,%f,%f", &x, &y, &r) == 3 && r > 0 && r <= 8 && x >= -50 && x <= 150 && y >= -50 &&
+        y <= 150) {
       Glow g = {x * L.w / 100, y * L.h / 100, r * L.w / 100, 0, {}, {}};
       const int R = (int)ceilf(g.r * 2.2f);
       g.box = {(int32_t)g.x - R, (int32_t)g.y - R, (int32_t)g.x + R, (int32_t)g.y + R};
@@ -834,12 +836,11 @@ bool photoStart(uint32_t ms) {
   if (PH.base && PH.gen == wallGeneration() && PH.w == L.w && PH.h == L.h && PH.cfg == fx) {
     PH.lastMs = ms;
     for (Puff& p : PH.puffs) p.at = ms;
-    // A stop can cut a compose short: the puffs go in again too, a few px wider for a half-moved one.
-    clearCompose();
+    // The glass went back to the plain picture: everything in base goes in again, after any queued work.
     for (Glow& g : PH.glows)
       if (PH.fx & PFX_GLOW) queueCompose(g.box);
     for (Puff& p : PH.puffs)
-      if (p.r > 0) queueCompose({p.box.x1 - 4, p.box.y1 - 4, p.box.x2 + 4, p.box.y2 + 4});
+      if (p.r > 0) queueCompose(p.box);
     return true;
   }
   photoFree();
@@ -1026,8 +1027,8 @@ void photoFrame(uint32_t ms) {
 }
 
 // Ends the moving layer; base and maps stay for the next page (photoFree drops them).
+// Pending slow-layer work stays queued: the base may hold half of it, the next start finishes it.
 void photoStop() {
-  clearCompose();
   PH.sparks.clear();
   PH.embers.clear();
   PH.nSlices = 0;
@@ -1044,6 +1045,7 @@ void restoreAll() {
       invalidate(a);
     };
     for (const Glow& g : PH.glows) back(g.box);
+    for (const lv_area_t& a : PH.shown) back(a);
     for (const Puff& p : PH.puffs)
       if (p.r > 0) back(p.box);
     for (Mote& m : PH.sparks)
@@ -1109,7 +1111,7 @@ void liveTick() {
   if (scene >= 0 && !s_fx) scene = -1;
   if (scene < 0 && showing && pfx && wallPhotoLive(dim)) scene = SCENE_PHOTO;
   if (scene < 0) {
-    if (L.page >= 0 && (!showing || !stillOurs())) stop();
+    if (L.page >= 0 && (!showing || !stillOurs() || L.scene == SCENE_PHOTO)) stop();
     // A swipe also lands here: keep base for the next page unless the picture or the setting went.
     if (L.page < 0 && PH.base && (!pfx || PH.gen != wallGeneration())) photoFree();
     return;

@@ -3,6 +3,7 @@
 #include <src/misc/cache/instance/lv_image_cache.h>
 #include "deck_art.h"
 #include "deck_config.h"
+#include "deck_daily.h"
 #include "deck_panel.h"
 #include "deck_weather.h"
 #include <LittleFS.h>
@@ -736,7 +737,8 @@ int wallLiveScene(ArtTime& at, int& dimPct) {
 const WallFx& wallPhotoFx() { return s_photoFx; }
 
 bool wallFxWrite(bool portrait, const String& name, const WallFx& fx) {
-  if (wallBusy() || wallArtIndex(name) >= 0) return false;
+  // A daily download may evict the picture while it is rewritten.
+  if (wallBusy() || dailyRunning() || wallArtIndex(name) >= 0) return false;
   const String path = wallGalleryPath(portrait, name);
   if (!wallFxRewrite(path.c_str(), fx)) return false;
   // The picture on screen: its effects change at once, no reload.
@@ -840,6 +842,7 @@ WallFiles wallFiles(bool portrait) {
 }
 
 WallFiles wallFrameFiles(bool portrait) {
+  if (!presenceSettings.frameSource) return wallFiles(portrait);  // as the wallpaper, legacy picture rule included
   const uint8_t source = wallFrameSource();
   if (source == 3) return wallArtFiles();
   WallFiles files;

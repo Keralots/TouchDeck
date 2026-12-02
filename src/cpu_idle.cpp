@@ -1,36 +1,18 @@
-// Bench hook: CPU busy % per core, from the time the idle task spends in its hook loop.
+// Bench hook: CPU busy % per core, from the idle tasks' run-time counters (as device metrics).
 #include <Arduino.h>
-#include "esp_freertos_hooks.h"
-#include "esp_cpu.h"
-
-namespace {
-volatile uint32_t s_last[2], s_idle[2];
-
-// Returning false keeps the idle task looping here, so gaps between calls are other work.
-template <int C>
-bool idleHook() {
-  const uint32_t now = esp_cpu_get_cycle_count(), d = now - s_last[C];
-  s_last[C] = now;
-  if (d < 4000) s_idle[C] += d;
-  return false;
-}
-}  // namespace
+#include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <freertos/idf_additions.h>
 
 // Busy % of each core since the previous call; the first call starts counting.
 void cpuBusy(float out[2]) {
-  static bool on = false;
-  static uint32_t t0, idle0[2];
-  if (!on) {
-    esp_register_freertos_idle_hook_for_cpu(idleHook<0>, 0);
-    esp_register_freertos_idle_hook_for_cpu(idleHook<1>, 1);
-    on = true;
-  }
-  const uint32_t now = micros(), us = now - t0;
-  const float cyc = (float)us * getCpuFrequencyMhz();
+  static uint32_t wall0 = 0, idle0[2] = {};
+  const uint32_t wall = (uint32_t)esp_timer_get_time();
   for (int c = 0; c < 2; c++) {
-    const uint32_t i = s_idle[c];
-    out[c] = us && t0 ? 100.0f * (1 - (i - idle0[c]) / cyc) : 0;
-    idle0[c] = i;
+    const uint32_t idle = ulTaskGetIdleRunTimeCounterForCore(c);
+    out[c] = wall0 && wall != wall0 ? constrain(100.0f * (1.0f - (float)(idle - idle0[c]) / (wall - wall0)), 0.0f, 100.0f) : 0;
+    idle0[c] = idle;
   }
-  t0 = now;
+  wall0 = wall;
 }

@@ -124,14 +124,32 @@ bool wallFxRewrite(const char* path, const WallFx& fx) {
     at += 2 + len;
   }
   if (ok) ok = out.write(src + at, n - at) == n - at;
+  const size_t want = ok ? out.position() : 0;
   free(src);
   if (out) out.close();
+  // close() reports nothing: read the size back before the picture is replaced.
+  if (ok) {
+    File chk = wallFs().open(tmp, "r");
+    ok = chk && chk.size() == want;
+  }
   if (!ok) {
     wallFs().remove(tmp);
     return false;
   }
-  wallFs().remove(path);
-  return wallFs().rename(tmp, path);
+  // FAT cannot rename over a file: the old one steps aside first and comes back on failure.
+  const String old = String(path) + ".old";
+  wallFs().remove(old);
+  if (!wallFs().rename(path, old)) {
+    wallFs().remove(tmp);
+    return false;
+  }
+  if (!wallFs().rename(tmp, path)) {
+    wallFs().rename(old, path);
+    wallFs().remove(tmp);
+    return false;
+  }
+  wallFs().remove(old);
+  return true;
 }
 
 }  // namespace deck
