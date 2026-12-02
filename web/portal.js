@@ -775,6 +775,7 @@
     setVal("sleepMin", p.sleep || 0);
     setVal("sleepMode", p.frame ? "frame" : p.dim ? "dim" : "off");
     setVal("frameEvery", p.frameEvery || 5);
+    setVal("frameSource", p.frameSource || 0);
     setCheck("frameClock", p.frameClock !== false);
     setCheck("frameAnim", p.frameAnim !== false);
     setVal("sleepDim", p.dim || 10);

@@ -176,6 +176,7 @@ static void presenceJson(JsonObject out) {
   out["frameEvery"] = presenceSettings.frameEvery;
   out["frameClock"] = presenceSettings.frameClock;
   out["frameAnim"] = presenceSettings.frameAnim;
+  out["frameSource"] = presenceSettings.frameSource;
   out["pc"] = presenceSettings.pc;
   out["printing"] = presenceSettings.printing;
   out["nightWake"] = presenceSettings.nightWake;
@@ -1136,6 +1137,7 @@ static void handleConfigImport() {
     if (!presence["frame"].isNull()) READ_BOOL(presence, "frame", nextPresence.frame);
     if (!presence["frameClock"].isNull()) READ_BOOL(presence, "frameClock", nextPresence.frameClock);
     if (!presence["frameAnim"].isNull()) READ_BOOL(presence, "frameAnim", nextPresence.frameAnim);
+    if (!presence["frameSource"].isNull()) READ_INT(presence, "frameSource", 0, 4, nextPresence.frameSource, uint8_t);
     if (!presence["nightWake"].isNull()) READ_BOOL(presence, "nightWake", nextPresence.nightWake);
     if (!presence["nightWakeLevel"].isNull())
       READ_INT(presence, "nightWakeLevel", 0, 255, nextPresence.nightWakeLevel, uint8_t);
@@ -1253,6 +1255,7 @@ static void handleSaveLight() {
   nextPresence.frameEvery = presenceSettings.frameEvery;
   nextPresence.frameClock = presenceSettings.frameClock;
   nextPresence.frameAnim = presenceSettings.frameAnim;
+  nextPresence.frameSource = presenceSettings.frameSource;
   nextPresence.sleepMin = (uint16_t)clampedArg("sleepMin", presenceSettings.sleepMin, 0, 1440);
   nextPresence.dimPct = server.arg("sleepMode") == "dim" ? (uint8_t)clampedArg("sleepDim", 10, 1, 100) : 0;
   nextPresence.pc = server.hasArg("presencePc");
@@ -1940,6 +1943,7 @@ static void handleSaveWallpapers() {
     presenceSettings.frameEvery = frameEvery;
     presenceSettings.frameClock = server.hasArg("frameClock");
     presenceSettings.frameAnim = server.hasArg("frameAnim");
+    if (server.hasArg("frameSource")) presenceSettings.frameSource = (uint8_t)clampedArg("frameSource", 0, 0, 4);
   }
   dispSettings.dailyMax = dailyMax;
   deck::wallInvalidateJobs();

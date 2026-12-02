@@ -767,7 +767,12 @@ String WallFile::name() const {
 }
 
 uint8_t wallSource() { loadSource(); return s_source; }
-bool wallDaily() { return wallSource() == 1 || wallSource() == 2; }
+uint8_t wallFrameSource() { return presenceSettings.frameSource ? presenceSettings.frameSource - 1 : wallSource(); }
+// Downloads run while the wallpaper or the photo frame shows daily pictures.
+bool wallDaily() {
+  return wallSource() == 1 || wallSource() == 2 ||
+         (presenceSettings.frame && (wallFrameSource() == 1 || wallFrameSource() == 2));
+}
 
 void wallSetSource(uint8_t source) {
   loadSource();
@@ -814,6 +819,25 @@ WallFiles wallFiles(bool portrait) {
   if (files.empty() && !(deckFsReady() && LittleFS.exists(wallPath(screenW(portrait), screenH(portrait)))))
     return wallArtFiles();
   return files;
+}
+
+WallFiles wallFrameFiles(bool portrait) {
+  const uint8_t source = wallFrameSource();
+  if (source == 3) return wallArtFiles();
+  WallFiles files;
+  for (int daily = 0; daily < 2; daily++) {
+    if ((daily && source == 0) || (!daily && source == 1)) continue;
+    auto part = wallListDir(wallDir(portrait, daily));
+    for (auto& f : part) {
+      f.id = (uint32_t)f.id | (uint64_t)daily << 32;
+      f.qualified = true;
+    }
+    files.insert(files.end(), part.begin(), part.end());
+  }
+  std::sort(files.begin(), files.end(), [](const WallFile& a, const WallFile& b) {
+    return (a.id >> 32) != (b.id >> 32) ? (a.id >> 32) > (b.id >> 32) : a.id < b.id;
+  });
+  return files.empty() ? wallArtFiles() : files;
 }
 
 String wallCurrent(bool portrait) { initGallery(portrait); return s_current[portrait]; }

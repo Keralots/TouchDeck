@@ -67,7 +67,7 @@ void loadJob() {
 
 bool requestPicture() {
   if (loadState() != LOAD_IDLE || s_next) return false;
-  const auto files = wallFiles(s_width < s_height);
+  const auto files = wallFrameFiles(s_width < s_height);
   if (files.empty()) { s_error = "empty gallery"; return false; }
   size_t index = 0;
   if (dispSettings.wallOrder && files.size() > 1) {
@@ -85,7 +85,7 @@ bool requestPicture() {
       if (files[i].name() > s_name) { index = i; break; }
   }
   s_nextName = files[index].name();
-  wallProtect(s_width < s_height, 3, wallSource() == 1 && wallValidName(s_nextName) ? "d/" + s_nextName : s_nextName);
+  wallProtect(s_width < s_height, 3, s_nextName);
   LoadJob job = {};
   strlcpy(job.path, wallGalleryPath(s_width < s_height, s_nextName).c_str(), sizeof(job.path));
   job.w = s_width;
@@ -286,7 +286,7 @@ void recordAnimation(const PanelStats& stats, bool cancelled) {
 
 void shown() {
   s_name = s_nextName;
-  wallProtect(s_width < s_height, 2, wallSource() == 1 && wallValidName(s_name) ? "d/" + s_name : s_name);
+  wallProtect(s_width < s_height, 2, s_name);
   wallProtect(s_width < s_height, 3, "");
   if (std::find(s_shown.begin(), s_shown.end(), wallId(s_name)) == s_shown.end())
     s_shown.push_back(wallId(s_name));
@@ -329,7 +329,7 @@ bool enter() {
   freePageImages();
   s_width = logicalW();
   s_height = logicalH();
-  s_source = wallSource();
+  s_source = wallFrameSource();
   s_galleryCheck = millis();
   s_error = "";
   s_name = "";
@@ -403,7 +403,7 @@ void frameTick() {
   pollPicture();
   if (!frameActive()) return;
   if (getScreenState() != SCREEN_DECK || manualDisplayOff() || nightScreenOff() ||
-      s_source != wallSource() || s_width != logicalW() || s_height != logicalH() ||
+      s_source != wallFrameSource() || s_width != logicalW() || s_height != logicalH() ||
       s_qp.open || s_modalCard || s_ed.root) {
     frameAbort();
     setIdleSleep(getScreenState() == SCREEN_DECK, 0);
@@ -457,7 +457,7 @@ void frameTick() {
   const uint32_t now = millis();
   if (now - s_galleryCheck >= 5000) {
     s_galleryCheck = now;
-    if (wallFiles(s_width < s_height).empty()) {
+    if (wallFrameFiles(s_width < s_height).empty()) {
       s_error = "empty gallery";
       frameAbort();
       setIdleSleep(true, 0);

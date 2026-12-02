@@ -377,6 +377,7 @@ void loadSettings() {
   if (!validFrameEvery(presenceSettings.frameEvery)) presenceSettings.frameEvery = 5;
   presenceSettings.frameClock = prefs.getBool("pfclock", true);
   presenceSettings.frameAnim = prefs.getBool("pfanim", true);
+  presenceSettings.frameSource = min<uint8_t>(prefs.getUChar("pfsrc", 0), 4);
   presenceSettings.nightWake = prefs.getBool("pnwake", false);
   presenceSettings.nightWakeLevel = prefs.getUChar("pnwlvl", 128);
   hapticSettings.enabled = prefs.getBool("hapon", false);
@@ -513,6 +514,7 @@ void saveSettings() {
   prefs.putUChar("pfevery", presenceSettings.frameEvery);
   prefs.putBool("pfclock", presenceSettings.frameClock);
   prefs.putBool("pfanim", presenceSettings.frameAnim);
+  prefs.putUChar("pfsrc", presenceSettings.frameSource);
   prefs.putBool("pnwake", presenceSettings.nightWake);
   prefs.putUChar("pnwlvl", presenceSettings.nightWakeLevel);
   prefs.putBool("hapon", hapticSettings.enabled);

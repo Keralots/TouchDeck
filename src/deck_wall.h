@@ -44,6 +44,9 @@ void wallSetSource(uint8_t source);
 String wallGalleryPath(bool portrait, const String& name = "");
 // The pictures of the source; the built-in ones while it has none.
 WallFiles wallFiles(bool portrait);
+// The photo frame's source (0..3 like wallSource) and its pictures, every name qualified.
+uint8_t wallFrameSource();
+WallFiles wallFrameFiles(bool portrait);
 WallFiles wallArtFiles();
 WallFiles wallListDir(const char* path);
 String wallCurrent(bool portrait);
