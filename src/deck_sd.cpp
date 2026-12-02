@@ -479,12 +479,21 @@ void wallRebuildIndex() {
       const String path = String("/sd") + wallDir(p, d);
       DIR* dir = opendir(path.c_str());
       if (!dir) continue;
+      std::vector<String> left;  // leftovers of an interrupted effects save, see wallFxRewrite
       while (struct dirent* entry = readdir(dir)) {
+        if (wallFxLeftover(entry->d_name)) left.push_back(entry->d_name);
         if (!wallValidName(entry->d_name)) continue;
         WallFile file;
         if (metadata(p, d, entry->d_name, file)) files.push_back(file);
       }
       closedir(dir);
+      for (const String& n : left) {
+        const String jpg = n.substring(0, 12);
+        if (wallFxRecover(path + "/" + n, path + "/" + jpg)) {
+          WallFile file;
+          if (metadata(p, d, jpg.c_str(), file)) files.push_back(file);
+        }
+      }
       sortFiles(files);
       s_index[p][d].swap(files);
     }
@@ -504,11 +513,21 @@ WallFiles wallListDir(const char* path) {
   if (!deckFsReady()) return files;
   File dir = LittleFS.open(path);
   if (!dir || !dir.isDirectory()) return files;
+  std::vector<String> left;
   for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
     String name = f.name();
     name = name.substring(name.lastIndexOf('/') + 1);
+    if (wallFxLeftover(name.c_str())) left.push_back(name);
     if (!f.isDirectory() && wallValidName(name))
       files.push_back({wallId(name), f.size(), (uint32_t)f.getLastWrite()});
+  }
+  dir.close();
+  for (const String& n : left) {
+    const String jpg = n.substring(0, 12);
+    if (wallFxRecover("/littlefs" + String(path) + "/" + n, "/littlefs" + String(path) + "/" + jpg)) {
+      File f = LittleFS.open(String(path) + "/" + jpg, "r");
+      if (f) files.push_back({wallId(jpg), f.size(), (uint32_t)f.getLastWrite()});
+    }
   }
   sortFiles(files);
   return files;

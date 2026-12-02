@@ -121,6 +121,10 @@ void wallFxFromJson(JsonVariantConst j, WallFx& fx);
 void wallFxToJson(const WallFx& fx, JsonObject j);
 bool wallFxRead(const char* path, WallFx& fx);
 bool wallFxRewrite(const char* path, const WallFx& fx);  // the file only, see wallFxWrite
+// A rewrite cut short leaves "<name>.jpg.old" (the original, set aside) or "<name>.jpg.fx" (the new one).
+bool wallFxLeftover(const char* name);
+// Full VFS paths: puts a set-aside original back when its picture is missing (true), else deletes the leftover.
+bool wallFxRecover(const String& leftover, const String& jpg);
 // Loop task: rewrites the picture with fx (layers 0 and no glow drop the segment).
 // False while a wallpaper job runs or on a file error.
 bool wallFxWrite(bool portrait, const String& name, const WallFx& fx);

@@ -65,6 +65,11 @@ void loadJob() {
   if (cancelled) free(job.pixels);
 }
 
+// Protection ids are qualified: the wallpaper list (frame "as wallpaper") gives Daily names bare.
+String protectRef(const String& name) {
+  return !presenceSettings.frameSource && wallSource() == 1 && wallValidName(name) ? "d/" + name : name;
+}
+
 bool requestPicture() {
   if (loadState() != LOAD_IDLE || s_next) return false;
   const auto files = wallFrameFiles(s_width < s_height);
@@ -85,7 +90,7 @@ bool requestPicture() {
       if (files[i].name() > s_name) { index = i; break; }
   }
   s_nextName = files[index].name();
-  wallProtect(s_width < s_height, 3, s_nextName);
+  wallProtect(s_width < s_height, 3, protectRef(s_nextName));
   LoadJob job = {};
   strlcpy(job.path, wallGalleryPath(s_width < s_height, s_nextName).c_str(), sizeof(job.path));
   job.w = s_width;
@@ -286,7 +291,7 @@ void recordAnimation(const PanelStats& stats, bool cancelled) {
 
 void shown() {
   s_name = s_nextName;
-  wallProtect(s_width < s_height, 2, s_name);
+  wallProtect(s_width < s_height, 2, protectRef(s_name));
   wallProtect(s_width < s_height, 3, "");
   if (std::find(s_shown.begin(), s_shown.end(), wallId(s_name)) == s_shown.end())
     s_shown.push_back(wallId(s_name));

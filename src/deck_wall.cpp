@@ -18,6 +18,10 @@
 #include "config.h"
 #include <src/libs/tjpgd/tjpgd.h>
 
+namespace deckui {
+bool frameActive();
+}
+
 namespace deck {
 namespace {
 
@@ -737,8 +741,8 @@ int wallLiveScene(ArtTime& at, int& dimPct) {
 const WallFx& wallPhotoFx() { return s_photoFx; }
 
 bool wallFxWrite(bool portrait, const String& name, const WallFx& fx) {
-  // A daily download may evict the picture while it is rewritten.
-  if (wallBusy() || dailyRunning() || wallArtIndex(name) >= 0) return false;
+  // A daily download may evict the picture while it is rewritten, the photo frame may hold it open.
+  if (wallBusy() || dailyRunning() || deckui::frameActive() || wallArtIndex(name) >= 0) return false;
   const String path = wallGalleryPath(portrait, name);
   if (!wallFxRewrite(path.c_str(), fx)) return false;
   // The picture on screen: its effects change at once, no reload.

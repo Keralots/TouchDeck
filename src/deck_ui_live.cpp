@@ -699,10 +699,13 @@ inline void addGlass(int x, int y, const int c[3], float k) {
 // false after a few misses.
 bool openPoint(float& x, float& y, float y0, float y1, bool fromBottom) {
   for (int i = 0; i < 6; i++) {
-    x = rndf() * L.w;
-    y = y0 + rndf() * (y1 - y0);
-    const int ix = (int)x, iy = (int)y;
-    if (ix >= 0 && ix < L.w && iy >= 0 && iy < L.h && !covered(ix, iy) && (!fromBottom || !covered(ix, L.h - 1))) return true;
+    const float tx = rndf() * L.w, ty = y0 + rndf() * (y1 - y0);
+    const int ix = (int)tx, iy = (int)ty;
+    if (ix >= 0 && ix < L.w && iy >= 0 && iy < L.h && !covered(ix, iy) && (!fromBottom || !covered(ix, L.h - 1))) {
+      x = tx;
+      y = ty;
+      return true;
+    }
   }
   return false;
 }
@@ -869,7 +872,8 @@ bool photoStart(uint32_t ms) {
     }
     p.vx = (5 + rndf() * 9) * m * PH.spd[FX_SMOKE] * (rnd() & 1 ? 1 : -1);
     p.phase = rndf() * 6.283f;
-    p.a = puffAlpha(p, ms / 1000.0f);
+    p.a = covered((int)std::min(std::max(p.x, 0.0f), L.w - 1.0f), (int)std::min(std::max(p.y, 0.0f), L.h - 1.0f))
+              ? 0 : puffAlpha(p, ms / 1000.0f);
     p.at = ms;
     puffBox(p);
   }

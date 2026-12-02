@@ -1615,7 +1615,7 @@
         .filter((p) => p.length === 3 && p.every(Number.isFinite))
         .map(([x, y, r]) =>
           [at(x, img.width, (c.width - w) / 2, c.width), at(y, img.height, (c.height - h) / 2, c.height),
-           at(r, img.width, 0, c.width)].join(","));
+           Math.min(8, at(r, img.width, 0, c.width))].join(",")); /* the deck skips a radius over 8 */
       /* The deck keeps 63 characters: drop whole points rather than cut one. */
       while (pts.join(";").length > 63) pts.pop();
       fx.glow = pts.join(";");
@@ -1732,6 +1732,8 @@
       $("pfxCard").classList.toggle("hidden", !pfxAuthor && !j.fx);
       $("pfxTarget").textContent = "Picture: " + t.n + (j.fx ? "" : " - no effects yet");
     } catch (e) {
+      if (pfxPick !== t) return;
+      pfxKey = null; /* the next refresh tries again */
       $("pfxTarget").textContent = "Picture: " + t.n + " - " + e.message;
     }
   }
@@ -1743,11 +1745,11 @@
     try {
       await wallApi(pfxQuery(t) + "&cfg=" + encodeURIComponent(JSON.stringify(j)), "POST");
       showToast(j.fx ? "Effects saved in " + t.n : "Effects removed from " + t.n);
-      $("pfxTarget").textContent = "Picture: " + t.n + (j.fx ? "" : " - no effects yet");
+      if (pfxPick === t) $("pfxTarget").textContent = "Picture: " + t.n + (j.fx ? "" : " - no effects yet");
     } catch (e) {
       showToast(e.message, true);
     } finally {
-      $("pfxSave").disabled = pfxLoaded !== pfxPick;
+      $("pfxSave").disabled = !pfxPick || pfxLoaded !== pfxPick;
     }
   };
   async function wallBatch(o, files) {

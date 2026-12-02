@@ -3,6 +3,9 @@
 #include <ArduinoJson.h>
 #include <esp_heap_caps.h>
 #include <algorithm>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace deck {
 namespace {
@@ -69,6 +72,24 @@ void wallFxToJson(const WallFx& fx, JsonObject j) {
     JsonArray a = j["spd"].to<JsonArray>();
     for (uint16_t v : fx.speed) a.add(v);
   }
+}
+
+bool wallFxLeftover(const char* name) {
+  const size_t n = strlen(name);
+  if (n != 16 && n != 15) return false;
+  const char* tail = name + 12;
+  return (!strcmp(tail, ".old") || !strcmp(tail, ".fx")) && wallValidName(String(name).substring(0, 12));
+}
+
+bool wallFxRecover(const String& leftover, const String& jpg) {
+  struct stat st;
+  if (leftover.endsWith(".old") && stat(jpg.c_str(), &st) != 0) {
+    const bool ok = rename(leftover.c_str(), jpg.c_str()) == 0;
+    Serial.printf("Wall: effects save was cut short, %s %s\n", ok ? "restored" : "could not restore", jpg.c_str());
+    return ok;
+  }
+  unlink(leftover.c_str());
+  return false;
 }
 
 bool wallFxRead(const char* path, WallFx& fx) {
