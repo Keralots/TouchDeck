@@ -782,7 +782,7 @@ void smokeMap(std::vector<uint8_t>& map, int R, uint32_t seed) {
       const float f = (1 - q) * (1 - q);
       const float nz = .55f * valueNoise(x * k, y * k, seed) + .3f * valueNoise(x * k * 2.1f, y * k * 2.1f, seed + 1) +
                        .15f * valueNoise(x * k * 4.3f, y * k * 4.3f, seed + 2);
-      const float v = 255 * f * std::max(0.0f, (nz - .25f) / .75f) * 1.5f;
+      const float v = 255 * f * std::max(0.0f, (nz - .25f) / .75f) * 2.2f;
       map[(size_t)y * n + x] = (uint8_t)lrintf(std::min(255.0f, v));
     }
 }
@@ -862,8 +862,10 @@ bool photoStart(uint32_t ms) {
   for (Puff& p : PH.puffs) {
     p.r = (PH.fx & PFX_SMOKE) ? (55 + rndf() * 40) * m : 0;
     if (p.r > 0) smokeMap(p.map, (int)ceilf(p.r), rnd());
-    p.x = rndf() * L.w;
-    p.y = L.h * (.15f + .8f * rndf());
+    if (!openPoint(p.x, p.y, L.h * .1f, L.h * .9f, false)) {
+      p.x = rndf() * L.w;
+      p.y = L.h * (.15f + .8f * rndf());
+    }
     p.vx = (5 + rndf() * 9) * m * PH.spd[FX_SMOKE] * (rnd() & 1 ? 1 : -1);
     p.phase = rndf() * 6.283f;
     p.a = puffAlpha(p, ms / 1000.0f);
@@ -912,14 +914,19 @@ void photoFrame(uint32_t ms) {
     const float pdt = (ms - p.at) / 1000.0f;
     p.at = ms;
     lv_area_t old = p.box;
-    // A puff gets only a few turns a second: at most 1 px and 2 alpha steps each, else it jumps.
+    // A puff gets only a few turns a second: at most 1 px and 4 alpha steps (about 3 colour levels) each, else it jumps.
     const auto lim = [](float v, float k) { return v > k ? k : v < -k ? -k : v; };
     p.x += lim(p.vx * pdt, 1);
-    if (p.x - p.r > L.w) p.x = -p.r;
-    if (p.x + p.r < 0) p.x = L.w + p.r;
     const float t = T * PH.spd[FX_SMOKE];
     p.y += lim(sinf(t * .3f + p.phase) * 6 * m * PH.spd[FX_SMOKE] * pdt, .5f);
-    p.a += (int)lim((float)(puffAlpha(p, T) - p.a), 2);
+    // Under a tile or off screen it fades out and comes back in an open spot, so it stays seen.
+    const int cx = (int)p.x, cy = (int)p.y;
+    const bool hidden = cx < 0 || cy < 0 || cx >= L.w || cy >= L.h || covered(cx, cy);
+    p.a += (int)lim((float)((hidden ? 0 : puffAlpha(p, T)) - p.a), 4);
+    if (hidden && p.a <= 0 && openPoint(p.x, p.y, L.h * .1f, L.h * .9f, false)) {
+      p.a = 0;
+      p.vx = -p.vx;
+    }
     puffBox(p);
     if (overlaps(old, p.box)) {
       queueCompose({LV_MIN(old.x1, p.box.x1), LV_MIN(old.y1, p.box.y1), LV_MAX(old.x2, p.box.x2), LV_MAX(old.y2, p.box.y2)});
