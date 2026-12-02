@@ -728,6 +728,12 @@ int wallLiveScene(ArtTime& at, int& dimPct) {
   return artIndex(s_loadedName.c_str());
 }
 
+bool wallPhotoLive(int& dimPct) {
+  if (!s_sharp || jobState() != JOB_IDLE || artIndex(s_loadedName.c_str()) >= 0) return false;
+  dimPct = s_dim;
+  return true;
+}
+
 bool wallValidName(const String& name) {
   if (name.length() != 12 || !name.endsWith(".jpg")) return false;
   for (int i = 0; i < 8; i++)

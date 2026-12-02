@@ -89,6 +89,8 @@ uint32_t wallGeneration();
 // The built-in scene on screen and the light and dim it was drawn with;
 // -1 for a photo, or while the scene is being redrawn in place.
 int wallLiveScene(ArtTime& at, int& dimPct);
+// An own or daily picture is on screen and settled (not a built-in scene).
+bool wallPhotoLive(int& dimPct);
 // A new wallpaper or new light is being made or waits to go in.
 bool wallBusy();
 bool wallJobRunning();

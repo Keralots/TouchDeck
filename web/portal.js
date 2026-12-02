@@ -666,6 +666,8 @@
     setVal("wallOrder", c.display.wallOrder ?? 0);
     setVal("wallSource", c.display.wallSource ?? (c.display.wallDaily ? 1 : 0));
     setVal("wallFollow", (c.display.wallFollow ?? true) ? 1 : 0);
+    ["pfxGlow", "pfxSparks", "pfxEmbers", "pfxSmoke", "pfxGlitch"].forEach((id, i) => setCheck(id, (c.display.photoFx ?? 0) >> i & 1));
+    setVal("photoGlow", c.display.photoGlow ?? "");
     const hm = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
     setVal("nightWall", c.display.nightWall ?? 0);
     setVal("nightBy", c.display.nightBy ?? 0);
