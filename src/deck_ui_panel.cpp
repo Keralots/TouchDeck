@@ -20,6 +20,7 @@ constexpr uint32_t C_VOLUME_ACCENT = 0x7CC8FF;
 bool s_header = true;
 bool s_pageDots = true;               // NVS "deckui"/"dots"
 bool s_cardIds = true;                // NVS "deckui"/"cardIds"
+volatile bool s_pageSwipe = true;     // NVS "deckui"/"swipe"; read by the touch task
 QuickPanelMode s_qpMode = QP_OPEN;    // NVS "deckui"/"qp"
 
 QuickPanel s_qp = {};

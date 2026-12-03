@@ -807,6 +807,7 @@
     setVal("headerWas", adv.header !== false ? "1" : "0");
     setCheck("pageDots", adv.dots !== false);
     setCheck("cardIds", adv.cardIds !== false);
+    setCheck("pageSwipe", adv.swipe !== false);
     if (window.dkHeaderSync) window.dkHeaderSync(adv.header !== false);
     const mqtt = c.mqtt || {};
     setCheck("mqttEnabled", mqtt.enabled);

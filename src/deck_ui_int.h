@@ -420,6 +420,7 @@ void sliderEvent(lv_event_t* e);
 extern bool s_header;
 extern bool s_pageDots;
 extern bool s_cardIds;
+extern volatile bool s_pageSwipe;
 extern QuickPanelMode s_qpMode;
 extern QuickPanel s_qp;
 void qpMarkStale();

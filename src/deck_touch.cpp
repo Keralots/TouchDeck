@@ -130,7 +130,7 @@ void touchTask(void*) {
           const int d = dx < 0 ? 1 : -1;
           Src a, b;
           int so, idxA;
-          if (uiTryBeginSwipe(d, false, a, b, so, idxA)) {
+          if (deckPageSwipe() && uiTryBeginSwipe(d, false, a, b, so, idxA)) {
             if (compBeginDrag(a, b, so, idxA, false)) {
               state = G_DRAG;
               const int w = logicalW();
@@ -168,7 +168,7 @@ void touchTask(void*) {
             const int d = dy < 0 ? 1 : -1;
             Src a, b;
             int so, idxA;
-            if (uiTryBeginSwipe(d, true, a, b, so, idxA)) {
+            if (deckPageSwipe() && uiTryBeginSwipe(d, true, a, b, so, idxA)) {
               if (compBeginDrag(a, b, so, idxA, true)) {
                 state = G_DRAG;
                 const int h = logicalH();
