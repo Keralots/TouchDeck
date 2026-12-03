@@ -616,8 +616,9 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         else if (!strcmp(temps, "current")) t.climateTemps = CLIMATE_TEMPS_CURRENT;
         else if (!strcmp(temps, "both")) t.climateTemps = CLIMATE_TEMPS_BOTH;
         else if (!strcmp(temps, "none")) t.climateTemps = CLIMATE_TEMPS_NONE;
+        else if (!strcmp(temps, "stacked")) t.climateTemps = CLIMATE_TEMPS_STACKED;
         else {
-          if (err) *err = where + ": temps must be target, current, both or none";
+          if (err) *err = where + ": temps must be target, current, both, stacked or none";
           return false;
         }
         JsonVariantConst modes = tv["modes"];

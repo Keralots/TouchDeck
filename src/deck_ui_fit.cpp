@@ -144,25 +144,34 @@ void fitButton(TileRt& r, int cw, int ch) {
   // "icon": "none" keeps the layout and leaves the icon's corner empty.
   const bool icon = !iconOff(r);
   showObj(r.chip, icon);
+  // Climate "stacked": two state lines, under the icon when "Heat 21.5°" does not fit beside it.
+  const bool stacked = r.def->climateTemps == CLIMATE_TEMPS_STACKED;
+  const String sample = stacked ? climateWord("heat") + " " + formatTemp(21.5f) : String();
   for (const Opt& o : kOpts) {
-    if (cw < 40 || (o.wideOnly && cw < WIDE_W) || o.chip + textH(o.font, o.lines) > ch) continue;
-    fitChip(r, o.chip);
-    lv_obj_align(r.chip, LV_ALIGN_TOP_LEFT, 0, 0);
-    r.nameFont = o.font;
-    r.nameArea = ch - o.chip;
-    r.nameW = cw;
-    fitNameText(r);
-    lv_obj_align(r.name, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    if (cw < 40 || (o.wideOnly && cw < WIDE_W)) continue;
     // The state beside the icon, smaller or gone when "Off" would not fit.
     const int room = cw - o.chip - 6;
     const char* off = tx(L_OFF);
     const lv_font_t* sf = o.chip >= 30 && textW(off, &deck_font_14) <= room ? &deck_font_14 : &deck_font_12;
+    const int subH = lineH(sf) * (stacked ? 2 : 1);
+    bool under = stacked && textW(sample.c_str(), sf) > room;
+    if (under && o.chip + 2 + subH + textH(o.font, o.lines) > ch) under = false;
+    const int top = under ? o.chip + 2 + subH : LV_MAX(o.chip, subH);
+    if (top + textH(o.font, o.lines) > ch) continue;
+    fitChip(r, o.chip);
+    lv_obj_align(r.chip, LV_ALIGN_TOP_LEFT, 0, 0);
+    r.nameFont = o.font;
+    r.nameArea = ch - top;
+    r.nameW = cw;
+    fitNameText(r);
+    lv_obj_align(r.name, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     setFont(r.sub, sf);
-    lv_obj_set_size(r.sub, lv_pct(100), lineH(sf));
-    lv_obj_set_style_pad_left(r.sub, icon ? o.chip + 6 : 0, 0);  // clear of the icon
-    lv_obj_align(r.sub, LV_ALIGN_TOP_RIGHT, 0, (o.chip - lineH(sf)) / 2);
+    lv_obj_set_size(r.sub, lv_pct(100), subH);
+    lv_obj_set_style_pad_left(r.sub, icon && !under ? o.chip + 6 : 0, 0);  // clear of the icon
+    lv_obj_set_style_text_align(r.sub, under ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_align(r.sub, LV_ALIGN_TOP_RIGHT, 0, under ? o.chip + 2 : LV_MAX(0, (o.chip - subH) / 2));
     showObj(r.name, true);
-    showObj(r.sub, textW(off, sf) <= room);
+    showObj(r.sub, under || textW(off, sf) <= room);
     return;
   }
   r.nameFont = nullptr;

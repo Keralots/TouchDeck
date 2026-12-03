@@ -177,9 +177,10 @@ String climateTileText(const HaEntity& e, uint8_t temps) {
   if (!e.known || e.state == "unavailable" || e.state == "unknown") return tx(L_UNAVAILABLE);
   String s = climateWord(e.state);
   const String target = e.state == "off" ? String() : climateTarget(e);
-  if ((temps == CLIMATE_TEMPS_TARGET || temps == CLIMATE_TEMPS_BOTH) && target.length()) s += " " + target;
-  if ((temps == CLIMATE_TEMPS_CURRENT || temps == CLIMATE_TEMPS_BOTH) && isfinite(e.current))
-    s += String(" \xE2\x80\xA2 ") + formatTemp(e.current);
+  const bool both = temps == CLIMATE_TEMPS_BOTH || temps == CLIMATE_TEMPS_STACKED;
+  if ((temps == CLIMATE_TEMPS_TARGET || both) && target.length()) s += " " + target;
+  if ((temps == CLIMATE_TEMPS_CURRENT || both) && isfinite(e.current))
+    s += (temps == CLIMATE_TEMPS_STACKED ? String("\n") : String(" \xE2\x80\xA2 ")) + formatTemp(e.current);
   return s;
 }
 
@@ -614,7 +615,10 @@ void applyHaToTile(TileRt& r, bool force) {
         formatDuration(value, e.unit, text, sizeof(text)))
       lv_label_set_text(r.sub, text);
     else if (domain == "climate" && !(findWish(d.entity) && findWish(d.entity)->on.active))
-      lv_label_set_text(r.sub, climateTileText(e, d.climateTemps).c_str());
+      lv_label_set_text(r.sub, climateTileText(e, d.type == TILE_SENSOR && d.climateTemps == CLIMATE_TEMPS_STACKED
+                                                      ? CLIMATE_TEMPS_BOTH
+                                                      : d.climateTemps)
+                                   .c_str());
     else lv_label_set_text(r.sub, (control ? wishText(d.entity, e, false) : prettyState(domain, e, d.decimals)).c_str());
     fitValue(r);
   }

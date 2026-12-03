@@ -1920,6 +1920,7 @@
             ["target", "Set temperature"],
             ["current", "Room temperature"],
             ["both", "Both"],
+            ...(t.type === "sensor" ? [] : [["stacked", "Both, the room's on a second line"]]),
             ["none", "None, the mode only"],
           ]
             .map((o) => opt(o[0], o[1], tp === o[0]))

@@ -100,7 +100,8 @@
 // card that turn the light on in that colour or white shade.
 //
 // Climate tiles (#18): "temps": which temperatures follow the mode on the
-// tile, "target" (default), "current", "both" or "none"; "modes": ["heat",
+// tile, "target" (default), "current", "both", "stacked" (both, the room's
+// on a second line; a sensor tile shows it as both) or "none"; "modes": ["heat",
 // "off"] limits and orders the HVAC mode chips on the card (absent = all).
 //
 // "type": "slider": the tile is a level control (light brightness, cover
@@ -179,7 +180,9 @@ enum ActionKind : uint8_t {
   ACT_NOTHING,       // "action": "none" set on purpose (ACT_NONE runs the entity's default)
   ACT_AGENT,         // start or end an AI agent conversation
 };
-enum ClimateTemps : uint8_t { CLIMATE_TEMPS_TARGET = 0, CLIMATE_TEMPS_CURRENT, CLIMATE_TEMPS_BOTH, CLIMATE_TEMPS_NONE };
+enum ClimateTemps : uint8_t {
+  CLIMATE_TEMPS_TARGET = 0, CLIMATE_TEMPS_CURRENT, CLIMATE_TEMPS_BOTH, CLIMATE_TEMPS_NONE, CLIMATE_TEMPS_STACKED
+};
 enum ConfirmMode : uint8_t { CONFIRM_NONE = 0, CONFIRM_OFF, CONFIRM_ALWAYS, CONFIRM_PIN };
 enum WhenKind : uint8_t {
   WHEN_ALWAYS = 0, WHEN_PC_ON, WHEN_PC_OFF, WHEN_ENTITY, WHEN_SOUND_ON, WHEN_SOUND_OFF, WHEN_PRINTER,
