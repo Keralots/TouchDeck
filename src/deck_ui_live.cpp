@@ -556,7 +556,19 @@ constexpr int MAX_SLICES = SLICES * WALL_FX_PCT_MAX / 100;
 enum { FX_GLOW, FX_SPARKS, FX_EMBERS, FX_SMOKE, FX_GLITCH };  // index into WallFx arrays
 
 // Weight maps (0..255 over the box) are made once, so a frame only scales them.
-struct Glow { float x, y, r; int p; lv_area_t box; std::vector<uint8_t> map; };
+// under: picture + smoke per box pixel as 0x00RRGGBB (UNDER_SKIP: covered or off screen, UNDER_LIT: smoke on it),
+// so the pulse redraws every frame as under + add[map]; span: first and last nonzero map column per row.
+struct Glow {
+  float x, y, r;
+  int p;
+  bool dirty;
+  lv_area_t box;
+  std::vector<uint8_t> map;
+  std::vector<uint32_t> under;
+  std::vector<int16_t> span;
+  uint16_t add[3][256];
+};
+constexpr uint32_t UNDER_SKIP = 0x80000000u, UNDER_LIT = 0x40000000u;
 struct Mote { float x, y, vx, vy, life, max, size, phase; lv_area_t last; bool drawn; };
 struct Puff { float x, y, r, vx, phase; int a; uint32_t at; lv_area_t box; std::vector<uint8_t> map; };
 struct Photo {
@@ -567,7 +579,6 @@ struct Photo {
   lv_area_t slices[MAX_SLICES];
   std::vector<lv_area_t> jobs;  // slow-layer rows still to compose, see runCompose
   std::vector<lv_area_t> shown;  // areas of those jobs, copied to the glass once all are composed
-  bool glowTurn = true;
   int nSlices = 0, puffTurn = 0;
   uint32_t glitchAt = 0, glitchEnd = 0, lastMs = 0;
   uint8_t fx = 0;
@@ -599,10 +610,10 @@ bool overlaps(const lv_area_t& a, const lv_area_t& b) {
 // The slow layer for area a: picture plus every glow and smoke puff on it, into base.
 void composeBase(lv_area_t a) {
   if (!clip(a)) return;
-  const Glow* gl[MAX_GLOWS];
+  Glow* gl[MAX_GLOWS];
   const Puff* pf[PUFFS];
   int ng = 0, np = 0;
-  for (const Glow& g : PH.glows)
+  for (Glow& g : PH.glows)
     if ((PH.fx & PFX_GLOW) && overlaps(g.box, a)) gl[ng++] = &g;
   for (const Puff& p : PH.puffs)
     if ((PH.fx & PFX_SMOKE) && p.r > 0 && overlaps(p.box, a)) pf[np++] = &p;
@@ -612,11 +623,14 @@ void composeBase(lv_area_t a) {
     uint16_t* b = baseRow(y);
     const uint8_t* mrow = L.mask + y * L.stride;
     const uint8_t* grow[MAX_GLOWS];
+    uint32_t* urow[MAX_GLOWS];
     const uint8_t* prow[PUFFS];
-    for (int i = 0; i < ng; i++)
-      grow[i] = y >= gl[i]->box.y1 && y <= gl[i]->box.y2
-                    ? gl[i]->map.data() + (size_t)(y - gl[i]->box.y1) * (gl[i]->box.x2 - gl[i]->box.x1 + 1)
-                    : nullptr;
+    for (int i = 0; i < ng; i++) {
+      const bool in = y >= gl[i]->box.y1 && y <= gl[i]->box.y2;
+      const size_t off = (size_t)(y - gl[i]->box.y1) * (gl[i]->box.x2 - gl[i]->box.x1 + 1);
+      grow[i] = in ? gl[i]->map.data() + off : nullptr;
+      urow[i] = in ? gl[i]->under.data() + off : nullptr;
+    }
     for (int i = 0; i < np; i++)
       prow[i] = y >= pf[i]->box.y1 && y <= pf[i]->box.y2
                     ? pf[i]->map.data() + (size_t)(y - pf[i]->box.y1) * (pf[i]->box.x2 - pf[i]->box.x1 + 1)
@@ -627,28 +641,37 @@ void composeBase(lv_area_t a) {
         b[x] = s[x];
         continue;
       }
-      int ar = 0, ag = 0, ab = 0;
-      for (int i = 0; i < ng; i++) {
-        if (!grow[i] || x < gl[i]->box.x1 || x > gl[i]->box.x2) continue;
-        const int w = grow[i][x - gl[i]->box.x1] * gl[i]->p;
-        const int* c = PH.col[FX_GLOW];
-        ar += c[0] * w, ag += c[1] * w, ab += c[2] * w;
-      }
+      int sr = 0, sg = 0, sb = 0;
       for (int i = 0; i < np; i++) {
         if (!prow[i] || x < pf[i]->box.x1 || x > pf[i]->box.x2) continue;
         const int w = prow[i][x - pf[i]->box.x1] * pf[i]->a;
         const int* c = PH.col[FX_SMOKE];
-        ar += c[0] * w, ag += c[1] * w, ab += c[2] * w;
+        sr += c[0] * w, sg += c[1] * w, sb += c[2] * w;
       }
-      uint16_t q = s[x];
-      if (ar | ag | ab) {
-        int r, g, bl;
-        unpack(q, r, g, bl);
+      int r, g, bl;
+      unpack(s[x], r, g, bl);
+      bool lit = sr | sg | sb;
+      if (lit) {
         // w is 255 x 255 at most: >> 16 brings the colour back to 0..255, keep scales it for the dimming.
-        q = wallDither565(clamp255(r + ((ar >> 16) * keep >> 8)), clamp255(g + ((ag >> 16) * keep >> 8)),
-                          clamp255(bl + ((ab >> 16) * keep >> 8)), x, y);
+        r = clamp255(r + ((sr >> 16) * keep >> 8));
+        g = clamp255(g + ((sg >> 16) * keep >> 8));
+        bl = clamp255(bl + ((sb >> 16) * keep >> 8));
       }
-      b[x] = q;
+      // Same sum as glowDraw, so a glow redraw continues this pixel exactly.
+      int ar = 0, ag = 0, ab = 0;
+      for (int i = 0; i < ng; i++) {
+        Glow& gw = *gl[i];
+        if (!grow[i] || x < gw.box.x1 || x > gw.box.x2) continue;
+        urow[i][x - gw.box.x1] = (uint32_t)(r << 16 | g << 8 | bl) | (lit ? UNDER_LIT : 0);
+        gw.dirty = true;
+        const uint8_t m = grow[i][x - gw.box.x1];
+        ar += gw.add[0][m], ag += gw.add[1][m], ab += gw.add[2][m];
+      }
+      if (ar | ag | ab) {
+        r = clamp255(r + ar), g = clamp255(g + ag), bl = clamp255(bl + ab);
+        lit = true;
+      }
+      b[x] = lit ? wallDither565(r, g, bl, x, y) : s[x];
     }
   }
 }
@@ -683,6 +706,98 @@ void runCompose(uint32_t budgetUs) {
     for (const lv_area_t& a : PH.shown) restoreFromBase(a);
     PH.shown.clear();
   }
+}
+
+uint32_t s_glowUsSum = 0, s_glowUsMax = 0, s_glowFrames = 0, s_glowPxMax = 0;  // bench, since the last read
+
+// under from the plain picture with this page's skip marks; the queued puffs bring the smoke back in.
+void glowUnder(Glow& g) {
+  const int n = g.box.x2 - g.box.x1 + 1;
+  for (int j = 0; j < n; j++) {
+    const int y = g.box.y1 + j;
+    uint32_t* u = g.under.data() + (size_t)j * n;
+    for (int i = 0; i < n; i++) {
+      const int x = g.box.x1 + i;
+      if (x < 0 || y < 0 || x >= L.w || y >= L.h || covered(x, y)) {
+        u[i] = UNDER_SKIP;
+        continue;
+      }
+      int r, gg, b;
+      unpack(sharpRow(y)[x], r, gg, b);
+      u[i] = (uint32_t)(r << 16 | gg << 8 | b);
+    }
+  }
+  g.p = -1;
+}
+
+// Pulse level for this frame; add[c][m] = what map weight m adds to channel c (composeBase uses it too).
+void glowLevels(float T) {
+  for (size_t i = 0; i < PH.glows.size(); i++) {
+    Glow& g = PH.glows[i];
+    const float t = T * PH.spd[FX_GLOW];
+    const int p = (int)(255 * PH.amt[FX_GLOW] * std::max(0.0f, .5f + .2f * sinf(t * 1.6f + i * 2.1f) + .1f * sinf(t * 23 + i) * sinf(t * 7)));
+    if (p == g.p) continue;
+    g.p = p;
+    g.dirty = true;
+    for (int c = 0; c < 3; c++)
+      for (int m = 0; m < 256; m++) g.add[c][m] = (uint16_t)(((PH.col[FX_GLOW][c] * m * p) >> 16) * L.keep >> 8);
+  }
+}
+
+// Redraws every glow whose level or under changed, straight into base and glass.
+void glowDraw() {
+  const uint32_t t0 = micros();
+  uint32_t px = 0;
+  for (Glow& g : PH.glows) {
+    if (!g.dirty) continue;
+    g.dirty = false;
+    Glow* other[MAX_GLOWS];
+    int no = 0;
+    for (Glow& o : PH.glows)
+      if (&o != &g && overlaps(o.box, g.box)) other[no++] = &o;
+    lv_area_t a = g.box;
+    if (!clip(a)) continue;
+    const int n = g.box.x2 - g.box.x1 + 1;
+    for (int y = a.y1; y <= a.y2; y++) {
+      const int j = y - g.box.y1;
+      // Overlapping glows reach past this map's span: then the whole row.
+      const int x0 = no ? a.x1 : LV_MAX(a.x1, g.box.x1 + g.span[2 * j]);
+      const int x1 = no ? a.x2 : LV_MIN(a.x2, g.box.x1 + g.span[2 * j + 1]);
+      if (x0 > x1) continue;
+      const uint32_t* u = g.under.data() + (size_t)j * n;
+      const uint8_t* m = g.map.data() + (size_t)j * n;
+      const uint16_t* s = sharpRow(y);
+      uint16_t* b = baseRow(y);
+      uint16_t* d = glassRow(y);
+      for (int x = x0; x <= x1; x++) {
+        const int i = x - g.box.x1;
+        const uint32_t v = u[i];
+        if (v & UNDER_SKIP) continue;
+        int ar = g.add[0][m[i]], ag = g.add[1][m[i]], ab = g.add[2][m[i]];
+        for (int k = 0; k < no; k++) {
+          const Glow& o = *other[k];
+          if (x < o.box.x1 || x > o.box.x2 || y < o.box.y1 || y > o.box.y2) continue;
+          const uint8_t mo = o.map[(size_t)(y - o.box.y1) * (o.box.x2 - o.box.x1 + 1) + (x - o.box.x1)];
+          ar += o.add[0][mo], ag += o.add[1][mo], ab += o.add[2][mo];
+        }
+        uint16_t q;
+        if (ar | ag | ab)
+          q = wallDither565(clamp255((v >> 16 & 255) + ar), clamp255((v >> 8 & 255) + ag), clamp255((v & 255) + ab), x, y);
+        else
+          q = (v & UNDER_LIT) ? wallDither565(v >> 16 & 255, v >> 8 & 255, v & 255, x, y) : s[x];
+        b[x] = q;
+        d[x] = q;
+      }
+      px += x1 - x0 + 1;
+    }
+    invalidate(a);
+  }
+  if (!px) return;
+  const uint32_t us = micros() - t0;
+  s_glowFrames++;
+  s_glowUsSum += us;
+  s_glowUsMax = std::max(s_glowUsMax, us);
+  s_glowPxMax = std::max(s_glowPxMax, px);
 }
 
 // Adds colour c * k (0..1) to one glass pixel.
@@ -798,11 +913,26 @@ void parseGlows(const char* cfg) {
     // Bounded: the map is (4.4 r + 1)^2 bytes, r in % of the width (8 % = 130 KB on the 7B).
     if (sscanf(s, "%f,%f,%f", &x, &y, &r) == 3 && r > 0 && r <= 8 && x >= -50 && x <= 150 && y >= -50 &&
         y <= 150) {
-      Glow g = {x * L.w / 100, y * L.h / 100, r * L.w / 100, 0, {}, {}};
-      const int R = (int)ceilf(g.r * 2.2f);
+      PH.glows.emplace_back();
+      Glow& g = PH.glows.back();
+      g.x = x * L.w / 100;
+      g.y = y * L.h / 100;
+      g.r = r * L.w / 100;
+      g.p = -1;
+      g.dirty = false;
+      memset(g.add, 0, sizeof(g.add));
+      const int R = (int)ceilf(g.r * 2.2f), n = 2 * R + 1;
       g.box = {(int32_t)g.x - R, (int32_t)g.y - R, (int32_t)g.x + R, (int32_t)g.y + R};
       radialMap(g.map, R, 3);
-      PH.glows.push_back(std::move(g));
+      g.under.assign((size_t)n * n, UNDER_SKIP);
+      g.span.assign((size_t)2 * n, 0);
+      for (int j = 0; j < n; j++) {
+        int lo = n, hi = -1;
+        for (int i = 0; i < n; i++)
+          if (g.map[(size_t)j * n + i]) lo = std::min(lo, i), hi = i;
+        g.span[2 * j] = (int16_t)lo;
+        g.span[2 * j + 1] = (int16_t)hi;
+      }
     }
     s = strchr(s, ';');
     if (!s) break;
@@ -840,8 +970,7 @@ bool photoStart(uint32_t ms) {
     PH.lastMs = ms;
     for (Puff& p : PH.puffs) p.at = ms;
     // The glass went back to the plain picture: everything in base goes in again, after any queued work.
-    for (Glow& g : PH.glows)
-      if (PH.fx & PFX_GLOW) queueCompose(g.box);
+    for (Glow& g : PH.glows) glowUnder(g);
     for (Puff& p : PH.puffs)
       if (p.r > 0) queueCompose(p.box);
     return true;
@@ -884,10 +1013,7 @@ bool photoStart(uint32_t ms) {
   PH.glitchEnd = 0;
   PH.lastMs = ms;
   clearCompose();
-  for (Glow& g : PH.glows) {
-    g.p = 128;
-    queueCompose(g.box);
-  }
+  for (Glow& g : PH.glows) glowUnder(g);
   for (Puff& p : PH.puffs)
     if (p.r > 0) queueCompose(p.box);
   return true;
@@ -903,18 +1029,10 @@ void photoFrame(uint32_t ms) {
     if (e.drawn) restoreFromBase(e.last);
   for (int i = 0; i < PH.nSlices; i++) restoreFromBase(PH.slices[i]);
   PH.nSlices = 0;
-  // Slow layer: the glows and one smoke puff take turns, each once the last update is composed.
-  const bool glows = (PH.fx & PFX_GLOW) && !PH.glows.empty(), smoke = PH.fx & PFX_SMOKE;
-  const bool turn = PH.jobs.empty() && (glows || smoke);
-  if (turn) PH.glowTurn = glows && (!smoke || !PH.glowTurn);
-  if (turn && PH.glowTurn) {
-    for (size_t i = 0; i < PH.glows.size(); i++) {
-      Glow& g = PH.glows[i];
-      const float t = T * PH.spd[FX_GLOW];
-      g.p = (int)(255 * PH.amt[FX_GLOW] * std::max(0.0f, .5f + .2f * sinf(t * 1.6f + i * 2.1f) + .1f * sinf(t * 23 + i) * sinf(t * 7)));
-      queueCompose(g.box);
-    }
-  } else if (turn) {
+  // Slow layer: one smoke puff per turn, once the last update is composed. Glows redraw every frame.
+  const bool glows = (PH.fx & PFX_GLOW) && !PH.glows.empty();
+  if (glows) glowLevels(T);
+  if (PH.jobs.empty() && (PH.fx & PFX_SMOKE)) {
     Puff& p = PH.puffs[PH.puffTurn++ % PUFFS];
     const float pdt = (ms - p.at) / 1000.0f;
     p.at = ms;
@@ -941,6 +1059,7 @@ void photoFrame(uint32_t ms) {
     }
   }
   runCompose(COMPOSE_BUDGET_US);
+  if (glows) glowDraw();
   // Sparks: short magenta streaks in bursts; embers: blue dots rising from the bottom.
   const float sv = PH.spd[FX_SPARKS], ev = PH.spd[FX_EMBERS];
   if ((PH.fx & PFX_SPARKS) && rndf() < dt * 3 * PH.amt[FX_SPARKS]) {
@@ -1234,6 +1353,11 @@ void deckLiveJson(JsonObject o) {
   o["stop_us_max"] = s_stopUs;
   o["start_us_max"] = s_startUs;
   o["direct_areas"] = s_directAreas;
+  o["glow_frames"] = s_glowFrames;
+  o["glow_us_avg"] = s_glowFrames ? s_glowUsSum / s_glowFrames : 0;
+  o["glow_us_max"] = s_glowUsMax;
+  o["glow_px"] = s_glowPxMax;
+  s_glowFrames = s_glowUsSum = s_glowUsMax = s_glowPxMax = 0;
   s_directAreas = 0;
   s_stopUs = s_startUs = 0;
   s_liveFrames = s_usSum = s_usMax = s_areasMax = s_pxMax = 0;
