@@ -481,6 +481,8 @@ bool deckNotify(JsonVariantConst in, String& err) {
     if (at >= 0) dismissAt(at);
     return true;
   }
+  // An update only: a notification already closed stays closed (#15).
+  if (at < 0 && (in["update"] | false)) return true;
 
   // The same id (or title, without an id) updates it: empty or missing fields keep their value.
   Notice n;

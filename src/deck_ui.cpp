@@ -1632,6 +1632,7 @@ bool deckBegin(uint8_t rotation) {
       s_header = prefs.getBool("hdr", true);
       s_pageDots = prefs.getBool("dots", true);
       s_cardIds = prefs.getBool("cardIds", true);
+      s_pageSwipe = prefs.getBool("swipe", true);
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
       s_homeAfterS = prefs.isKey("homeS") ? prefs.getULong("homeS", 0) : prefs.getUChar("homeMin", 0) * 60UL;
@@ -2080,6 +2081,18 @@ void deckSetCardIds(bool on) {
 }
 
 bool deckCardIdsVisible() { return s_cardIds; }
+
+void deckSetPageSwipe(bool on) {
+  if (on == s_pageSwipe) return;
+  s_pageSwipe = on;
+  Preferences prefs;
+  if (prefs.begin("deckui", false)) {
+    prefs.putBool("swipe", on);
+    prefs.end();
+  }
+}
+
+bool deckPageSwipe() { return s_pageSwipe; }
 
 void deckSetPageDots(bool on) {
   if (!s_disp || on == s_pageDots) return;

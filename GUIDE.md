@@ -66,7 +66,7 @@ Open the device IP (or `http://<hostname>.local`) in a browser:
 - **AI Agent:** the voice assistant, on a board with microphones (the Waveshare 7B). See [AI agent](#ai-agent-waveshare-7b).
 - **Time:** 12/24 h clock, timezone, and where the time comes from: network time (pool.ntp.org, the default) or Home Assistant, for a deck on a network that reaches only Home Assistant. With Home Assistant the deck reads its clock over the WebSocket on every connection and then hourly; the timezone is still the deck's own. A new deck runs in UTC until the first browser opens the portal, which sets its own timezone (a place with irregular clock changes gets its present offset only).
 - **Network:** WiFi, hostname / mDNS, static IP. A new deck is `touchdeck.local`, or `touchdeck-<mac>.local` when another deck on the network already has that name.
-- **General:** the touch screen and optional features. **Quick panel:** opens with a pull from the top edge (the default), asks for the PIN first (without a PIN set it opens), or off (the top edge then swipes pages like the rest of the screen). How soon the PIN is asked again is set on the Security page. **Show the top bar** and **Show the page dots** (off suits a deck that moves between pages with Go to page tiles; swiping still works). **Show entity ids on cards**: the grey entity id line under a detail card's name (on by default). **Back to the home page** after 30 seconds to 1 hour without a touch (never by default); it waits while a card, the quick panel or the editor is open, and an "auto" page stays while it is shown. Bambu Lab printers, off by default. **Language** of everything the deck draws itself (English, Deutsch, Polski): dates, weather, tile states such as On / Off, the quick panel, cards, the page editor on the device, knob popups, printer tiles and print stages, messages and the setup and update screens. The portal stays in English, and names from Home Assistant, the printer or the PC show as they arrive. To add a language see [src/lang/README.md](src/lang/README.md).
+- **General:** the touch screen and optional features. **Quick panel:** opens with a pull from the top edge (the default), asks for the PIN first (without a PIN set it opens), or off (the top edge then swipes pages like the rest of the screen). How soon the PIN is asked again is set on the Security page. **Show the top bar** and **Show the page dots** (off suits a deck that moves between pages with Go to page tiles; swiping still works). **Swipe between pages** (on by default): off, only Go to page tiles and Back to the home page change the page, so give every page a tile that leads back. The quick panel still opens from the top edge. **Show entity ids on cards**: the grey entity id line under a detail card's name (on by default). **Back to the home page** after 30 seconds to 1 hour without a touch (never by default); it waits while a card, the quick panel or the editor is open, and an "auto" page stays while it is shown. Bambu Lab printers, off by default. **Language** of everything the deck draws itself (English, Deutsch, Polski): dates, weather, tile states such as On / Off, the quick panel, cards, the page editor on the device, knob popups, printer tiles and print stages, messages and the setup and update screens. The portal stays in English, and names from Home Assistant, the printer or the PC show as they arrive. To add a language see [src/lang/README.md](src/lang/README.md).
 - **Maintenance:** microSD card, configuration backup (pages and settings; WiFi and the Home Assistant token are never included), firmware update, screenshot, factory reset.
 
 ## PIN
@@ -222,6 +222,7 @@ A notification is a short message for the people in the room: bins tomorrow, the
 | `timeout` | Seconds on screen, `0` = until tapped. Default: 15 for a banner, until tapped on the full screen. `-1` counts as left out, so a template can always send the field. |
 | `wake` | Lights a sleeping or dimmed screen and ends the photo frame, as presence does. `false` leaves the screen as it is (under the photo frame the notification waits for it to end). Default `true`, but `false` for an update. |
 | `dismiss` | `true` closes the notification with this `id` (or title) or takes it out of the queue. Nothing else is needed. |
+| `update` | `true` only changes a notification with this `id` (or title) that is still on screen or waiting. If it is already closed, the message is ignored. Default `false`. |
 
 From Home Assistant, a `rest_command`:
 
@@ -234,7 +235,7 @@ rest_command:
     payload: >-
       {{ {"id": id | default(''), "title": title | default(''), "message": message | default(''),
           "icon": icon | default(''), "look": look | default(''), "timeout": timeout | default(-1),
-          "dismiss": dismiss | default(false)} | to_json }}
+          "dismiss": dismiss | default(false), "update": update | default(false)} | to_json }}
 ```
 
 and in an automation, here a reminder the evening before the bin collection, full screen until tapped (replace the entity IDs with yours):
@@ -278,7 +279,7 @@ curl -X POST http://touchdeck.local/api/deck/notify -H "Content-Type: applicatio
 
 ### Live values
 
-A notification can follow a value: send it again with the same `id` whenever the value changes. While the look stays the same, the deck changes the text in place, with no new slide-in. Fields left out or empty keep their value. The time on screen keeps running unless the update names a `timeout`, and an update does not wake the screen unless it sends `"wake": true`. Once the notification is closed (tapped, timed out or dismissed), the next update shows it again as a new one.
+A notification can follow a value: send it again with the same `id` whenever the value changes. While the look stays the same, the deck changes the text in place, with no new slide-in. Fields left out or empty keep their value. The time on screen keeps running unless the update names a `timeout`, and an update does not wake the screen unless it sends `"wake": true`. Once the notification is closed (tapped, timed out or dismissed), the next update shows it again as a new one. To keep it closed, send the updates with `"update": true`: for example, one automation shows it with `timeout: 3600` (a calendar event), another sends the new value with the same `id` and `update: true` whenever the sensor changes. After a tap or the hour, the updates are ignored.
 
 For example, the washer's remaining time while it runs, gone when it ends (replace the entity IDs with yours):
 
