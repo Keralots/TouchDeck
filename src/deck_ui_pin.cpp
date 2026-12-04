@@ -18,6 +18,7 @@ uint32_t s_openMs = 0;
 uint32_t s_lockSecs = 0, s_lockMs = 0;  // the pad shows this many seconds from then
 bool s_unlocked = false;
 constexpr uint32_t TILE_OPEN_MS = 30000;
+constexpr uint32_t TILE_EACH_MS = 3000;  // "every time": the PIN holds for one use, touches this close together
 String s_openTile;  // the tile opened with the PIN, as tileKey
 uint32_t s_openTileMs = 0;  // when it was last used
 
@@ -216,7 +217,9 @@ static void tileRelock(uint32_t now, bool dark) {
   const bool card = s_modalCard && s_modalTile >= 0 && s_modalTile < (int)s_tiles.size() &&
                     tileKey(s_tiles[s_modalTile]) == s_openTile;
   if (card && padIdleMs() < TILE_OPEN_MS) s_openTileMs = now;
-  if (!dark && !frameActive() && now - s_openTileMs < TILE_OPEN_MS) return;
+  // "Every time" (#21): a card stays open while it is up, a tile only until the touch that used it is over.
+  const bool spent = pinRelockEach() && !card && padIdleMs() >= TILE_EACH_MS;
+  if (!dark && !frameActive() && !spent && now - s_openTileMs < TILE_OPEN_MS) return;
   s_openTile = "";
   if (card) closeModal();
 }

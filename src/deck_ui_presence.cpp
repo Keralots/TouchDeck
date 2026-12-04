@@ -50,7 +50,9 @@ void presenceTick() {
   // An open player card is a now-playing screen: it holds the sleep timer.
   if (playerCardOpen()) s_activeMs = now;
   const bool sleep = p.sleepMin && getScreenState() == SCREEN_DECK && now - s_activeMs >= p.sleepMin * 60000UL;
-  if (!frameSleep(sleep)) setIdleSleep(sleep, (uint8_t)((p.dimPct * 255 + 50) / 100));
+  // The night level is an option of Dim; Screen off stays off.
+  const int night = p.dimPct && p.nightDimPct <= 100 ? (p.nightDimPct * 255 + 50) / 100 : -1;
+  if (!frameSleep(sleep)) setIdleSleep(sleep, (uint8_t)((p.dimPct * 255 + 50) / 100), night);
 }
 
 }  // namespace deckui

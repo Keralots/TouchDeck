@@ -176,6 +176,7 @@
     $("glassDimVal").textContent = $("glassDim").value + "%";
     $("glassOnVal").textContent = $("glassOn").value + "%";
     $("sleepDimVal").textContent = $("sleepDim").value + "%";
+    $("sleepNightDimVal").textContent = $("sleepNightDim").value === "0" ? "Off" : $("sleepNightDim").value + "%";
     $("hapticStrengthVal").textContent = $("hapticStrength").value + "%";
     $("hapticMsVal").textContent = $("hapticMs").value + " ms";
     $("audioVolumeVal").textContent = $("audioVolume").value + "%";
@@ -194,6 +195,7 @@
     "glassDim",
     "glassOn",
     "sleepDim",
+    "sleepNightDim",
     "hapticStrength",
     "hapticMs",
     "audioVolume",
@@ -236,12 +238,14 @@
   $("nightEnabled").addEventListener("change", updateNightFields);
   function updateSleepFields() {
     $("sleepDimField").classList.toggle("hidden", $("sleepMode").value !== "dim");
+    $("sleepNightField").classList.toggle("hidden", !$("sleepNightOn").checked);
     const frame = $("sleepMode").value === "frame";
     $("sleepFrameFields").classList.toggle("hidden", !frame);
     $("frameOnHint").classList.toggle("hidden", !frame);
     $("frameOffHint").classList.toggle("hidden", frame);
   }
   $("sleepMode").addEventListener("change", updateSleepFields);
+  $("sleepNightOn").addEventListener("change", updateSleepFields);
   function updateNightWakeFields() {
     $("nightWakeFields").classList.toggle("hidden", !$("nightWake").checked);
   }
@@ -777,6 +781,8 @@
     setCheck("frameClock", p.frameClock !== false);
     setCheck("frameAnim", p.frameAnim !== false);
     setVal("sleepDim", p.dim || 10);
+    setCheck("sleepNightOn", p.nightDim != null);
+    setVal("sleepNightDim", p.nightDim == null ? 5 : p.nightDim);
     for (let i = 0; i < 4; i++) setVal("presence" + i, (p.entities || [])[i] || "");
     setCheck("presencePc", p.pc);
     setCheck("presencePrinting", p.printing);

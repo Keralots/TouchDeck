@@ -1125,16 +1125,20 @@ const char* pcCmdLabel(const String& cmd) {
   return tx(L_RUN);
 }
 
+bool confirmWanted(const TileDef& d, bool turnsOff) {
+  switch (d.confirm) {
+    case CONFIRM_ALWAYS: return true;
+    case CONFIRM_PIN: return !tilePinned(d);  // the PIN was the question
+    case CONFIRM_OFF: return turnsOff;
+    default: return false;
+  }
+}
+
 // Tile setting "confirm": "off" asks before an action that turns the tile off.
 bool needsConfirm(const TileRt& r, const TileAction& a) {
   if (a.kind == ACT_PAGE || a.kind == ACT_MORE_INFO || a.kind == ACT_NOTHING) return false;
-  switch (r.def->confirm) {
-    case CONFIRM_ALWAYS: return true;
-    case CONFIRM_PIN: return !tilePinned(*r.def);  // the PIN was the question
-    case CONFIRM_OFF:
-      return (a.kind == ACT_TOGGLE && r.on) || (a.kind == ACT_CALL_SERVICE && a.service == "turn_off");
-    default: return false;
-  }
+  const bool off = a.kind == ACT_CALL_SERVICE && (a.service == "turn_off" || a.service == "close_cover");
+  return confirmWanted(*r.def, (a.kind == ACT_TOGGLE && r.on) || off);
 }
 
 // Button text for what the action is about to do.
@@ -1173,6 +1177,12 @@ static void startAction(TileRt& r, bool hold) {
   }
   const TileAction& a = hold ? r.def->hold : r.def->tap;
   if ((r.def->http.enabled && a.kind == ACT_NONE) || a.kind == ACT_NOTHING) return;
+  // A tap on a moving cover stops it, which never asks; decided once, so it cannot turn into a close.
+  HaEntity e;
+  if (a.kind == ACT_TOGGLE && entityDomain(r.def->entity) == "cover" && haGetEntity(r.def->entity, e) && coverMoving(e)) {
+    coverCommand(r.def->entity, 1);
+    return;
+  }
   if (needsConfirm(r, a)) openConfirm((int)(&r - &s_tiles[0]), hold);
   else runAction(r, a);
 }

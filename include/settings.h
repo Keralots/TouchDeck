@@ -68,9 +68,12 @@ struct DisplaySettings {
 // Screen sleep (portal Screen page); NVS scalars. Present = an entity
 // "on"/"home", (pc) any PC online, or (printing) a printer with a job.
 constexpr size_t MAX_PRESENCE_ENTITIES = 4;
+constexpr uint8_t NIGHT_DIM_SAME = 255;
+
 struct PresenceSettings {
   uint16_t sleepMin = 0;  // 0 = never sleeps
   uint8_t dimPct = 0;     // asleep: 0 = backlight off, else at most this % of full
+  uint8_t nightDimPct = NIGHT_DIM_SAME;  // asleep during the night schedule (#22): same scale, or as by day
   bool frame = false;
   uint8_t frameEvery = 5;
   uint8_t frameSource = 0;  // 0 = as the wallpaper, else wallSource + 1

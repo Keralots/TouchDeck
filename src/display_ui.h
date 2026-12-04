@@ -40,7 +40,8 @@ bool manualDisplayOff();
 void setManualNight(bool on);
 bool manualNightActive();
 // Idle sleep (presenceSettings): backlight capped at level (0 = off), faded.
-void setIdleSleep(bool sleep, uint8_t level);
+// nightLevel: the cap during the night schedule instead, -1 = level (#22).
+void setIdleSleep(bool sleep, uint8_t level, int nightLevel = -1);
 bool idleSleepActive();
 // Presence seen within the sleep timer (deck_ui_presence.cpp).
 void setNightWakePresence(bool present);

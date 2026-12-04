@@ -366,6 +366,8 @@ void loadSettings() {
   brightness = prefs.getUChar("bright", 200);
   presenceSettings.sleepMin = min<uint16_t>(prefs.getUShort("psleep", 0), 1440);
   presenceSettings.dimPct = min<uint8_t>(prefs.getUChar("pdim", 0), 100);
+  presenceSettings.nightDimPct = prefs.getUChar("pndim", NIGHT_DIM_SAME);
+  if (presenceSettings.nightDimPct > 100) presenceSettings.nightDimPct = NIGHT_DIM_SAME;
   presenceSettings.pc = prefs.getBool("ppc", false);
   presenceSettings.printing = prefs.getBool("pprint", false);
   presenceSettings.frame = prefs.getBool("pframe", false);
@@ -502,6 +504,7 @@ void saveSettings() {
   prefs.putUChar("bright", brightness);
   prefs.putUShort("psleep", presenceSettings.sleepMin);
   prefs.putUChar("pdim", presenceSettings.dimPct);
+  prefs.putUChar("pndim", presenceSettings.nightDimPct);
   prefs.putBool("ppc", presenceSettings.pc);
   prefs.putBool("pprint", presenceSettings.printing);
   prefs.putBool("pframe", presenceSettings.frame);
