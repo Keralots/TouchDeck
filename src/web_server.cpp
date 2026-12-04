@@ -173,6 +173,7 @@ static uint16_t minuteOfDayArg(const char* name, uint16_t current) {
 static void presenceJson(JsonObject out) {
   out["sleep"] = presenceSettings.sleepMin;
   out["dim"] = presenceSettings.dimPct;
+  if (presenceSettings.nightDimPct <= 100) out["nightDim"] = presenceSettings.nightDimPct;
   out["frame"] = presenceSettings.frame;
   out["frameEvery"] = presenceSettings.frameEvery;
   out["frameClock"] = presenceSettings.frameClock;
@@ -1141,6 +1142,7 @@ static void handleConfigImport() {
   if (!presence.isNull()) {
     READ_INT(presence, "sleep", 0, 1440, nextPresence.sleepMin, uint16_t);
     READ_INT(presence, "dim", 0, 100, nextPresence.dimPct, uint8_t);
+    if (!presence["nightDim"].isNull()) READ_INT(presence, "nightDim", 0, 100, nextPresence.nightDimPct, uint8_t);
     READ_BOOL(presence, "pc", nextPresence.pc);
     if (!presence["printing"].isNull()) READ_BOOL(presence, "printing", nextPresence.printing);
     if (!presence["frame"].isNull()) READ_BOOL(presence, "frame", nextPresence.frame);
@@ -1268,6 +1270,8 @@ static void handleSaveLight() {
   nextPresence.frameSource = presenceSettings.frameSource;
   nextPresence.sleepMin = (uint16_t)clampedArg("sleepMin", presenceSettings.sleepMin, 0, 1440);
   nextPresence.dimPct = server.arg("sleepMode") == "dim" ? (uint8_t)clampedArg("sleepDim", 10, 1, 100) : 0;
+  if (nextPresence.dimPct && server.hasArg("sleepNightOn"))
+    nextPresence.nightDimPct = (uint8_t)clampedArg("sleepNightDim", 5, 0, 100);
   nextPresence.pc = server.hasArg("presencePc");
   nextPresence.printing = server.hasArg("presencePrinting");
   nextPresence.nightWake = server.hasArg("nightWake");

@@ -25,6 +25,8 @@ static bool g_manual_display_off = false;
 static bool g_manual_night = false;
 static bool g_idle_sleep = false;
 static uint8_t g_idle_level = 0;  // backlight cap while idle-asleep, 0 = off
+static int g_idle_night = -1;     // the cap at night, -1 = g_idle_level
+static int g_idle_cap = -1;       // the cap last applied while asleep
 static bool g_night_window = false;
 static bool g_wake_presence = false;
 static uint32_t g_last_backlight_check_ms = 0;
@@ -82,11 +84,12 @@ void setManualDisplayOff(bool off) {
   refreshBacklightControl();
 }
 
-void setIdleSleep(bool sleep, uint8_t level) {
-  if (sleep == g_idle_sleep && (!sleep || level == g_idle_level)) return;
+void setIdleSleep(bool sleep, uint8_t level, int nightLevel) {
+  if (sleep == g_idle_sleep && (!sleep || (level == g_idle_level && nightLevel == g_idle_night))) return;
   if (sleep != g_idle_sleep) g_next_fade_ms = sleep ? SLEEP_FADE_MS : WAKE_FADE_MS;
   g_idle_sleep = sleep;
   g_idle_level = level;
+  g_idle_night = nightLevel;
   refreshBacklightControl();
 }
 
@@ -156,7 +159,15 @@ void updateBacklightControl() {
       target = PEEK_LEVEL;
     }
   }
-  if (g_idle_sleep) target = min(target, g_idle_level);
+  if (g_idle_sleep) {
+    const uint8_t cap = g_night_active && g_idle_night >= 0 ? (uint8_t)g_idle_night : g_idle_level;
+    // A new cap while asleep (night starts or ends) fades like falling asleep.
+    if (g_idle_cap >= 0 && cap != g_idle_cap && !g_next_fade_ms) g_next_fade_ms = SLEEP_FADE_MS;
+    g_idle_cap = cap;
+    target = min(target, cap);
+  } else {
+    g_idle_cap = -1;
+  }
   if (g_manual_display_off) target = 0;
   const uint16_t fade = g_next_fade_ms;
   g_next_fade_ms = 0;
