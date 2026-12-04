@@ -27,6 +27,7 @@ bool s_modalBuilding = false;  // no history request before the open animation r
 // Confirm dialog (shares the card slot): which action waits, the tile state it
 // was asked for, and the auto-cancel timer.
 int8_t s_confirmHold = -1;  // -1 = the card is a detail card
+std::function<void(TileRt&)> s_confirmRun;  // set: OK runs this instead of the tile action
 bool s_confirmOn = false;
 uint32_t s_confirmMs = 0;
 lv_timer_t* s_confirmTimer = nullptr;
@@ -325,15 +326,23 @@ void onClimateStep(lv_event_t* ev) {
   refreshModal();
 }
 
+bool climateSetMode(const String& entity, const String& mode) {
+  if (haCallService("climate", "set_hvac_mode", entity, "{\"hvac_mode\":\"" + mode + "\"}")) return true;
+  climateCallFailed();
+  return false;
+}
+
 void onClimateMode(lv_event_t* ev) {
   if (!modalTileOk() || !s_climate) return;
   const size_t i = (size_t)(intptr_t)lv_event_get_user_data(ev);
   if (i >= s_climModes.size()) return;
-  const String& mode = s_climModes[i];
-  if (!haCallService("climate", "set_hvac_mode", modalEntity(), "{\"hvac_mode\":\"" + mode + "\"}")) {
-    climateCallFailed();
+  const String mode = s_climModes[i];
+  if (confirmWanted(*s_tiles[s_modalTile].def, mode == "off")) {
+    openConfirmFor(s_modalTile, mode == "off" ? String(tx(L_DO_TURN_OFF)) : climateWord(mode),
+                   [mode](TileRt& r) { climateSetMode(r.def->entity, mode); });
     return;
   }
+  if (!climateSetMode(modalEntity(), mode)) return;
   climateWantClear();  // the setpoint may change with the mode
   s_climModeWant = mode;
   s_climModeMs = millis();
@@ -530,6 +539,7 @@ void closeModal() {
   haDetailHistory("");
   s_modalTile = -1;
   s_confirmHold = -1;
+  s_confirmRun = nullptr;
   if (s_confirmTimer) lv_timer_delete(s_confirmTimer);
   s_confirmTimer = nullptr;
   setModalOpen(false);
@@ -802,11 +812,11 @@ void openModal(int tileIdx) {
   lv_obj_add_event_cb(primary, onModalPrimary, LV_EVENT_CLICKED, nullptr);
   // Nothing to run when the tap only opens this card (sensors, numbers).
   const ActionKind pk = cardAction(d).kind;
-  // A climate toggle repeats the Off chip of the mode row (#18).
+  // A climate toggle repeats the Off chip of the mode row (#18), which asks like it would (#21).
   const bool offChip = climate && s_climModes.size() > 1 &&
                        std::find(s_climModes.begin(), s_climModes.end(), "off") != s_climModes.end();
   const bool noPrimary = d.type == TILE_SENSOR || pk == ACT_MORE_INFO || pk == ACT_NOTHING || cover ||
-                         (offChip && d.confirm == CONFIRM_NONE && (pk == ACT_TOGGLE || pk == ACT_NONE));
+                         (offChip && (pk == ACT_TOGGLE || pk == ACT_NONE));
   if (noPrimary) lv_obj_add_flag(primary, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* close = qpButton(c, noPrimary ? 16 : 16 + bw + 10, by, noPrimary ? cw - 32 : bw, tx(L_CLOSE), false);
   lv_obj_set_height(close, 44);
@@ -826,8 +836,10 @@ void onConfirmOk(lv_event_t*) {
   if (s_modalTile < 0 || s_confirmHold < 0 || millis() - s_confirmMs < CONFIRM_ARM_MS) return;
   TileRt& r = s_tiles[s_modalTile];
   const TileAction& a = s_confirmHold ? r.def->hold : cardAction(*r.def);
+  const std::function<void(TileRt&)> run = s_confirmRun;  // closeModal clears it
   closeModal();
-  runAction(r, a);
+  if (run) run(r);
+  else runAction(r, a);
 }
 
 void onConfirmTimeout(lv_timer_t*) {
@@ -837,17 +849,28 @@ void onConfirmTimeout(lv_timer_t*) {
 
 // "Turn off Printer?" card for tiles with "confirm". Cancel, the scrim, the
 // timeout or a state change close it without running anything.
+static void confirmCard(int tileIdx, bool hold, const String& verbText, std::function<void(TileRt&)> run);
+
 void openConfirm(int tileIdx, bool hold) {
+  const TileRt& r = s_tiles[tileIdx];
+  confirmCard(tileIdx, hold, actionVerb(r, hold ? r.def->hold : cardAction(*r.def)), nullptr);
+}
+
+void openConfirmFor(int tileIdx, const String& verb, std::function<void(TileRt&)> run) {
+  confirmCard(tileIdx, false, verb, std::move(run));
+}
+
+static void confirmCard(int tileIdx, bool hold, const String& verbText, std::function<void(TileRt&)> run) {
   closeModal();
   cleanPage();
   const TileRt& r = s_tiles[tileIdx];
   const TileDef& d = *r.def;
-  const TileAction& a = hold ? d.hold : cardAction(d);
   const int w = logicalW(), h = logicalH();
   const uint32_t accent = d.hasColor ? d.color : domainColor(entityDomain(d.entity));
   constexpr uint32_t C_DANGER = 0xE5534B;
   s_modalTile = tileIdx;
   s_confirmHold = hold ? 1 : 0;
+  s_confirmRun = std::move(run);
   s_confirmOn = r.on;
   s_confirmMs = millis();
 
@@ -904,7 +927,7 @@ void openConfirm(int tileIdx, bool hold) {
     lv_obj_set_pos(st, 72, 41);
   }
 
-  const char* verb = actionVerb(r, a);
+  const char* verb = verbText.c_str();
   lv_obj_t* q = lv_label_create(c);
   lv_label_set_text_fmt(q, "%s?", verb);
   lv_obj_set_style_text_font(q, &deck_font_28, 0);

@@ -406,6 +406,8 @@ void presenceWake();
 void presenceRestart();
 void runAction(TileRt& r, const TileAction& a);
 bool needsConfirm(const TileRt& r, const TileAction& a);
+// The tile's "confirm" asks before a control; turnsOff: the control switches it off (#21).
+bool confirmWanted(const TileDef& d, bool turnsOff);
 const char* actionVerb(const TileRt& r, const TileAction& a);
 void requestAction(TileRt& r, bool hold);
 void tileEvent(lv_event_t* e);
@@ -471,6 +473,8 @@ void coverFill();
 lv_obj_t* makeScrim(bool fill = true);
 void onConfirmOk(lv_event_t*);
 void openConfirm(int tileIdx, bool hold);
+// Same card for a card or tile control: "<verb>?", OK runs run.
+void openConfirmFor(int tileIdx, const String& verb, std::function<void(TileRt&)> run);
 void openPrinterErrors(const String& title, const PrinterState& s);
 void pairSync();
 

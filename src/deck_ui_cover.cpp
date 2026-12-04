@@ -85,13 +85,23 @@ void applyCover(TileRt& r, const HaEntity& e) {
   coverButtonsSync(shown, d.entity, &e);
 }
 
+// Up and down ask first when the tile's "confirm" wants it (down = off); stop never does.
+static void coverPress(TileRt& r, int button) {
+  if (button != 1 && confirmWanted(*r.def, button == 2)) {
+    openConfirmFor((int)(&r - &s_tiles[0]), tx(button == 0 ? L_DO_OPEN : L_DO_CLOSE),
+                   [button](TileRt& t) { coverCommand(t.def->entity, button); });
+    return;
+  }
+  coverCommand(r.def->entity, button);
+}
+
 void coverEvent(lv_event_t* e) {
   const size_t tag = (size_t)(uintptr_t)lv_event_get_user_data(e), idx = tag / 4;
   if (idx >= s_tiles.size()) return;
   hapticTap();
   audioClick();
   const int button = tag % 4;
-  tileGuard(s_tiles[idx], [button](TileRt& r) { coverCommand(r.def->entity, button); });
+  tileGuard(s_tiles[idx], [button](TileRt& r) { coverPress(r, button); });
 }
 
 static void coverGlyphs(lv_obj_t* const btns[3], int px) {
@@ -163,7 +173,7 @@ lv_obj_t* s_cardCover[3] = {};
 void onCardCover(lv_event_t* e) {
   if (s_modalTile < 0 || s_modalTile >= (int)s_tiles.size()) return;
   hapticTap();
-  coverCommand(s_tiles[s_modalTile].def->entity, (int)(intptr_t)lv_event_get_user_data(e));
+  coverPress(s_tiles[s_modalTile], (int)(intptr_t)lv_event_get_user_data(e));
 }
 
 void coverCardBuild(lv_obj_t* c, int cw, int y, uint32_t accent) {
