@@ -93,7 +93,10 @@
 // Action, toggle, slider and sensor tiles take "iconStyle": "plain" (no
 // circle, the icon fills its place), "iconColor" / "onIconColor" (else
 // "color"; a plain icon while on: the text colour), "onIcon" (toggle) and
-// "lightIcon": true (the light's own colour).
+// "lightIcon": true (the light's own colour). A sensor also takes "iconStyle":
+// "large" (a big plain icon left of the reading where the tile has room),
+// "iconLevel": true (the icon takes the warn / crit colour) and "okColor" (the
+// reading, and a level icon, while thresholds are set and none is reached).
 //
 // "presets": [{ "color": "#FF8800" }, { "kelvin": 2700 }] (1..4, toggle and
 // slider tiles of a light, ignored elsewhere): round keys on the tile and its
@@ -240,7 +243,11 @@ struct TileDef {
   TileType type = TILE_ACTION;
   String entity, label, sub, icon;
   bool noName = false;  // "label": "" (or blank): show no name instead of HA's
-  bool iconPlain = false;   // "iconStyle": "plain": no circle
+  bool iconPlain = false;   // "iconStyle": "plain" or "large": no circle
+  bool iconLarge = false;   // sensor "iconStyle": "large"
+  bool iconLevel = false;   // sensor: the icon follows warn / crit
+  bool hasOkColor = false;
+  uint32_t okColor = 0;     // sensor "okColor"
   String onIcon;            // toggle: the icon while on, "" = icon
   bool lightIcon = false;   // "lightIcon": a light's icon takes its colour and brightness
   HttpSensorDef http;

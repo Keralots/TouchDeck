@@ -813,14 +813,22 @@
       : "";
   /* Icon: style and the on icon (buttons, switches, sliders, sensors). */
   function iconFields(t, i) {
+    const large = t.type === "sensor" && t.style !== "chart" && !t.rows;
     let h =
       '<div class="field">' +
-      lbl("Icon style", "Without a circle the icon fills its place. No icon leaves its corner empty.") +
+      lbl(
+        "Icon style",
+        "Without a circle the icon fills its place. No icon leaves its corner empty." +
+          (large
+            ? " Large puts a big icon left of the name and reading where the tile has room (wide tiles); a small tile keeps the normal layout."
+            : ""),
+      ) +
       '<select data-is="' +
       i +
       '">' +
-      opt("", "In a circle", t.icon !== "none" && t.iconStyle !== "plain") +
+      opt("", "In a circle", t.icon !== "none" && t.iconStyle !== "plain" && t.iconStyle !== "large") +
       opt("plain", "No circle", t.icon !== "none" && t.iconStyle === "plain") +
+      (large || t.iconStyle === "large" ? opt("large", "Large", t.icon !== "none" && t.iconStyle === "large") : "") +
       opt("noicon", "No icon", t.icon === "none") +
       "</select></div>";
     if (t.type === "toggle") {
@@ -1670,6 +1678,23 @@
           esc(t[k] == null ? "" : t[k]) +
           '" placeholder="Unset"></div>';
       });
+      h +=
+        '<div class="field">' +
+        lbl("Icon colour", "Follows thresholds: the icon turns amber or red with the reading.") +
+        '<select data-il="' +
+        i +
+        '">' +
+        opt("", "Own colour", !t.iconLevel) +
+        opt("level", "Follows thresholds", !!t.iconLevel) +
+        "</select></div>" +
+        colRow(
+          t,
+          i,
+          "okColor",
+          "OK colour",
+          "#5cc9a7",
+          "With Warn or Critical set: the reading, and an icon that follows thresholds, while neither is reached. Auto keeps the normal colours.",
+        );
     }
     const sensorPart = h;
     let wideAct = false;
@@ -2490,7 +2515,7 @@
   /* A button or sensor's icon in the grid: in a circle or plain, in its icon colour. */
   function gchip(t, col, cp) {
     if (t.icon === "none") return "";
-    const plain = t.iconStyle === "plain",
+    const plain = t.iconStyle === "plain" || t.iconStyle === "large",
       ic = t.iconColor || col;
     return (
       '<span class="dk-chip' +
@@ -4045,10 +4070,19 @@
             v = e.target.value;
           if (v === "noicon") t.icon = "none";
           else if (t.icon === "none") delete t.icon;
-          if (v === "plain") t.iconStyle = v;
+          if (v === "plain" || v === "large") t.iconStyle = v;
           else delete t.iconStyle;
           setDirty(true);
           renderPage();
+        }),
+    );
+    el.querySelectorAll("[data-il]").forEach(
+      (x) =>
+        (x.onchange = (e) => {
+          const t = p.tiles[+x.dataset.il];
+          if (e.target.value) t.iconLevel = true;
+          else delete t.iconLevel;
+          setDirty(true);
         }),
     );
     el.querySelectorAll("[data-fm]").forEach(

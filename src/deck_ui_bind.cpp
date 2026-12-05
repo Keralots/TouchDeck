@@ -14,7 +14,8 @@ uint32_t tileTextRt(const TileRt& r) { return r.hasAuto ? r.autoText : tileText(
 
 // onTile: the reading on the tile itself, which follows Glass auto text.
 uint32_t sensorColour(const TileRt& r, bool onTile) {
-  return r.threshold == 2 ? C_CRIT : r.threshold == 1 ? C_WARN : onTile ? tileTextRt(r) : tileText(*r.def);
+  return r.threshold == 2 ? C_CRIT : r.threshold == 1 ? C_WARN : r.levelOk ? r.def->okColor :
+         onTile ? tileTextRt(r) : tileText(*r.def);
 }
 
 uint32_t sensorLine(const TileRt& r) {
@@ -37,8 +38,16 @@ uint8_t thresholdLevel(const TileDef& d, float value, uint8_t prev) {
 }
 
 void sensorThreshold(TileRt& r, bool numeric, float value) {
-  r.threshold = numeric ? thresholdLevel(*r.def, value, r.threshold) : 0;
+  const TileDef& d = *r.def;
+  r.threshold = numeric ? thresholdLevel(d, value, r.threshold) : 0;
+  r.levelOk = numeric && !r.threshold && d.hasOkColor && (d.hasWarn || d.hasCrit);
   lv_obj_set_style_text_color(r.sub, lv_color_hex(sensorColour(r, true)), 0);
+  const uint8_t level = !d.iconLevel ? 0 : r.levelOk ? 3 : r.threshold;
+  if (r.chip && level != r.iconLevel) {
+    r.iconLevel = level;
+    styleIconChip(r.chip, level ? sensorColour(r, true) : tileAccent(d));
+    if (!level) tileIconColor(r);
+  }
   if (r.viz && r.ser) lv_chart_set_series_color(r.viz, r.ser, lv_color_hex(sensorLine(r)));
 }
 

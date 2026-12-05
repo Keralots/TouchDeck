@@ -94,6 +94,8 @@ struct TileRt {
   int32_t* pts;           // chart points, LVGL heap
   bool warn;
   uint8_t threshold;
+  bool levelOk;           // sensor: a number inside its thresholds, shown in "okColor"
+  uint8_t iconLevel;      // sensor "iconLevel": 0 = own icon colour, 1..2 = threshold, 3 = ok
   uint32_t historyVersion;
   const lv_font_t* valFont;  // metric value font picked by fitTile, shrinks per value
   int16_t valW;              // room for value + unit

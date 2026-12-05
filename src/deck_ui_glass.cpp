@@ -162,8 +162,7 @@ void applyAutoPick(TileRt& r, const AutoPick& pk) {
   lv_obj_set_style_text_color(r.obj, lv_color_hex(text), 0);
   lv_obj_set_style_text_color(r.obj, lv_color_hex(on == C_TEXT && !r.def->hasOnTextColor ? text : on),
                               LV_STATE_CHECKED);
-  if (r.sub && r.def->type == TILE_SENSOR && !r.threshold)
-    lv_obj_set_style_text_color(r.sub, lv_color_hex(text), 0);
+  if (r.sub && r.def->type == TILE_SENSOR) lv_obj_set_style_text_color(r.sub, lv_color_hex(sensorColour(r, true)), 0);
   if (r.sub && r.def->type == TILE_METRIC && !r.warn) lv_obj_set_style_text_color(r.sub, lv_color_hex(text), 0);
 }
 

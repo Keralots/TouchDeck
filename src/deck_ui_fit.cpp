@@ -64,9 +64,9 @@ bool iconOff(const TileRt& r) { return r.def->icon == "none"; }
 
 // A plain icon ("iconStyle": "plain") fills its box; one in a circle keeps a
 // margin. Few sizes: each is a TinyTTF font holding a file open.
-void fitChip(TileRt& r, int size) {
+void fitChip(TileRt& r, int size, int px = 0) {
   lv_obj_set_size(r.chip, size, size);
-  const int px = r.def->iconPlain ? (size >= 28 ? 28 : size >= 20 ? 20 : 16) : size >= 28 ? 20 : 16;
+  if (!px) px = r.def->iconPlain ? (size >= 28 ? 28 : size >= 20 ? 20 : 16) : size >= 28 ? 20 : 16;
   if (px != r.iconPx) {
     r.iconPx = px;
     HaEntity e;
@@ -298,11 +298,65 @@ void fitRows(TileRt& r, int cw, int ch) {
 
 // Sensor: the reading big at the top with a small icon top right, the name
 // under it; a row (name left, reading right) on short tiles.
+// "iconStyle": "large": the icon left of the name and reading, where the
+// tile has the height for it and the width for a reading beside it.
+constexpr int LARGE_ICON = 48;  // one size only: a TinyTTF font slot
+constexpr int LARGE_GAP = 8;
+
+static bool fitSensorLarge(TileRt& r, int cw, int ch) {
+  const int tw = cw - LARGE_ICON - LARGE_GAP;
+  if (!r.def->iconLarge || iconOff(r) || r.detail || ch < LARGE_ICON || tw < 80) return false;
+  const bool name = !r.def->noName;
+  struct Opt {
+    const lv_font_t* val;
+    const lv_font_t* name;
+  };
+  static const Opt kNamed[] = {{&deck_font_28, &deck_font_20}, {&deck_font_28, &deck_font_14},
+                               {&deck_font_20, &deck_font_14}, {&deck_font_20, &deck_font_12}};
+  static const Opt kBare[] = {{&lv_font_montserrat_40, nullptr}, {&deck_font_28, nullptr}, {&deck_font_20, nullptr}};
+  const Opt* opts = name ? kNamed : kBare;
+  const int count = name ? LV_ARRAYLEN(kNamed) : LV_ARRAYLEN(kBare);
+  const Opt* o = nullptr;
+  for (int i = 0; i < count && !o; i++)
+    if (lineH(opts[i].val) + (opts[i].name ? lineH(opts[i].name) : 0) <= ch) o = &opts[i];
+  if (!o) return false;
+  fitChip(r, LARGE_ICON, LARGE_ICON);
+  lv_obj_align(r.chip, LV_ALIGN_LEFT_MID, 0, 0);
+  showObj(r.chip, true);
+  showObj(r.detail, false);
+  const int x = LARGE_ICON + LARGE_GAP;
+  const int nameH = o->name ? lineH(o->name) : 0;
+  const int y = (ch - lineH(o->val) - nameH) / 2;
+  r.chipRoom = 0;
+  lv_obj_set_style_pad_right(r.sub, 0, 0);
+  lv_obj_set_style_pad_left(r.sub, x, 0);
+  setFont(r.sub, o->val);
+  lv_obj_set_size(r.sub, lv_pct(100), lineH(o->val));
+  lv_obj_set_style_text_align(r.sub, LV_TEXT_ALIGN_LEFT, 0);
+  lv_obj_align(r.sub, LV_ALIGN_TOP_LEFT, 0, y + nameH);
+  r.valFont = o->val;
+  r.valW = tw;
+  fitValue(r);
+  r.nameFont = o->name;
+  showObj(r.name, name);
+  if (name) {
+    r.nameArea = nameH;
+    r.nameW = tw;
+    fitNameText(r);
+    lv_obj_set_style_pad_left(r.name, x, 0);
+    lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, 0, y);
+  }
+  return true;
+}
+
 void fitSensor(TileRt& r, int cw, int ch) {
   if (r.rows) {
     fitRows(r, cw, ch);
     return;
   }
+  if (fitSensorLarge(r, cw, ch)) return;
+  lv_obj_set_style_pad_left(r.sub, 0, 0);
+  lv_obj_set_style_pad_left(r.name, 0, 0);
   struct Opt {
     const lv_font_t* val;
     const lv_font_t* name;
