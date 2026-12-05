@@ -1536,7 +1536,7 @@
   /* Labels and icons the editor set itself; a user's own stay when the action changes. */
   const PAGE_ICON = "mdi:chevron-right";
   const autoLabel = (t) =>
-    !t.label || t.label === "HTTP" || PCCMD.some((c) => c[1] === t.label) || pages().some((q) => (q.name || q.id) === t.label);
+    !t.label || t.label === "HTTP" || t.label === "Button" || t.label === "Screensaver" || PCCMD.some((c) => c[1] === t.label) || pages().some((q) => (q.name || q.id) === t.label);
   const autoIcon = (t) =>
     !t.icon || t.icon === "mdi:web" || t.icon === PAGE_ICON || PCCMD.some((c) => "mdi:" + c[2] === t.icon);
   function pageAuto(t) {
@@ -1676,7 +1676,13 @@
     h = "";
     if (t.type === "action" || isHttpSensor(t)) {
       const tp = t.tap || {},
-        k = isHttp(t) ? "http" : !t.tap ? "" : HA_ACTS.some((a) => a[0] === tp.action) ? tp.action : "keep";
+        k = isHttp(t)
+          ? "http"
+          : !t.tap
+            ? ""
+            : HA_ACTS.some((a) => a[0] === tp.action) || tp.action === "screensaver"
+              ? tp.action
+              : "keep";
       const kk = isPcCmd(t) ? "pc" : k;
       h +=
         '<div class="field">' +
@@ -1688,6 +1694,7 @@
         (isHttpSensor(t) ? "" : HA_ACTS.map((a) => opt(a[0], a[1], kk === a[0])).join("")) +
         opt("http", "HTTP request", kk === "http") +
         opt("pc", "PC command", kk === "pc") +
+        (isHttpSensor(t) ? "" : opt("screensaver", "Start screensaver", kk === "screensaver")) +
         (kk === "keep" ? opt("keep", tapName(tp), true) : "") +
         "</select></div>";
       if (kk === "page") h += pageField(t, i, "tap");
@@ -3480,7 +3487,7 @@
       +cells.toFixed(2) +
       " of " +
       c * r +
-      ' cells used</p><div class="dk-row" style="margin-top:12px"><button type="button" class="btn btn-accent" id="dkAddTile">+ Add tile from Home Assistant</button><button type="button" class="btn" id="dkAddPc">+ Add PC metric</button><button type="button" class="btn" id="dkAddDev">+ Add deck metric</button><button type="button" class="btn" id="dkAddHttp">+ Add HTTP button</button><button type="button" class="btn" id="dkAddPcCmd">+ Add PC control</button><button type="button" class="btn" id="dkAddPcVol">+ Add PC volume</button><button type="button" class="btn" id="dkAddMedia">+ Add now playing</button><button type="button" class="btn" id="dkAddClock">+ Add clock</button><button type="button" class="btn" id="dkAddViz">+ Add visualizer</button><button type="button" class="btn" id="dkAddWeather">+ Add weather</button>' +
+      ' cells used</p><div class="dk-row" style="margin-top:12px"><button type="button" class="btn btn-accent" id="dkAddTile">+ Add tile from Home Assistant</button><button type="button" class="btn" id="dkAddPc">+ Add PC metric</button><button type="button" class="btn" id="dkAddDev">+ Add deck metric</button><button type="button" class="btn" id="dkAddHttp">+ Add button</button><button type="button" class="btn" id="dkAddPcCmd">+ Add PC control</button><button type="button" class="btn" id="dkAddPcVol">+ Add PC volume</button><button type="button" class="btn" id="dkAddMedia">+ Add now playing</button><button type="button" class="btn" id="dkAddClock">+ Add clock</button><button type="button" class="btn" id="dkAddViz">+ Add visualizer</button><button type="button" class="btn" id="dkAddWeather">+ Add weather</button>' +
       (window.snAgent ? '<button type="button" class="btn" id="dkAddAgent">+ Add AI agent</button>' : "") +
       '<button type="button" class="btn" id="dkAddHttpSensor">+ Add HTTP sensor</button>' +
       (prnOn() && (deck.printers || []).length
@@ -4439,13 +4446,7 @@
         setDirty(true);
       };
     $("dkAddHttp").onclick = () => {
-      addTile(p, {
-        id: "h" + Date.now().toString(36),
-        type: "action",
-        label: "HTTP",
-        icon: "mdi:web",
-        tap: { action: "http", method: "GET", url: "http://" },
-      });
+      addTile(p, { id: "h" + Date.now().toString(36), type: "action", label: "Button", tap: { action: "none" } });
       more = p.tiles.length - 1;
       setDirty(true);
       renderPage();
@@ -4480,6 +4481,10 @@
           } else if (v === "pc") {
             delete t.tap;
             pcCmdSet(t, "media_play_pause");
+          } else if (v === "screensaver") {
+            t.tap = { action: "screensaver" };
+            if (!t.entity && autoLabel(t)) t.label = "Screensaver";
+            if (!t.entity && autoIcon(t)) t.icon = "mdi:power-sleep";
           } else delete t.tap;
           pageAuto(t);
           setDirty(true);

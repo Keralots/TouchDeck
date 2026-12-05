@@ -109,6 +109,8 @@ bool parseAction(JsonVariantConst v, TileAction& a, String* err, const String& w
     a.kind = ACT_MORE_INFO;
   } else if (!strcmp(kind, "agent")) {
     a.kind = ACT_AGENT;
+  } else if (!strcmp(kind, "screensaver")) {
+    a.kind = ACT_SCREENSAVER;
   } else if (!strcmp(kind, "page")) {
     a.kind = ACT_PAGE;
     a.page = (const char*)(v["page"] | "");

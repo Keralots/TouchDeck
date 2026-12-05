@@ -403,6 +403,7 @@ void tickWallpaper(bool underFrame);
 void wallpaperWake();
 void presenceTick();
 void presenceWake();
+void presenceSleepNow();  // "Start screensaver": asleep from the finger's lift to the next wake
 void presenceRestart();
 void runAction(TileRt& r, const TileAction& a);
 bool needsConfirm(const TileRt& r, const TileAction& a);

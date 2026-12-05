@@ -8,6 +8,8 @@ bool s_present = false;     // an entity or PC says someone is there
 uint32_t s_activeMs = 0;    // last touch, presence or wake request
 uint32_t s_presenceEval = 0;
 uint32_t s_presentMs = 0;   // last tick with presence, 0 = none since boot
+bool s_sleepArmed = false;  // "Start screensaver" waits for the finger to lift
+uint32_t s_sleepNowMs = 0;  // then asleep until a touch after this, 0 = off
 
 bool presenceNow() {
   const PresenceSettings& p = presenceSettings;
@@ -26,7 +28,14 @@ void presenceRestart() { s_activeMs = millis(); }
 
 void presenceWake() {
   s_activeMs = millis();
+  s_sleepArmed = false;
+  s_sleepNowMs = 0;
   wakeDisplay();
+}
+
+void presenceSleepNow() {
+  s_sleepArmed = true;
+  s_presenceEval = 0;
 }
 
 void presenceTick() {
@@ -47,9 +56,15 @@ void presenceTick() {
   setNightWakePresence(present || (s_presentMs && p.sleepMin && now - s_presentMs < p.sleepMin * 60000UL));
   const uint32_t touch = touchLastActivity();
   if (touch && (int32_t)(touch - s_activeMs) > 0) s_activeMs = touch;
+  if (s_sleepArmed && !touchIsDown()) {
+    s_sleepArmed = false;
+    s_sleepNowMs = now | 1;
+  }
+  if (s_sleepNowMs && touch && (int32_t)(touch - s_sleepNowMs) > 0) s_sleepNowMs = 0;
   // An open player card is a now-playing screen: it holds the sleep timer.
   if (playerCardOpen()) s_activeMs = now;
-  const bool sleep = p.sleepMin && getScreenState() == SCREEN_DECK && now - s_activeMs >= p.sleepMin * 60000UL;
+  const bool sleep = getScreenState() == SCREEN_DECK &&
+                     (s_sleepNowMs || (p.sleepMin && now - s_activeMs >= p.sleepMin * 60000UL));
   // The night level is an option of Dim; Screen off stays off.
   const int night = p.dimPct && p.nightDimPct <= 100 ? (p.nightDimPct * 255 + 50) / 100 : -1;
   if (!frameSleep(sleep)) setIdleSleep(sleep, (uint8_t)((p.dimPct * 255 + 50) / 100), night);

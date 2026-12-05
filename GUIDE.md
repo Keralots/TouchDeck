@@ -11,7 +11,7 @@ Full reference for the deck's features. For installing and first-time setup, see
 - [Screen sleep](#screen-sleep)
 - [Wallpapers and microSD](#wallpapers-and-microsd)
 - [MQTT (Home Assistant discovery)](#mqtt-home-assistant-discovery)
-- [HTTP buttons](#http-buttons)
+- [Buttons](#buttons)
 - [HTTP sensors](#http-sensors)
 - [Bambu Lab printers](#bambu-lab-printers)
 - [PC stats and control: TouchDeck Companion](#pc-stats-and-control-touchdeck-companion)
@@ -315,9 +315,13 @@ actions:
           dismiss: true
 ```
 
-## HTTP buttons
+## Buttons
 
-A button tile can send an HTTP request instead of calling Home Assistant, for devices and services on the LAN that take commands over plain http (Tasmota, Node-RED, your own ESP projects). In **Pages & tiles**, use "+ Add HTTP button", or open a button's "more options" and set "On tap" to "HTTP request". Fill in the method, URL and optionally a body and headers; "Test" sends the request from the device and shows the answer. On the device a tap shows a short toast: "OK" for a 2xx answer, otherwise the status code or why it failed.
+"+ Add button" in **Pages & tiles** adds a button tile; its "more options" set what a tap does: toggle or open the card of a Home Assistant entity, go to a page, send an HTTP request, send a PC command, or **Start screensaver**. Start screensaver puts the screen to sleep at once as the Sleep card says (screen off, dim or the photo frame), also when the sleep timer is off; the next touch wakes it.
+
+### HTTP requests
+
+A button can send an HTTP request instead of calling Home Assistant, for devices and services on the LAN that take commands over plain http (Tasmota, Node-RED, your own ESP projects): set "On tap" to "HTTP request". Fill in the method, URL and optionally a body and headers; "Test" sends the request from the device and shows the answer. On the device a tap shows a short toast: "OK" for a 2xx answer, otherwise the status code or why it failed.
 
 Example, toggling a Tasmota relay ([Tasmota docs](https://tasmota.github.io/docs/Commands/), spaces as `%20`):
 
@@ -341,7 +345,7 @@ Use "+ Add HTTP sensor" to poll a LAN JSON endpoint and show one value. Test fet
   "detail": "runtime {ups.runtime_min|min}" }
 ```
 
-`http.url` uses plain http and GET only. `http.path` selects dot-separated keys; numeric segments index arrays (`items.0.value`). An empty path reads a bare number or string. `http.poll` is seconds, 5..3600, default 30. Optional `http.headers` is a `{"Name":"value"}` object, with the same visibility as HTTP button headers. Tasmota's `http://<ip>/cm?cmnd=<command>` URL form is another possible source; choose a path from that command's actual reply.
+`http.url` uses plain http and GET only. `http.path` selects dot-separated keys; numeric segments index arrays (`items.0.value`). An empty path reads a bare number or string. `http.poll` is seconds, 5..3600, default 30. Optional `http.headers` is a `{"Name":"value"}` object, with the same visibility as the headers of an HTTP request button. Tasmota's `http://<ip>/cm?cmnd=<command>` URL form is another possible source; choose a path from that command's actual reply.
 
 Optional `unit` is appended only to JSON numbers, formatted with at most one decimal. Strings display as received, booleans as On/Off. `style` is `number` or `chart`; charts keep the last 48 numeric readings since boot. `warn` and `crit` use the same numeric thresholds as HA sensors, including lower-is-worse. Tiles sharing a URL and headers share one request at their shortest poll interval. A missing path shows `--`; failed first polls or replies older than three poll intervals show `--` at half opacity. Polling runs only with WiFi, with a 32 KB response limit. Tiles are read-only by default; explicit `tap` and `hold` actions still work, without a default HA card.
 

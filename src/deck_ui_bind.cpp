@@ -1076,6 +1076,9 @@ void runAction(TileRt& r, const TileAction& a) {
     case ACT_PAGE:
       goToPage(a.page);
       break;
+    case ACT_SCREENSAVER:
+      presenceSleepNow();
+      break;
     case ACT_AGENT:
       if (!agentAvailable()) deckToastShow(tx(L_T_AGENT_OFF), 2200);
       else agentToggle();
@@ -1136,7 +1139,7 @@ bool confirmWanted(const TileDef& d, bool turnsOff) {
 
 // Tile setting "confirm": "off" asks before an action that turns the tile off.
 bool needsConfirm(const TileRt& r, const TileAction& a) {
-  if (a.kind == ACT_PAGE || a.kind == ACT_MORE_INFO || a.kind == ACT_NOTHING) return false;
+  if (a.kind == ACT_PAGE || a.kind == ACT_MORE_INFO || a.kind == ACT_NOTHING || a.kind == ACT_SCREENSAVER) return false;
   const bool off = a.kind == ACT_CALL_SERVICE && (a.service == "turn_off" || a.service == "close_cover");
   return confirmWanted(*r.def, (a.kind == ACT_TOGGLE && r.on) || off);
 }

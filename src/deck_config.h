@@ -179,6 +179,7 @@ enum ActionKind : uint8_t {
   ACT_PC,            // {pc, cmd}: a command to a paired PC's companion
   ACT_NOTHING,       // "action": "none" set on purpose (ACT_NONE runs the entity's default)
   ACT_AGENT,         // start or end an AI agent conversation
+  ACT_SCREENSAVER,   // sleep now as the Sleep card says (#23)
 };
 enum ClimateTemps : uint8_t {
   CLIMATE_TEMPS_TARGET = 0, CLIMATE_TEMPS_CURRENT, CLIMATE_TEMPS_BOTH, CLIMATE_TEMPS_NONE, CLIMATE_TEMPS_STACKED
