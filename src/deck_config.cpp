@@ -429,7 +429,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       if (t.type == TILE_ACTION || t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_SENSOR ||
           t.type == TILE_COVER) {
         const char* style = tv["iconStyle"] | "";
-        t.iconLarge = t.type == TILE_SENSOR && !strcmp(style, "large");
+        t.iconLarge = t.type != TILE_COVER && !strcmp(style, "large");
         t.iconPlain = t.iconLarge || !strcmp(style, "plain");
         t.onIcon = (const char*)(tv["onIcon"] | "");
         t.lightIcon = tv["lightIcon"] | false;

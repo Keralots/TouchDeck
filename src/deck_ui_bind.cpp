@@ -596,7 +596,12 @@ void applyHaToTile(TileRt& r, bool force) {
   lv_obj_set_style_opa(r.obj, avail ? LV_OPA_COVER : LV_OPA_50, 0);
   if (!d.label.length() && !d.noName && e.name.length() && strcmp(lv_label_get_text(r.name), e.name.c_str())) {
     lv_label_set_text(r.name, e.name.c_str());
-    fitNameText(r);
+    if (r.largeFit) {
+      r.fitW = 0;
+      fitTile(r);
+    } else {
+      fitNameText(r);
+    }
   }
   if (d.type == TILE_SENSOR) {
     float value = 0;

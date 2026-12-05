@@ -813,14 +813,16 @@
       : "";
   /* Icon: style and the on icon (buttons, switches, sliders, sensors). */
   function iconFields(t, i) {
-    const large = t.type === "sensor" && t.style !== "chart" && !t.rows;
+    const large =
+      (t.type === "sensor" && t.style !== "chart" && !t.rows) ||
+      (["action", "toggle", "slider"].includes(t.type) && !(t.presets && t.presets.length));
     let h =
       '<div class="field">' +
       lbl(
         "Icon style",
         "Without a circle the icon fills its place. No icon leaves its corner empty." +
           (large
-            ? " Large puts a big icon left of the name and reading where the tile has room (wide tiles); a small tile keeps the normal layout."
+            ? " Large puts a big icon left of the name and the reading or state where the tile has room; a small tile keeps the normal layout."
             : ""),
       ) +
       '<select data-is="' +

@@ -104,6 +104,7 @@ struct TileRt {
   uint8_t row;               // metric row: 1 = name and value, 2 = chart or bar between them
   char rowMax[7];            // widest number seen on a wide row as zeros ("0000.0"), its chart only shrinks
   int16_t chipRoom;          // sensor: icon width the reading may take over
+  bool largeFit;             // "iconStyle": "large" layout in use
   const lv_font_t* nameFont;  // largest name font, null = fixed one-line name
   int16_t nameArea, nameW;    // room for the name
   int16_t fitW, fitH;        // tile size the layout was fitted to
