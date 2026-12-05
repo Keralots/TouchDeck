@@ -5423,6 +5423,11 @@
     if (deck) renderPage();
   };
 
+  /* The Sleep card's "After waking show" list (portal.js). */
+  const pagesSync = () =>
+    window.snPagesSync &&
+    window.snPagesSync(deck.pages.filter((p) => p.type !== "metrics").map((p) => ({ id: p.id, name: p.name })));
+
   /* save; the Printers page has its own button for the same deck */
   $("dkSave").onclick = $("dkPrnSave").onclick = async () => {
     try {
@@ -5432,6 +5437,7 @@
         body: JSON.stringify(deck),
       });
       setDirty(false);
+      pagesSync();
     } catch (e) {
       alert("Not saved: " + e.message);
     }
@@ -5470,6 +5476,7 @@
       deck.pages = deck.pages.filter((p) => p.type !== "metrics");
       headerOn = r.header !== false;
       render();
+      pagesSync();
     } catch (e) {
       $("dkPage").innerHTML = '<p class="dk-empty">' + esc(e.message) + "</p>";
     }

@@ -1495,9 +1495,10 @@ void whenSync() {
 }
 
 // Frame wake: what deckTick skipped while asleep runs under the picture, so
-// the page that flies back in is current.
-void frameCatchUp() {
+// the page that flies back in is current. page: the one to wake to, "" = stay.
+void frameCatchUp(const String& page) {
   s_frameSync = true;
+  if (page.length()) goToPage(page);
   updateHeaders();
   haSync();
   httpSync();

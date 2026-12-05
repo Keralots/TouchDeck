@@ -70,6 +70,8 @@ struct DisplaySettings {
 constexpr size_t MAX_PRESENCE_ENTITIES = 4;
 constexpr uint8_t NIGHT_DIM_SAME = 255;
 
+constexpr size_t WAKE_PAGE_MAX = 32;  // longest page id kept for wakePage
+
 struct PresenceSettings {
   uint16_t sleepMin = 0;  // 0 = never sleeps
   uint8_t dimPct = 0;     // asleep: 0 = backlight off, else at most this % of full
@@ -79,6 +81,7 @@ struct PresenceSettings {
   uint8_t frameSource = 0;  // 0 = as the wallpaper, else wallSource + 1
   bool frameClock = true;
   bool frameAnim = true;
+  String wakePage;  // photo frame wake (#23): page id to show, "" = the one in use
   bool pc = false;
   bool printing = false;
   bool nightWake = false;        // presence lifts the night schedule to nightWakeLevel

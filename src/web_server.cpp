@@ -179,6 +179,7 @@ static void presenceJson(JsonObject out) {
   out["frameClock"] = presenceSettings.frameClock;
   out["frameAnim"] = presenceSettings.frameAnim;
   out["frameSource"] = presenceSettings.frameSource;
+  out["wakePage"] = presenceSettings.wakePage;
   out["pc"] = presenceSettings.pc;
   out["printing"] = presenceSettings.printing;
   out["nightWake"] = presenceSettings.nightWake;
@@ -1149,6 +1150,13 @@ static void handleConfigImport() {
     if (!presence["frameClock"].isNull()) READ_BOOL(presence, "frameClock", nextPresence.frameClock);
     if (!presence["frameAnim"].isNull()) READ_BOOL(presence, "frameAnim", nextPresence.frameAnim);
     if (!presence["frameSource"].isNull()) READ_INT(presence, "frameSource", 0, 4, nextPresence.frameSource, uint8_t);
+    if (!presence["wakePage"].isNull()) {
+      if (!presence["wakePage"].is<const char*>() || strlen(presence["wakePage"].as<const char*>()) > WAKE_PAGE_MAX) {
+        sendJsonMessage(400, false, "invalid presence.wakePage");
+        return;
+      }
+      nextPresence.wakePage = presence["wakePage"].as<const char*>();
+    }
     if (!presence["nightWake"].isNull()) READ_BOOL(presence, "nightWake", nextPresence.nightWake);
     if (!presence["nightWakeLevel"].isNull())
       READ_INT(presence, "nightWakeLevel", 0, 255, nextPresence.nightWakeLevel, uint8_t);
@@ -1268,6 +1276,12 @@ static void handleSaveLight() {
   nextPresence.frameClock = presenceSettings.frameClock;
   nextPresence.frameAnim = presenceSettings.frameAnim;
   nextPresence.frameSource = presenceSettings.frameSource;
+  nextPresence.wakePage = server.arg("sleepWakePage");
+  nextPresence.wakePage.trim();
+  if (nextPresence.wakePage.length() > WAKE_PAGE_MAX) {
+    sendJsonMessage(400, false, "The page to show after waking is not valid.");
+    return;
+  }
   nextPresence.sleepMin = (uint16_t)clampedArg("sleepMin", presenceSettings.sleepMin, 0, 1440);
   nextPresence.dimPct = server.arg("sleepMode") == "dim" ? (uint8_t)clampedArg("sleepDim", 10, 1, 100) : 0;
   if (nextPresence.dimPct && server.hasArg("sleepNightOn"))

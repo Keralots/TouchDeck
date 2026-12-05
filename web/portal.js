@@ -241,9 +241,29 @@
     $("sleepNightField").classList.toggle("hidden", !$("sleepNightOn").checked);
     const frame = $("sleepMode").value === "frame";
     $("sleepFrameFields").classList.toggle("hidden", !frame);
+    $("sleepWakeField").classList.toggle("hidden", !frame);
     $("frameOnHint").classList.toggle("hidden", !frame);
     $("frameOffHint").classList.toggle("hidden", frame);
   }
+  /* "After waking show": deck.js sends the pages; a saved id it does not list stays as itself. */
+  let wakePages = [];
+  function fillWakePages(want) {
+    const sel = $("sleepWakePage");
+    const list = wakePages.slice();
+    if (want && !list.some((p) => p.id === want)) list.push({ id: want, name: want });
+    sel.innerHTML = '<option value="">The page in use</option>';
+    for (const p of list) {
+      const o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.name || p.id;
+      sel.appendChild(o);
+    }
+    sel.value = want || "";
+  }
+  window.snPagesSync = (list) => {
+    wakePages = list;
+    fillWakePages($("sleepWakePage").value);
+  };
   $("sleepMode").addEventListener("change", updateSleepFields);
   $("sleepNightOn").addEventListener("change", updateSleepFields);
   function updateNightWakeFields() {
@@ -781,6 +801,7 @@
     setCheck("frameClock", p.frameClock !== false);
     setCheck("frameAnim", p.frameAnim !== false);
     setVal("sleepDim", p.dim || 10);
+    fillWakePages(p.wakePage || "");
     setCheck("sleepNightOn", p.nightDim != null);
     setVal("sleepNightDim", p.nightDim == null ? 5 : p.nightDim);
     for (let i = 0; i < 4; i++) setVal("presence" + i, (p.entities || [])[i] || "");

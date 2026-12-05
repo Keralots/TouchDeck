@@ -397,7 +397,7 @@ bool frameIdle();
 void frameAbort();
 bool frameSleep(bool sleep);
 void frameTick();
-void frameCatchUp();
+void frameCatchUp(const String& page);
 void printerFreeHidden();  // frees a page whose printer is off (rebuild), when nothing is in hand
 void tickWallpaper(bool underFrame);
 void wallpaperWake();

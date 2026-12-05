@@ -307,7 +307,7 @@ void wake() {
     return;
   }
   s_wakeWait = 0;
-  frameCatchUp();
+  frameCatchUp(presenceSettings.wakePage);
   if (!frameActive()) return;
   wallpaperWake();
   lv_obj_move_foreground(s_root);  // a rebuild adds pages above it
