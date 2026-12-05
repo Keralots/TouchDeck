@@ -65,7 +65,7 @@ Open the device IP (or `http://<hostname>.local`) in a browser:
 - **Wallpapers:** pictures for the Glass theme and the photo frame: your own uploads, daily pictures the deck downloads from Windows Spotlight once a day, both mixed, or the built-in ones, and how often they change behind the tiles and in the photo frame. See [Wallpapers and microSD](#wallpapers-and-microsd).
 - **Printers:** Bambu Lab printers, their errors and alerts, the energy of a print. Shown once printers are turned on under General. See [Bambu Lab printers](#bambu-lab-printers).
 - **Brightness & sleep:** day brightness and the night schedule, screen sleep and presence.
-- **Hardware:** the speaker, the status LED and its Home Assistant entity, the vibration motor, proximity wake (VL53L0X), rotary encoders (Waveshare 7B, see [Rotary encoders](#rotary-encoders-waveshare-7b)).
+- **Hardware:** the speaker, the status LED and its Home Assistant entity, the vibration motor, proximity wake (VL53L0X), temperature and humidity sensor, rotary encoders (Waveshare 7B, see [Rotary encoders](#rotary-encoders-waveshare-7b)).
 - **AI Agent:** the voice assistant, on a board with microphones (the Waveshare 7B). See [AI agent](#ai-agent-waveshare-7b).
 - **Time:** 12/24 h clock, timezone, and where the time comes from: network time (pool.ntp.org, the default) or Home Assistant, for a deck on a network that reaches only Home Assistant. With Home Assistant the deck reads its clock over the WebSocket on every connection and then hourly; the timezone is still the deck's own. A new deck runs in UTC until the first browser opens the portal, which sets its own timezone (a place with irregular clock changes gets its present offset only).
 - **Network:** WiFi, hostname / mDNS, static IP. A new deck is `touchdeck.local`, or `touchdeck-<mac>.local` when another deck on the network already has that name.
@@ -183,6 +183,8 @@ On the **Home Assistant** page, enable **Connect to an MQTT broker**, enter its 
 - **RSSI (sensor):** WiFi signal strength in dBm, every 60 seconds.
 - **IP (sensor):** the current IP address, updated on change.
 - **Restart (button):** restart the deck after about half a second.
+- **Temperature (sensor):** air temperature in °C with one decimal, every 30 s; only when the optional temperature/humidity sensor is enabled. See [Temperature and humidity](#temperature-and-humidity).
+- **Humidity (sensor):** relative humidity in % as an integer, every 30 s; only when the optional temperature/humidity sensor is enabled. See [Temperature and humidity](#temperature-and-humidity).
 
 `<id>` is the last three bytes of the STA MAC, as six lowercase hex digits. Discovery lives at `<prefix>/<component>/touchdeck_<id>/<object>/config`; device states and commands use `touchdeck/<id>/<object>/state` and `touchdeck/<id>/<object>/set`. Availability is retained at `touchdeck/<id>/status` (`online` / `offline`). States and discovery are retained and replayed after reconnect or Home Assistant's `online` birth message. Commands should not be retained.
 
@@ -478,6 +480,16 @@ Turn it on under **Hardware > Vibration motor**, pick the GPIO, set the strength
 An optional VL53L0X time-of-flight distance sensor wakes the screen when a person approaches. Wire the breakout to any two free GPIOs, **3.3 V**, SDA and SCL (the sensor keeps its own I2C bus, separate from touch); it is off until enabled. On the Guition JC3248W535 the defaults are **GPIO 17** (SDA) and **GPIO 18** (SCL).
 
 Turn it on under **Hardware > Proximity wake** and pick the SDA and SCL pins. When someone comes near, presence kicks in and the screen wakes. Presence holds while the sensor sees movement or the screen is touched; about 10 s without either counts as gone, and then the normal sleep timer applies.
+
+## Temperature and humidity
+
+An optional DHT22/DHT11 temperature and humidity sensor adds two readings without any other wiring. The sensor is off by default; when off, nothing on the GPIO is touched and no extra entities appear.
+
+**Wiring.** A DHT22 (AM2302) or DHT11 breakout module, powered from **3.3 V**, GND to GND, and the module's data pin to any free GPIO. A 10k pull-up from data to 3.3 V is included on many modules and can be added externally. Pick a GPIO not used by anything else; the portal refuses pins in use. On the Guition JC3248W535 the data pin defaults to **GPIO 15**.
+
+**Enable.** On the **Hardware > Temperature & humidity** page turn on **Read a temperature and humidity sensor**, pick the data GPIO and the sensor model (**DHT22 / AM2302** or **DHT11**).
+
+**MQTT.** Configure the MQTT broker first on the **Home Assistant** page; the sensor rides on the existing connection. When enabled, the sensor is read every **30 s** and two values publish as Home Assistant auto-discovered sensors: **Temperature** (°C, one decimal) and **Humidity** (%, integer). Until the first successful read the entities show unknown; after four failed reads in a row (about two minutes) they go unavailable until one succeeds again. When the sensor is disabled no readings are published and the entities are removed.
 
 ## Rotary encoders (Waveshare 7B)
 

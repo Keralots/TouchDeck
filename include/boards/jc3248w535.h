@@ -54,6 +54,9 @@
 #define BOARD_AUDIO_KEEP_ON_MS 1500
 #define BOARD_AUDIO_MAX_GAIN_PCT 100  // sample gain at 100 % volume
 
+// --- Optional temperature/humidity sensor (DHT22/DHT11, deck_ths.cpp); user-wired ---
+#define BOARD_THS_PIN 15  // DHT data pin, user-wired
+
 // --- microSD: 1-bit SD mode or SPI, same pins ---
 #define BOARD_SD_SLOT 1
 #define BOARD_SD_WIDTH 1

@@ -139,6 +139,19 @@ struct TofSettings {
   uint8_t sclPin = BOARD_TOF_SCL;
 };
 
+#ifndef BOARD_THS_PIN
+#define BOARD_THS_PIN 15
+#endif
+
+// Optional DHT22/DHT11 temperature + humidity sensor on one GPIO (portal
+// Hardware page); NVS scalars. Disabled by default; readings publish over
+// MQTT when MQTT is enabled (deck_ths.cpp / deck_mqtt.cpp).
+struct TempHumSettings {
+  bool enabled = false;
+  uint8_t pin = BOARD_THS_PIN;  // DHT data pin, user-wired
+  uint8_t model = 0;            // 0 = DHT22/AM2302, 1 = DHT11
+};
+
 constexpr size_t ENCODER_COUNT = 2;
 constexpr uint8_t ENCODER_FOLLOW = 0, ENCODER_FIXED = 1, ENCODER_PC = 2;
 constexpr uint8_t ENCODER_TILES = 3, ENCODER_PAGES = 4, ENCODER_DECK = 5;
@@ -259,6 +272,7 @@ extern AdvancedSettings advSettings;
 extern PresenceSettings presenceSettings;
 extern HapticSettings hapticSettings;
 extern TofSettings tofSettings;
+extern TempHumSettings tempHumSettings;
 #if BOARD_HAS_ENCODER
 extern EncoderSettings encoderSettings[ENCODER_COUNT];
 extern EncoderPopupSettings encoderPopupSettings;
