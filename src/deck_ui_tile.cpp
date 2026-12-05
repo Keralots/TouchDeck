@@ -160,6 +160,10 @@ void tileIconColor(TileRt& r, const HaEntity* e) {
   if (!r.chip || (d.type != TILE_ACTION && d.type != TILE_TOGGLE && d.type != TILE_SLIDER && d.type != TILE_SENSOR &&
                   d.type != TILE_COVER && d.type != TILE_AGENT))
     return;
+  if (d.type == TILE_SENSOR && r.iconLevel) {  // "iconLevel" wins
+    styleIconChip(r.chip, sensorColour(r, true));
+    return;
+  }
   const bool on = lv_obj_has_state(r.obj, LV_STATE_CHECKED);
   HaEntity own;
   if (d.lightIcon && !e && haGetEntity(d.entity, own)) e = &own;
@@ -730,6 +734,7 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
   r.chip = chip;
   r.iconPx = iconPx;
   r.iconCp = showIcon(ic, def, nullptr, false, iconPx, 0);
+  r.nameText = lv_label_get_text(name);
   r.fill = fill;
   r.box = box;
   if (def.type == TILE_SENSOR) {

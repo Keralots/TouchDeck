@@ -775,7 +775,7 @@
         i,
         "onIconColor",
         "On icon colour",
-        t.iconStyle === "plain" ? t.onTextColor || "#221602" : t.iconColor || t.color || autoCol(t),
+        t.iconStyle === "plain" || t.iconStyle === "large" ? t.onTextColor || "#221602" : t.iconColor || t.color || autoCol(t),
         "The icon while the tile is on. Auto keeps Off icon colour in a circle; without a circle the icon takes On text colour." +
           LIGHT_HINT(t),
         { extra: lightBtn(t, i) },
@@ -814,8 +814,8 @@
   /* Icon: style and the on icon (buttons, switches, sliders, sensors). */
   function iconFields(t, i) {
     const large =
-      (t.type === "sensor" && t.style !== "chart" && !t.rows) ||
-      (["action", "toggle", "slider"].includes(t.type) && !(t.presets && t.presets.length));
+      (t.type === "sensor" && t.style !== "chart" && !t.rows && !(isHttpSensor(t) && t.detail)) ||
+      (["action", "toggle", "slider"].includes(t.type) && !(t.presets && t.presets.length) && t.temps !== "stacked");
     let h =
       '<div class="field">' +
       lbl(
@@ -1680,6 +1680,7 @@
           esc(t[k] == null ? "" : t[k]) +
           '" placeholder="Unset"></div>';
       });
+      if (!(t.rows && t.rows.length))
       h +=
         '<div class="field">' +
         lbl("Icon colour", "Follows thresholds: the icon turns amber or red with the reading.") +
