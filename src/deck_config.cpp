@@ -428,7 +428,9 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       }
       if (t.type == TILE_ACTION || t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_SENSOR ||
           t.type == TILE_COVER) {
-        t.iconPlain = !strcmp(tv["iconStyle"] | "", "plain");
+        const char* style = tv["iconStyle"] | "";
+        t.iconLarge = t.type != TILE_COVER && !strcmp(style, "large");
+        t.iconPlain = t.iconLarge || !strcmp(style, "plain");
         t.onIcon = (const char*)(tv["onIcon"] | "");
         t.lightIcon = tv["lightIcon"] | false;
       }
@@ -525,6 +527,8 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.crit = tv["crit"] | 0.0f;
         t.hasWarn = tv["warn"].is<float>() && isfinite(t.warn);
         t.hasCrit = tv["crit"].is<float>() && isfinite(t.crit);
+        t.iconLevel = tv["iconLevel"] | false;
+        t.hasOkColor = parseColor(tv["okColor"] | (const char*)nullptr, t.okColor);
       }
       if (t.type == TILE_CLOCK || t.type == TILE_MEDIA || t.type == TILE_VIZ || t.type == TILE_WEATHER) {
         if (t.type == TILE_MEDIA) {

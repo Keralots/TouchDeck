@@ -14,7 +14,8 @@ uint32_t tileTextRt(const TileRt& r) { return r.hasAuto ? r.autoText : tileText(
 
 // onTile: the reading on the tile itself, which follows Glass auto text.
 uint32_t sensorColour(const TileRt& r, bool onTile) {
-  return r.threshold == 2 ? C_CRIT : r.threshold == 1 ? C_WARN : onTile ? tileTextRt(r) : tileText(*r.def);
+  return r.threshold == 2 ? C_CRIT : r.threshold == 1 ? C_WARN : r.levelOk ? r.def->okColor :
+         onTile ? tileTextRt(r) : tileText(*r.def);
 }
 
 uint32_t sensorLine(const TileRt& r) {
@@ -37,8 +38,23 @@ uint8_t thresholdLevel(const TileDef& d, float value, uint8_t prev) {
 }
 
 void sensorThreshold(TileRt& r, bool numeric, float value) {
-  r.threshold = numeric ? thresholdLevel(*r.def, value, r.threshold) : 0;
+  const TileDef& d = *r.def;
+  r.threshold = numeric ? thresholdLevel(d, value, r.threshold) : 0;
+  r.levelOk = numeric && !r.threshold && d.hasOkColor && (d.hasWarn || d.hasCrit);
   lv_obj_set_style_text_color(r.sub, lv_color_hex(sensorColour(r, true)), 0);
+  // "iconLevel": the icon takes the reading's threshold (or ok) colour.
+  const uint8_t level = !d.iconLevel ? 0 : r.levelOk ? 3 : r.threshold;
+  if (level != r.iconLevel) {
+    r.iconLevel = level;
+    if (r.chip) {
+      if (!level) styleIconChip(r.chip, tileAccent(d));
+      tileIconColor(r);
+    } else if (r.icon) {  // chart sensor: the icon before the name
+      if (level) lv_obj_set_style_text_color(r.icon, lv_color_hex(sensorColour(r, true)), 0);
+      else if (d.hasIconColor) lv_obj_set_style_text_color(r.icon, lv_color_hex(d.iconColor), 0);
+      else lv_obj_remove_local_style_prop(r.icon, LV_STYLE_TEXT_COLOR, 0);
+    }
+  }
   if (r.viz && r.ser) lv_chart_set_series_color(r.viz, r.ser, lv_color_hex(sensorLine(r)));
 }
 
@@ -585,10 +601,8 @@ void applyHaToTile(TileRt& r, bool force) {
   if (r.icon) r.iconCp = showIcon(r.icon, d, &e, on, r.iconPx, r.iconCp);
   if (d.lightIcon && d.type != TILE_TOGGLE) tileIconColor(r, &e);
   lv_obj_set_style_opa(r.obj, avail ? LV_OPA_COVER : LV_OPA_50, 0);
-  if (!d.label.length() && !d.noName && e.name.length() && strcmp(lv_label_get_text(r.name), e.name.c_str())) {
-    lv_label_set_text(r.name, e.name.c_str());
-    fitNameText(r);
-  }
+  if (!d.label.length() && !d.noName && e.name.length() && strcmp(tileNameText(r), e.name.c_str()))
+    setTileName(r, e.name.c_str());
   if (d.type == TILE_SENSOR) {
     float value = 0;
     const bool numeric = e.known && haNumericState(e.state, value);

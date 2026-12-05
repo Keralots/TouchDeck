@@ -94,6 +94,8 @@ struct TileRt {
   int32_t* pts;           // chart points, LVGL heap
   bool warn;
   uint8_t threshold;
+  bool levelOk;           // sensor: a number inside its thresholds, shown in "okColor"
+  uint8_t iconLevel;      // sensor "iconLevel": 0 = own icon colour, 1..2 = threshold, 3 = ok
   uint32_t historyVersion;
   const lv_font_t* valFont;  // metric value font picked by fitTile, shrinks per value
   int16_t valW;              // room for value + unit
@@ -102,6 +104,8 @@ struct TileRt {
   uint8_t row;               // metric row: 1 = name and value, 2 = chart or bar between them
   char rowMax[7];            // widest number seen on a wide row as zeros ("0000.0"), its chart only shrinks
   int16_t chipRoom;          // sensor: icon width the reading may take over
+  bool largeFit;             // "iconStyle": "large" layout in use
+  String nameText;           // sensor, button: the whole name (LVGL writes its dots into the label text)
   const lv_font_t* nameFont;  // largest name font, null = fixed one-line name
   int16_t nameArea, nameW;    // room for the name
   int16_t fitW, fitH;        // tile size the layout was fitted to
@@ -493,6 +497,8 @@ void showObj(lv_obj_t* o, bool on);
 void setFont(lv_obj_t* o, const lv_font_t* f);
 int textW(const char* text, const lv_font_t* f);
 void fitNameText(TileRt& r);
+const char* tileNameText(const TileRt& r);
+void setTileName(TileRt& r, const char* text);
 void layoutRows(TileRt& r);
 void fitValue(TileRt& r);
 void fitTile(TileRt& r);

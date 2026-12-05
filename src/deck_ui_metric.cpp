@@ -487,6 +487,7 @@ void makeMetricContent(TileRt& r, lv_obj_t* t) {
 
   r.name = lv_label_create(t);
   lv_label_set_text(r.name, d.label.length() ? d.label.c_str() : sensor && !d.noName ? tileLabel(d).c_str() : "");
+  r.nameText = lv_label_get_text(r.name);
   // On glass the accent alone is hard to read: lift it toward white.
   const lv_color_t nameCol = lv_color_hex(accent);
   lv_obj_set_style_text_color(r.name, s_theme == THEME_GLASS ? lv_color_mix(lv_color_white(), nameCol, 110) : nameCol, 0);
@@ -611,9 +612,8 @@ void applyPcStateToTile(TileRt& r) {
       name = st->title;
       sub = st->artist;
     }
-    if (name != lv_label_get_text(r.name)) {
-      lv_label_set_text(r.name, name.c_str());
-      fitNameText(r);
+    if (name != tileNameText(r)) {
+      setTileName(r, name.c_str());
       changed = true;
     }
   }
