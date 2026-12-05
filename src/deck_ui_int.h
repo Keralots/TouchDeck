@@ -394,6 +394,8 @@ void stopGestures();
 void freePageImages();
 bool frameActive();
 bool frameIdle();
+bool frameLive();  // page screensaver (#23): its page is up and live, input only wakes
+void frameJumpTo(const String& id);  // page switch with no slide, the frame kept
 void frameAbort();
 bool frameSleep(bool sleep);
 void frameTick();

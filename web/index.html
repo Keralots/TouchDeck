@@ -1276,6 +1276,7 @@
                           <option value="off">Screen off</option>
                           <option value="dim">Dim</option>
                           <option value="frame">Photo frame</option>
+                          <option value="page">A page</option>
                         </select>
                       </div>
                     </div>
@@ -1285,6 +1286,16 @@
                     night it uses the night brightness; the screen turns off when that is 0 or the gallery is
                     empty.
                   </p>
+                  <div class="field hidden" id="sleepPageField">
+                    <label class="field-label" for="sleepPage">Page to show</label>
+                    <div class="select-wrap">
+                      <select id="sleepPage" name="sleepPage"></select>
+                    </div>
+                    <p class="field-hint">
+                      Shown live while the deck sleeps, with the photo frame's tile animation. A touch only wakes
+                      the deck.
+                    </p>
+                  </div>
                   <div class="field hidden" id="sleepWakeField">
                     <label class="field-label" for="sleepWakePage">After waking show</label>
                     <div class="select-wrap">

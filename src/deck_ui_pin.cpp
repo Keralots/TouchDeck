@@ -219,7 +219,7 @@ static void tileRelock(uint32_t now, bool dark) {
   if (card && padIdleMs() < TILE_OPEN_MS) s_openTileMs = now;
   // "Every time" (#21): a card stays open while it is up, a tile only until the touch that used it is over.
   const bool spent = pinRelockEach() && !card && padIdleMs() >= TILE_EACH_MS;
-  if (!dark && !frameActive() && !spent && now - s_openTileMs < TILE_OPEN_MS) return;
+  if (!dark && !frameActive() && !frameLive() && !spent && now - s_openTileMs < TILE_OPEN_MS) return;
   s_openTile = "";
   if (card) closeModal();
 }
@@ -244,7 +244,7 @@ void pinTick() {
   if (s_openTile.length()) tileRelock(now, dark);
   // "Every time": relock once nothing the PIN opened is left (a panel still sliding counts as open).
   const bool done = pinRelockEach() && !s_ed.root && !s_qp.open && !s_modalCard && compMode() == COMP_NONE;
-  if (s_unlocked && (dark || frameActive() || done || padIdleMs() >= UNLOCK_IDLE_MS || !pinIsSet())) {
+  if (s_unlocked && (dark || frameActive() || frameLive() || done || padIdleMs() >= UNLOCK_IDLE_MS || !pinIsSet())) {
     s_unlocked = false;
     // An editor left open would stay usable for the next person.
     if (!editAllowed()) edClose();

@@ -377,6 +377,8 @@ void loadSettings() {
   presenceSettings.frameAnim = prefs.getBool("pfanim", true);
   presenceSettings.frameSource = min<uint8_t>(prefs.getUChar("pfsrc", 0), 4);
   presenceSettings.wakePage = prefs.getString("pwake", "");
+  presenceSettings.page = prefs.getBool("ppage", false);
+  presenceSettings.pageId = prefs.getString("ppageid", "");
   presenceSettings.nightWake = prefs.getBool("pnwake", false);
   presenceSettings.nightWakeLevel = prefs.getUChar("pnwlvl", 128);
   hapticSettings.enabled = prefs.getBool("hapon", false);
@@ -514,6 +516,8 @@ void saveSettings() {
   prefs.putBool("pfanim", presenceSettings.frameAnim);
   prefs.putUChar("pfsrc", presenceSettings.frameSource);
   prefs.putString("pwake", presenceSettings.wakePage);
+  prefs.putBool("ppage", presenceSettings.page);
+  prefs.putString("ppageid", presenceSettings.pageId);
   prefs.putBool("pnwake", presenceSettings.nightWake);
   prefs.putUChar("pnwlvl", presenceSettings.nightWakeLevel);
   prefs.putBool("hapon", hapticSettings.enabled);

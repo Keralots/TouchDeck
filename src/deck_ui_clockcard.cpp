@@ -757,7 +757,8 @@ void clockTimerTick(bool systemScreen) {
   }
   ringTick(now);
   if (compOwnsScreen()) return;
-  if (s_tm == TM_DONE && s_card != CK_DONE && !systemScreen && !frameActive() && compMode() == COMP_NONE &&
+  if (s_tm == TM_DONE && s_card != CK_DONE && !systemScreen && !frameActive() && !frameLive() &&
+      compMode() == COMP_NONE &&
       !touchIsDown()) {
     hidePanelNow();
     openCard(CK_DONE, -1);

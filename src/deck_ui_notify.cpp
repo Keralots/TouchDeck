@@ -421,7 +421,7 @@ void notifyTick() {
     return;
   }
   if (s_queue.empty() || now - s_closedMs < s_gapMs) return;
-  if (getScreenState() != SCREEN_DECK || compMode() != COMP_NONE || touchIsDown()) return;
+  if (getScreenState() != SCREEN_DECK || compMode() != COMP_NONE || touchIsDown() || frameLive()) return;
   if (s_queue.front().look == NOTIFY_FULL && s_ed.root) return;  // waits for the editor to close
   show(s_queue.front());
   s_queue.front().leftMs = 0;  // used; a later teardown measures it again

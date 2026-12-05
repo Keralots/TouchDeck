@@ -5431,7 +5431,9 @@
   /* The Sleep card's "After waking show" list (portal.js). */
   const pagesSync = () =>
     window.snPagesSync &&
-    window.snPagesSync(deck.pages.filter((p) => p.type !== "metrics").map((p) => ({ id: p.id, name: p.name })));
+    window.snPagesSync(
+      deck.pages.filter((p) => p.type !== "metrics").map((p, i) => ({ id: p.id || "page" + (i + 1), name: p.name })),
+    );
 
   /* save; the Printers page has its own button for the same deck */
   $("dkSave").onclick = $("dkPrnSave").onclick = async () => {

@@ -1,12 +1,15 @@
 // Idle photo frame: loop owns LVGL and buffers; the worker only decodes JPEGs.
+// Page mode (#23): a deck page takes the picture's place and stays live (FRAME_LIVE).
 #include "deck_ui_int.h"
 #include <esp_random.h>
 
 namespace deckui {
 namespace {
 
-enum FrameState : uint8_t { FRAME_OFF, FRAME_LOADING, FRAME_ENTER, FRAME_IDLE, FRAME_CHANGE, FRAME_EXIT };
+enum FrameState : uint8_t { FRAME_OFF, FRAME_LOADING, FRAME_ENTER, FRAME_IDLE, FRAME_CHANGE, FRAME_EXIT, FRAME_LIVE };
 FrameState s_state = FRAME_OFF;
+bool s_pageMode = false;
+String s_saverPage, s_fromPage;  // page mode: the page shown asleep, the one it came from
 uint16_t *s_page = nullptr, *s_base = nullptr, *s_picture = nullptr, *s_next = nullptr;
 FrameRect* s_rects = nullptr;
 FrameTileRun* s_runs = nullptr;
@@ -147,7 +150,7 @@ Src source(const uint16_t* pixels) { return {pixels, (uint16_t)s_width, true, (u
 
 void updateClock(bool force) {
   if (!s_clockBox) return;
-  showObj(s_clockBox, presenceSettings.frameClock);
+  showObj(s_clockBox, presenceSettings.frameClock && !s_pageMode);
   if (!force && millis() - s_clockCheck < 1000) return;
   s_clockCheck = millis();
   const time_t epoch = time(nullptr);
@@ -246,11 +249,24 @@ bool capturePage() {
   return true;
 }
 
+void finish(bool back);
+
+bool snapActive(uint16_t*& out) {
+  out = (uint16_t*)heap_caps_aligned_alloc(64, FRAME_BYTES, MALLOC_CAP_SPIRAM);
+  if (!out) return false;
+  Page& page = s_pages[sh.active];
+  lv_obj_update_layout(page.root);
+  lv_draw_buf_t buf;
+  return lv_draw_buf_init(&buf, s_width, s_height, LV_COLOR_FORMAT_RGB565, s_width * 2, out, FRAME_BYTES) ==
+             LV_RESULT_OK &&
+         lv_snapshot_take_to_draw_buf(page.root, LV_COLOR_FORMAT_RGB565, &buf) == LV_RESULT_OK;
+}
+
 void startAnimation(FrameState state) {
   panelQuiesce();
   updateClock(true);
   free(s_clockPixels);
-  s_clockPixels = presenceSettings.frameClock ?
+  s_clockPixels = presenceSettings.frameClock && !s_pageMode ?
       (uint32_t*)heap_caps_aligned_alloc(64, 220 * 64 * 4, MALLOC_CAP_SPIRAM) : nullptr;
   if (s_clockPixels &&
       (lv_draw_buf_init(&s_clockBuf, 220, 64, LV_COLOR_FORMAT_ARGB8888, 220 * 4,
@@ -307,6 +323,28 @@ void wake() {
     return;
   }
   s_wakeWait = 0;
+  if (s_pageMode) {
+    stopGestures();
+    freePageImages();
+    if (!snapActive(s_picture)) {
+      frameAbort();
+      return;
+    }
+    makeScreen();
+    const String& want = presenceSettings.wakePage;
+    frameJumpTo(want.length() && pageIndexOf(want) >= 0 ? want : s_fromPage);
+    if (activePageId() == s_saverPage) {  // it stays: nothing comes in
+      finish(false);
+      return;
+    }
+    lv_obj_move_foreground(s_root);
+    if (!s_count || !capturePage()) {
+      frameAbort();
+      return;
+    }
+    startAnimation(FRAME_EXIT);
+    return;
+  }
   frameCatchUp(presenceSettings.wakePage);
   if (!frameActive()) return;
   wallpaperWake();
@@ -326,6 +364,15 @@ bool enter() {
   if (s_state != FRAME_OFF || !s_disp || !s_count || getScreenState() != SCREEN_DECK ||
       s_qp.open || s_modalCard || s_ed.root || sh.owned || compMode() != COMP_NONE ||
       touchIsDown() || manualDisplayOff() || nightScreenOff()) return false;
+  const bool pageMode = !presenceSettings.frame && presenceSettings.page;
+  if (pageMode && pageIndexOf(presenceSettings.pageId) < 0) {
+    s_tried = true;  // a hidden page: the screen goes off, as with an empty gallery
+    s_error = "page not shown";
+    return false;
+  }
+  s_pageMode = pageMode;
+  s_saverPage = presenceSettings.pageId;
+  s_fromPage = activePageId();
   printerFreeHidden();
   // No card is open: its two kept screen buffers make room for ours.
   cardUnderFree();
@@ -348,7 +395,7 @@ bool enter() {
   sh.swipeEnabled = false;
   portEXIT_CRITICAL(&s_mux);
   setIdleSleep(true, 255);
-  if (loadState() == LOAD_IDLE && !requestPicture()) {
+  if (!s_pageMode && loadState() == LOAD_IDLE && !requestPicture()) {
     frameAbort();
     setIdleSleep(true, 0);
     return false;
@@ -356,19 +403,8 @@ bool enter() {
   return true;
 }
 
-}  // namespace
-
-bool frameActive() { return s_state != FRAME_OFF; }
-bool frameIdle() { return s_state == FRAME_IDLE; }
-
-void frameAbort() {
-  if (!frameActive()) return;
-  panelQuiesce();
-  PanelStats stats;
-  if (compFrameResult(stats)) recordAnimation(stats, true);
-  ++s_epoch;
-  wallProtect(s_width < s_height, 2, "");
-  wallProtect(s_width < s_height, 3, "");
+// The overlay and every buffer; the state is the caller's.
+void release() {
   cancelPicture();  // A running decoder frees its own output when it finishes.
   if (s_root) {
     lv_obj_delete(s_root);
@@ -383,39 +419,101 @@ void frameAbort() {
   s_rects = nullptr;
   s_runs = nullptr;
   s_rectCount = 0;
-  s_state = FRAME_OFF;
-  s_bench = s_nextNow = false;
   for (int i = 0; i < s_count; i++) s_pages[i].stale = true;
   lv_obj_invalidate(lv_screen_active());
   ++s_gen;
 }
 
+// Page mode: the shown page's tiles leave over the saver page's picture.
+void pageEnter() {
+  if (activePageId() == s_saverPage) {  // already there: nothing to animate
+    s_state = FRAME_LIVE;
+    return;
+  }
+  if (!capturePage()) {
+    s_error = "snapshot allocation failed";
+    frameAbort();
+    setIdleSleep(true, 0);
+    return;
+  }
+  frameJumpTo(s_saverPage);
+  if (activePageId() != s_saverPage || !snapActive(s_picture)) {
+    s_error = "page not shown";
+    frameAbort();
+    setIdleSleep(true, 0);
+    return;
+  }
+  makeScreen();
+  startAnimation(FRAME_ENTER);
+}
+
+// back: page mode cut short goes back to the page it came from.
+void finish(bool back) {
+  if (s_state == FRAME_OFF) return;
+  panelQuiesce();
+  PanelStats stats;
+  if (compFrameResult(stats)) recordAnimation(stats, true);
+  ++s_epoch;
+  wallProtect(s_width < s_height, 2, "");
+  wallProtect(s_width < s_height, 3, "");
+  release();
+  s_state = FRAME_OFF;
+  s_bench = s_nextNow = false;
+  if (back && s_pageMode && s_fromPage.length() && activePageId() == s_saverPage) frameJumpTo(s_fromPage);
+  s_pageMode = false;
+}
+
+// Something else took the screen (a card, another page): awake where it is.
+void liveEnd() {
+  s_state = FRAME_OFF;
+  s_pageMode = s_bench = false;
+  presenceWake();
+}
+
+}  // namespace
+
+bool frameActive() { return s_state != FRAME_OFF && s_state != FRAME_LIVE; }
+bool frameIdle() { return s_state == FRAME_IDLE; }
+bool frameLive() { return s_state == FRAME_LIVE; }
+
+void frameAbort() { finish(true); }
+
 bool frameSleep(bool sleep) {
   const bool night = nightScreenOff();
   if (!sleep || night != s_night) s_tried = false;
   s_night = night;
-  if (frameActive()) {
+  if (s_state != FRAME_OFF) {
     if (!sleep && !s_bench) setIdleSleep(false, 0);
     return true;
   }
-  if (!presenceSettings.frame || !sleep) return false;
+  if ((!presenceSettings.frame && !presenceSettings.page) || !sleep) return false;
   if (!s_tried) enter();
-  if (!frameActive()) setIdleSleep(true, 0);
+  if (s_state == FRAME_OFF) setIdleSleep(true, 0);
   return true;
 }
 
 void frameTick() {
   pollPicture();
-  if (!frameActive()) return;
+  if (s_state == FRAME_OFF) return;
+  const bool live = s_state == FRAME_LIVE;
   if (getScreenState() != SCREEN_DECK || manualDisplayOff() || nightScreenOff() ||
-      s_source != wallFrameSource() || s_width != logicalW() || s_height != logicalH() ||
-      s_qp.open || s_modalCard || s_ed.root) {
+      (!s_pageMode && s_source != wallFrameSource()) || s_width != logicalW() || s_height != logicalH() ||
+      (!live && (s_qp.open || s_modalCard || s_ed.root))) {
     frameAbort();
     setIdleSleep(getScreenState() == SCREEN_DECK, 0);
     return;
   }
+  if (live) {
+    if (activePageId() != s_saverPage || s_qp.open || s_modalCard || s_ed.root) liveEnd();
+    else if (!idleSleepActive()) wake();
+    return;
+  }
   if (s_state == FRAME_LOADING) {
     if (!idleSleepActive()) { frameAbort(); return; }
+    if (s_pageMode) {
+      pageEnter();
+      return;
+    }
     if (!s_next) {
       if (loadState() == LOAD_IDLE && (s_retry || !requestPicture())) {
         frameAbort();
@@ -440,7 +538,12 @@ void frameTick() {
     if (!compFrameResult(stats)) return;
     recordAnimation(stats, false);
     panelQuiesce();
-    if (s_state == FRAME_EXIT) { frameAbort(); return; }
+    if (s_state == FRAME_EXIT) { finish(false); return; }
+    if (s_pageMode) {  // entered: the page itself from now on
+      release();
+      s_state = FRAME_LIVE;
+      return;
+    }
     if (s_state == FRAME_CHANGE) {
       lv_image_cache_drop(&s_pictureDsc);
       free(s_picture);
@@ -499,7 +602,7 @@ bool deckFrameCommand(const String& op) {
     return true;
   }
   if (op == "exit") {
-    if (!frameActive()) return false;
+    if (s_state == FRAME_OFF) return false;
     s_bench = false;
     presenceWake();
     return true;
@@ -513,8 +616,9 @@ bool deckFrameCommand(const String& op) {
 
 void deckFrameJson(JsonObject out) {
   using namespace deckui;
-  const char* names[] = {"off", "loading", "entering", "idle", "changing", "exiting"};
+  const char* names[] = {"off", "loading", "entering", "idle", "changing", "exiting", "live"};
   out["state"] = names[s_state];
+  out["mode"] = s_pageMode ? "page" : "photo";
   out["picture"] = s_name;
   out["nextReady"] = s_next != nullptr;
   out["loading"] = loadState() == LOAD_RUNNING;

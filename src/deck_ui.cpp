@@ -181,7 +181,7 @@ void indevRead(lv_indev_t* indev, lv_indev_data_t* data) {
   if (p.cancel) lv_indev_reset(indev, nullptr);
   data->point.x = p.x;
   data->point.y = p.y;
-  data->state = p.pressed && !frameActive() ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+  data->state = p.pressed && !frameActive() && !frameLive() ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
 // --- Navigation -------------------------------------------------------------------------
@@ -1270,7 +1270,7 @@ void autoNavTo(const String& id) {
 // The opened "button" page goes once the user leaves it, or when the slide to it never came.
 // Going back closes the pages after the one shown; leaving the chain closes them all.
 void buttonPageTick() {
-  if (s_btnChain.empty()) return;
+  if (s_btnChain.empty() || frameLive()) return;
   const String cur = activePageId();
   if (!s_buttonArrived) {
     if (cur == s_btnChain.back()) s_buttonArrived = true;
@@ -1293,7 +1293,8 @@ uint32_t s_homeSinceMs = 0;  // last page change: a move by MQTT or a button cou
 
 // "Back to the home page" after the set time without a touch (#16).
 void homeTick() {
-  if (!s_homeAfterS) return;
+  if (frameLive()) s_homeSeen = "";  // after the saver page the wait starts again
+  if (!s_homeAfterS || frameLive()) return;
   const uint32_t now = millis();
   const String cur = activePageId();
   if (cur != s_homeSeen) {
@@ -1496,6 +1497,12 @@ void whenSync() {
 
 // Frame wake: what deckTick skipped while asleep runs under the picture, so
 // the page that flies back in is current. page: the one to wake to, "" = stay.
+void frameJumpTo(const String& id) {
+  s_frameSync = true;
+  goToPage(id);
+  s_frameSync = false;
+}
+
 void frameCatchUp(const String& page) {
   s_frameSync = true;
   if (page.length()) goToPage(page);
@@ -1731,7 +1738,7 @@ void deckTick() {
   panelSetPageFx(fxPage());
   syncCascade();
 
-  if (touchTakeActivity() && (displaySleepingForTouch() || frameActive())) {
+  if (touchTakeActivity() && (displaySleepingForTouch() || frameActive() || frameLive())) {
     wakeDisplayFromTouch();
     touchSuppressUntilRelease();
   }
@@ -1753,7 +1760,7 @@ void deckTick() {
     edClose();
   }
   portENTER_CRITICAL(&s_mux);
-  sh.swipeEnabled = !systemScreen && !frameActive();
+  sh.swipeEnabled = !systemScreen && !frameActive() && !frameLive();
   portEXIT_CRITICAL(&s_mux);
   sysScreenSync(sc);
   // Once per boot, when the deck is first visible.

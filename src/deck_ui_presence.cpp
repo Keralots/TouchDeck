@@ -24,7 +24,11 @@ bool presenceNow() {
 }
 
 // New config: the timer starts again.
-void presenceRestart() { s_activeMs = millis(); }
+void presenceRestart() {
+  s_activeMs = millis();
+  s_sleepArmed = false;
+  s_sleepNowMs = 0;
+}
 
 void presenceWake() {
   s_activeMs = millis();

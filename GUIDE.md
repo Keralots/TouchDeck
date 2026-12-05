@@ -143,7 +143,8 @@ On the **Brightness & sleep** page, the Sleep card sets the time without touch a
 
 - Up to four Home Assistant entities (motion, occupancy, a person); one counts as present while its state is `on` or `home`. Optionally any PC sending metrics, and any printer preparing, printing or paused. Presence starting wakes the screen, also after Off in the quick panel.
 - A touch always wakes it; that first touch does nothing else. With a night brightness of 0 a touch lights the screen at 10% until a minute after the last touch.
-- **After waking show** (Photo frame): the page in use, or a chosen page; its tiles come in over the picture. A chosen page that is hidden at the time leaves the deck on the page in use.
+- **A page** (When asleep): instead of the photo frame, a chosen page of the deck shows live while the deck sleeps, for example a clock or a page of sensors. Its tiles come in with the photo frame's animation; swipes and taps on it only wake the deck. A page that is hidden at the time turns the screen off instead.
+- **After waking show** (Photo frame and A page): the page in use, or a chosen page; its tiles come in over the picture. A chosen page that is hidden at the time leaves the deck on the page in use.
 - **Another level at night** (under Dim): while the night schedule is on, the sleeping screen dims to this level instead; 0% turns it off. Manual night from the quick panel counts as night.
 - **Night wake brightness** (off by default): during the night schedule, presence lights the screen at its own level, held for the sleep time after presence ends. Manual night from the quick panel is not affected. While it is lit this way, the quick panel's Screen slider sets the night wake level.
 
@@ -317,7 +318,7 @@ actions:
 
 ## Buttons
 
-"+ Add button" in **Pages & tiles** adds a button tile; its "more options" set what a tap does: toggle or open the card of a Home Assistant entity, go to a page, send an HTTP request, send a PC command, or **Start screensaver**. Start screensaver puts the screen to sleep at once as the Sleep card says (screen off, dim or the photo frame), also when the sleep timer is off; the next touch wakes it.
+"+ Add button" in **Pages & tiles** adds a button tile; its "more options" set what a tap does: toggle or open the card of a Home Assistant entity, go to a page, send an HTTP request, send a PC command, or **Start screensaver**. Start screensaver puts the screen to sleep at once as the Sleep card says (screen off, dim, the photo frame or a page), also when the sleep timer is off; the next touch wakes it.
 
 ### HTTP requests
 

@@ -1271,7 +1271,7 @@ void encoderAnimTick() {
 void encoderTick() {
   const uint32_t now = millis();
   const bool allowed = getScreenState() == SCREEN_DECK && !s_ed.root;
-  const bool sleeping = displaySleepingForTouch() || !currentBacklightLevel() || frameActive();
+  const bool sleeping = displaySleepingForTouch() || !currentBacklightLevel() || frameActive() || frameLive();
   const int64_t nowUs = esp_timer_get_time();
   bool wake = false;
   for (size_t i = 0; i < ENCODER_COUNT; i++) {

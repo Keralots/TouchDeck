@@ -81,7 +81,9 @@ struct PresenceSettings {
   uint8_t frameSource = 0;  // 0 = as the wallpaper, else wallSource + 1
   bool frameClock = true;
   bool frameAnim = true;
-  String wakePage;  // photo frame wake (#23): page id to show, "" = the one in use
+  bool page = false;  // asleep: a page instead (#23); frame wins when both are set
+  String pageId;      // that page
+  String wakePage;    // photo frame / page wake (#23): page id to show, "" = the one in use
   bool pc = false;
   bool printing = false;
   bool nightWake = false;        // presence lifts the night schedule to nightWakeLevel

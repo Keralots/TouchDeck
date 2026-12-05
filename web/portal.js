@@ -241,28 +241,33 @@
     $("sleepNightField").classList.toggle("hidden", !$("sleepNightOn").checked);
     const frame = $("sleepMode").value === "frame";
     $("sleepFrameFields").classList.toggle("hidden", !frame);
-    $("sleepWakeField").classList.toggle("hidden", !frame);
+    const page = $("sleepMode").value === "page";
+    $("sleepPageField").classList.toggle("hidden", !page);
+    $("sleepWakeField").classList.toggle("hidden", !frame && !page);
     $("frameOnHint").classList.toggle("hidden", !frame);
     $("frameOffHint").classList.toggle("hidden", frame);
   }
   /* "After waking show": deck.js sends the pages; a saved id it does not list stays as itself. */
   let wakePages = [];
-  function fillWakePages(want) {
-    const sel = $("sleepWakePage");
+  function fillPages(id, first, want) {
+    const sel = $(id);
     const list = wakePages.slice();
     if (want && !list.some((p) => p.id === want)) list.push({ id: want, name: want });
-    sel.innerHTML = '<option value="">The page in use</option>';
+    sel.innerHTML = first ? '<option value="">' + first + "</option>" : "";
     for (const p of list) {
       const o = document.createElement("option");
       o.value = p.id;
       o.textContent = p.name || p.id;
       sel.appendChild(o);
     }
-    sel.value = want || "";
+    sel.value = want || (first ? "" : list.length ? list[0].id : "");
   }
+  const fillWakePages = (want) => fillPages("sleepWakePage", "The page in use", want);
+  const fillSleepPages = (want) => fillPages("sleepPage", "", want);
   window.snPagesSync = (list) => {
     wakePages = list;
     fillWakePages($("sleepWakePage").value);
+    fillSleepPages($("sleepPage").value);
   };
   $("sleepMode").addEventListener("change", updateSleepFields);
   $("sleepNightOn").addEventListener("change", updateSleepFields);
@@ -795,7 +800,8 @@
     if (window.dkLedSync) window.dkLedSync();
     const p = c.presence || {};
     setVal("sleepMin", p.sleep || 0);
-    setVal("sleepMode", p.frame ? "frame" : p.dim ? "dim" : "off");
+    setVal("sleepMode", p.frame ? "frame" : p.page ? "page" : p.dim ? "dim" : "off");
+    fillSleepPages(p.pageId || "");
     setVal("frameEvery", p.frameEvery || 5);
     setVal("frameSource", p.frameSource || 0);
     setCheck("frameClock", p.frameClock !== false);
