@@ -64,12 +64,14 @@ int swDraw(JPEGDRAW* d) {
   if (d->x >= s.w || d->y >= s.h) return 1;
   const int bw = std::min(d->iWidthUsed, s.w - d->x), bh = std::min(d->iHeight, s.h - d->y);
   uint8_t* o = s.rgb;
+  // RGB8888 pixels are R, G, B, A bytes in memory.
+  const uint8_t* px = (const uint8_t*)d->pPixels;
   for (int y = 0; y < bh; y++)
     for (int x = 0; x < bw; x++) {
-      const uint16_t c = d->pPixels[y * d->iWidth + x];
-      *o++ = (c >> 8 & 0xF8) | c >> 13;
-      *o++ = (c >> 3 & 0xFC) | (c >> 9 & 3);
-      *o++ = (c << 3 & 0xF8) | (c >> 2 & 7);
+      const uint8_t* c = px + (size_t)(y * d->iWidth + x) * 4;
+      *o++ = c[0];
+      *o++ = c[1];
+      *o++ = c[2];
     }
   s.sink->block(s.sink->ctx, d->x, d->y, d->x + bw - 1, d->y + bh - 1, s.rgb);
   return 1;
@@ -89,7 +91,7 @@ JpegResult swDecode(uint8_t* file, size_t len, int fullW, int fullH, int minW, i
   s->h = fullH / div;
   JpegResult r = JPEG_BAD;
   if (s->dec.openRAM(file, (int)len, swDraw)) {
-    s->dec.setPixelType(RGB565_LITTLE_ENDIAN);
+    s->dec.setPixelType(RGB8888);  // RGB565 bands smooth gradients before the resample
     s->dec.setUserPointer(s);
     if (!sink.begin(sink.ctx, s->w, s->h, 16)) r = JPEG_NO_MEMORY;
     else if (s->dec.decode(0, 0, div)) r = JPEG_OK;
