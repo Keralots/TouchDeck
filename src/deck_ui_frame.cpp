@@ -531,12 +531,13 @@ bool frameSleep(bool sleep) {
 void frameTick() {
   pollPicture();
   if (s_state == FRAME_OFF) return;
-  const bool live = s_state == FRAME_LIVE;
-  if (getScreenState() != SCREEN_DECK || manualDisplayOff() || nightScreenOff() ||
+  const bool live = s_state == FRAME_LIVE, trans = s_trans;
+  // A page transition runs awake: the night (a 0% night screen peeks) and sleep are the saver's.
+  if (getScreenState() != SCREEN_DECK || manualDisplayOff() || (!trans && nightScreenOff()) ||
       (!s_pageMode && s_source != wallFrameSource()) || s_width != logicalW() || s_height != logicalH() ||
       (!live && (s_qp.open || s_modalCard || s_ed.root))) {
     frameAbort();
-    setIdleSleep(getScreenState() == SCREEN_DECK, 0);
+    if (!trans) setIdleSleep(getScreenState() == SCREEN_DECK, 0);
     return;
   }
   if (live) {
