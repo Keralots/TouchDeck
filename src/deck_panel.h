@@ -137,11 +137,15 @@ struct FrameTileRun {
   uint32_t dx, dy;
   uint8_t a5;
 };
+// Tiles leave one after another over the still page background, then the
+// background fades to the picture (reversed when waking).
+constexpr uint32_t FRAME_TILE_MS = 300, FRAME_FADE_MS = 500, FRAME_STEP_MS = 40;
 struct FrameScene {
   Src base, picture, page;
   const FrameRect* rects = nullptr;
   FrameTileRun* runs = nullptr;  // capacity >= count
   uint16_t count = 0;
+  uint16_t tileMs = FRAME_TILE_MS, stepMs = FRAME_STEP_MS;  // one tile's animation, the most between two
   bool waking = false;
   bool clockFade = true;
   // Optional ARGB8888 clock patch, captured by the loop before the animation.
@@ -149,11 +153,12 @@ struct FrameScene {
   uint16_t clockStride = 0;
   FrameRect clockRect = {};
 };
-// Tiles leave one after another over the still page background, then the
-// background fades to the picture (reversed when waking).
-constexpr uint32_t FRAME_TILE_MS = 300, FRAME_FADE_MS = 500;
-inline uint32_t frameTileStep(int count) { return count > 1 ? (480 / (count - 1) < 40 ? 480 / (count - 1) : 40) : 0; }
-inline uint32_t frameTilesMs(int count) { return count ? FRAME_TILE_MS + (count - 1) * frameTileStep(count) : 0; }
+inline uint32_t frameTileStep(int count, uint32_t stepMs = FRAME_STEP_MS) {
+  return count > 1 ? (480 / (count - 1) < stepMs ? 480 / (count - 1) : stepMs) : 0;
+}
+inline uint32_t frameTilesMs(int count, uint32_t tileMs = FRAME_TILE_MS, uint32_t stepMs = FRAME_STEP_MS) {
+  return count ? tileMs + (count - 1) * frameTileStep(count, stepMs) : 0;
+}
 // Sources stay immutable until panelQuiesce. count == 0 is a picture crossfade.
 bool compBeginFrame(const FrameScene& scene, uint32_t durationMs);
 

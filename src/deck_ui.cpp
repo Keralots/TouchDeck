@@ -1659,6 +1659,8 @@ bool deckBegin(uint8_t rotation) {
       s_pageDots = prefs.getBool("dots", true);
       s_cardIds = prefs.getBool("cardIds", true);
       s_pageSwipe = prefs.getBool("swipe", true);
+      s_swipeTiles = prefs.getBool("swAnim", false);
+      s_gotoTiles = prefs.getBool("goAnim", false);
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
       s_homeAfterS = prefs.isKey("homeS") ? prefs.getULong("homeS", 0) : prefs.getUChar("homeMin", 0) * 60UL;
@@ -1765,6 +1767,7 @@ void deckTick() {
 #endif
   presenceTick();
   frameTick();
+  deck::tilesSwipeTick();
 
   // System screens (splash, WiFi setup, OTA) cover the pages: no gestures,
   // no panel or card under them.
@@ -2120,6 +2123,21 @@ void deckSetPageSwipe(bool on) {
 
 bool deckPageSwipe() { return s_pageSwipe; }
 
+void deckSetPageLook(bool swipeTiles, bool gotoTiles) {
+  if (swipeTiles == s_swipeTiles && gotoTiles == s_gotoTiles) return;
+  s_swipeTiles = swipeTiles;
+  s_gotoTiles = gotoTiles;
+  Preferences prefs;
+  if (prefs.begin("deckui", false)) {
+    prefs.putBool("swAnim", swipeTiles);
+    prefs.putBool("goAnim", gotoTiles);
+    prefs.end();
+  }
+}
+
+bool deckSwipeTiles() { return s_swipeTiles; }
+bool deckGotoTiles() { return s_gotoTiles; }
+
 void deckSetPageDots(bool on) {
   if (!s_disp || on == s_pageDots) return;
   s_pageDots = on;
@@ -2424,6 +2442,37 @@ bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int&
 }
 
 void uiSwipeAborted() { releaseSwipe(); }
+
+volatile int s_tilesReq = 0;  // page + 1 a "tiles" swipe asked for, under s_mux
+
+bool uiTilesSwipe(int dir, bool vertical) {
+  if (!s_swipeTiles) return false;
+  portENTER_CRITICAL(&s_mux);
+  const int cur = sh.active;
+  const int c = cur < sh.count ? sh.col[cur] : 0;
+  int target = -1;
+  if (vertical) {
+    target = cur + dir;
+    if (target < 0 || target >= sh.count || sh.col[target] != c) target = -1;
+  } else if (c + dir >= 0 && c + dir < sh.nCols) {
+    target = sh.colCur[c + dir];
+  }
+  const bool ok = target >= 0 && sh.swipeEnabled && !sh.owned && !sh.panelOpen && !sh.modalOpen;
+  if (ok) s_tilesReq = target + 1;
+  portEXIT_CRITICAL(&s_mux);
+  return ok;
+}
+
+// Loop: the page a "tiles" swipe asked for; a slide where the animation cannot run now.
+void tilesSwipeTick() {
+  portENTER_CRITICAL(&s_mux);
+  const int t = s_tilesReq;
+  s_tilesReq = 0;
+  portEXIT_CRITICAL(&s_mux);
+  if (t <= 0 || t > s_count || !s_pages[t - 1].def) return;
+  const String id = s_pages[t - 1].def->id;
+  if (!frameTransition(id)) goToPage(id);
+}
 
 bool uiSwipeOwnsTouch() {
   portENTER_CRITICAL(&s_mux);

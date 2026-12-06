@@ -28,6 +28,9 @@ PanelStats s_lastStats = {};
 const char* s_animation = "none";
 const char* s_lastAnimation = "none";
 bool s_lastCancelled = false;
+bool s_trans = false;  // a page transition (frameTransition), not the screensaver
+// A page change runs quicker than a wake.
+constexpr uint32_t TRANS_TILE_MS = 250, TRANS_STEP_MS = 20, TRANS_FADE_MS = 200;
 
 portMUX_TYPE s_loadMux = portMUX_INITIALIZER_UNLOCKED;
 enum LoadState : uint8_t { LOAD_IDLE, LOAD_RUNNING, LOAD_READY };
@@ -284,16 +287,21 @@ void startAnimation(FrameState state) {
   scene.rects = s_rects;
   scene.runs = s_runs;
   scene.count = state == FRAME_CHANGE ? 0 : s_rectCount;
+  if (s_trans) {
+    scene.tileMs = TRANS_TILE_MS;
+    scene.stepMs = TRANS_STEP_MS;
+  }
   if (s_clockPixels) {
     scene.clock = s_clockPixels;
     scene.clockStride = s_clockBuf.header.stride / 4;
     scene.clockRect = {12, (int16_t)(s_height - 78), 220, 64};
   }
-  const uint32_t duration = state == FRAME_CHANGE ? 1000 : presenceSettings.frameAnim ?
+  const uint32_t duration = s_trans ? frameTilesMs(s_rectCount, TRANS_TILE_MS, TRANS_STEP_MS) + TRANS_FADE_MS :
+                            state == FRAME_CHANGE ? 1000 : presenceSettings.frameAnim ?
                             frameTilesMs(s_rectCount) + FRAME_FADE_MS : 0;
   compBeginFrame(scene, duration);
   s_state = state;
-  s_animation = state == FRAME_ENTER ? "enter" : state == FRAME_EXIT ? "exit" : "next";
+  s_animation = s_trans ? "page" : state == FRAME_ENTER ? "enter" : state == FRAME_EXIT ? "exit" : "next";
 }
 
 void recordAnimation(const PanelStats& stats, bool cancelled) {
@@ -460,7 +468,7 @@ void finish(bool back) {
   s_state = FRAME_OFF;
   s_bench = s_nextNow = false;
   if (back && s_pageMode && s_fromPage.length() && activePageId() == s_saverPage) frameJumpTo(s_fromPage);
-  s_pageMode = false;
+  s_pageMode = s_trans = false;
 }
 
 // Something else took the screen (a card, another page): awake where it is.
@@ -471,6 +479,33 @@ void liveEnd() {
 }
 
 }  // namespace
+
+// Page change with the wake animation: the old page is the picture the new page's tiles fly in over.
+bool frameTransition(const String& to) {
+  if (s_state != FRAME_OFF || !s_disp || !s_count || getScreenState() != SCREEN_DECK || s_qp.open ||
+      s_modalCard || s_ed.root || sh.owned || compMode() != COMP_NONE) return false;
+  const int idx = pageIndexOf(to);
+  if (idx < 0 || idx == sh.active) return false;
+  stopGestures();
+  freePageImages();
+  s_width = logicalW();
+  s_height = logicalH();
+  s_pageMode = s_trans = true;  // page mode: no clock
+  s_state = FRAME_EXIT;
+  if (!snapActive(s_picture)) {
+    finish(false);
+    return false;
+  }
+  makeScreen();
+  frameJumpTo(to);
+  lv_obj_move_foreground(s_root);
+  if (!capturePage()) {
+    finish(false);
+    return false;
+  }
+  startAnimation(FRAME_EXIT);
+  return true;
+}
 
 bool frameActive() { return s_state != FRAME_OFF && s_state != FRAME_LIVE; }
 bool frameIdle() { return s_state == FRAME_IDLE; }
