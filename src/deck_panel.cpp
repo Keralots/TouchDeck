@@ -259,7 +259,7 @@ FramePrep s_fp;
 
 void prepFrame(const Frame& f) {
   const FrameScene& sc = f.scene;
-  const int tilesMs = (int)frameTilesMs(sc.count), step = (int)frameTileStep(sc.count);
+  const int tilesMs = (int)frameTilesMs(sc.count, sc.tileMs, sc.stepMs), step = (int)frameTileStep(sc.count, sc.stepMs);
   const int fadeMs = (int)f.durationMs - tilesMs;
   // Leaving: tiles first, then the fade; waking: the fade first, then tiles.
   const int el = (int)f.elapsedMs;
@@ -272,7 +272,7 @@ void prepFrame(const Frame& f) {
   for (int i = 0; i < sc.count && sc.runs; i++) {
     const FrameRect& r = sc.rects[i];
     const int t = tileAt - i * step;
-    const int p = f.frameLast ? 256 : (t <= 0 ? 0 : t >= (int)FRAME_TILE_MS ? 256 : t * 256 / (int)FRAME_TILE_MS);
+    const int p = f.frameLast ? 256 : (t <= 0 ? 0 : t >= (int)sc.tileMs ? 256 : t * 256 / (int)sc.tileMs);
     const int alpha = sc.waking ? p : 256 - p;
     const int a5 = (alpha + 4) >> 3;
     if (!a5) continue;

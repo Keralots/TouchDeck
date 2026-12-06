@@ -1105,7 +1105,7 @@ void runAction(TileRt& r, const TileAction& a) {
     case ACT_NOTHING:
       break;
     case ACT_PAGE:
-      goToPage(a.page);
+      if (!s_gotoTiles || !frameTransition(a.page)) goToPage(a.page);
       break;
     case ACT_SCREENSAVER:
       presenceSleepNow();

@@ -21,6 +21,8 @@ bool s_header = true;
 bool s_pageDots = true;               // NVS "deckui"/"dots"
 bool s_cardIds = true;                // NVS "deckui"/"cardIds"
 volatile bool s_pageSwipe = true;     // NVS "deckui"/"swipe"; read by the touch task
+volatile bool s_swipeTiles = false;   // NVS "deckui"/"swAnim": a swipe runs the wake animation
+bool s_gotoTiles = false;             // NVS "deckui"/"goAnim": so does a Go to page tile
 QuickPanelMode s_qpMode = QP_OPEN;    // NVS "deckui"/"qp"
 
 QuickPanel s_qp = {};

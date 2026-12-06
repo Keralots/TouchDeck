@@ -2434,6 +2434,28 @@
                     ></label
                   >
                   <div class="field" style="margin-top: 14px">
+                    <label class="field-label" for="swipeLook">Page change by swipe</label>
+                    <div class="select-wrap">
+                      <select id="swipeLook" name="swipeLook">
+                        <option value="slide">Slide with the finger</option>
+                        <option value="tiles">Tiles fly in, like waking from the screensaver</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="gotoLook">Page change by a Go to page tile</label>
+                    <div class="select-wrap">
+                      <select id="gotoLook" name="gotoLook">
+                        <option value="slide">Slide</option>
+                        <option value="tiles">Tiles fly in, like waking from the screensaver</option>
+                      </select>
+                    </div>
+                    <p class="field-hint">
+                      Tiles fly in: the page you leave fades and the new page's tiles come in one by one. It
+                      starts once the swipe is recognised; the page does not follow the finger.
+                    </p>
+                  </div>
+                  <div class="field">
                     <label class="field-label" for="homeAfterS">Back to the home page</label>
                     <div class="select-wrap">
                       <select id="homeAfterS" name="homeAfterS">

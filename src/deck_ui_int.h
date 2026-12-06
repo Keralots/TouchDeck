@@ -406,6 +406,8 @@ bool frameOpenPage(const String& id);  // a "button" sleep page opens as Go to p
 void frameAbort();
 bool frameSleep(bool sleep);
 void frameTick();
+// Go to page or a swipe with "tiles" set: the wake animation to page `to`; false = not now, slide instead.
+bool frameTransition(const String& to);
 void frameCatchUp(const String& page);
 void printerFreeHidden();  // frees a page whose printer is off (rebuild), when nothing is in hand
 void tickWallpaper(bool underFrame);
@@ -433,6 +435,8 @@ extern bool s_header;
 extern bool s_pageDots;
 extern bool s_cardIds;
 extern volatile bool s_pageSwipe;
+extern volatile bool s_swipeTiles;
+extern bool s_gotoTiles;
 extern QuickPanelMode s_qpMode;
 extern QuickPanel s_qp;
 void qpMarkStale();
