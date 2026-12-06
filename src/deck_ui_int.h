@@ -107,6 +107,7 @@ struct TileRt {
   char rowMax[7];            // widest number seen on a wide row as zeros ("0000.0"), its chart only shrinks
   int16_t chipRoom;          // sensor: icon width the reading may take over
   bool largeFit;             // "iconStyle": "large" layout in use
+  int16_t largeH, largeNameH;  // large layout: content height, name height (the text block is centred)
   String nameText;           // sensor, button: the whole name (LVGL writes its dots into the label text)
   const lv_font_t* nameFont;  // largest name font, null = fixed one-line name
   int16_t nameArea, nameW;    // room for the name

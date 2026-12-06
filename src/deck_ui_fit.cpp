@@ -148,26 +148,35 @@ void fitNameText(TileRt& r) {
 // where the tile has the height for it and the width for text beside it.
 constexpr int LARGE_ICON = 48;  // one size only: a TinyTTF font slot
 constexpr int LARGE_GAP = 8;
-constexpr int LARGE_TEXT_MIN = 72;  // a 2-of-4 column tile on a 320 px wide screen leaves 78
+constexpr int LARGE_TEXT_MIN = 72;   // a 2-of-4 column tile on a 320 px wide screen leaves 78
+constexpr int LARGE_TEXT_TALL = 80;  // button not wider than tall: below this the corner layout looks better (#25)
 
-static bool largeRoom(const TileRt& r, int cw, int ch) {
+static bool largeRoom(const TileRt& r, int cw, int ch, int textMin = LARGE_TEXT_MIN) {
   return r.def->iconLarge && !iconOff(r) && !r.presetBtns[0] && ch >= LARGE_ICON &&
-         cw - LARGE_ICON - LARGE_GAP >= LARGE_TEXT_MIN;
+         cw - LARGE_ICON - LARGE_GAP >= textMin;
 }
 
-// Icon left; name (nameH tall, 0 = hidden) over the sub line (subH, 0 = hidden), centred as one block.
+// The name over the sub line (subH tall), centred as one block beside the icon.
+static void placeLargeText(TileRt& r, int subH) {
+  const int y = LV_MAX(0, (r.largeH - r.largeNameH - subH) / 2);
+  lv_obj_set_size(r.sub, lv_pct(100), LV_MAX(subH, 1));
+  lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, 0, y);
+  lv_obj_align(r.sub, LV_ALIGN_TOP_LEFT, 0, y + r.largeNameH);
+}
+
+// Icon left; name (nameH tall, 0 = hidden) over the sub line (subH, 0 = hidden).
 static void placeLarge(TileRt& r, int ch, int nameH, int subH) {
   fitChip(r, LARGE_ICON, LARGE_ICON);
   lv_obj_align(r.chip, LV_ALIGN_LEFT_MID, 0, 0);
   showObj(r.chip, true);
-  const int x = LARGE_ICON + LARGE_GAP, y = LV_MAX(0, (ch - nameH - subH) / 2);
+  const int x = LARGE_ICON + LARGE_GAP;
   lv_obj_set_style_pad_left(r.name, x, 0);
   lv_obj_set_style_pad_left(r.sub, x, 0);
   lv_obj_set_style_pad_right(r.sub, 0, 0);
   lv_obj_set_style_text_align(r.sub, LV_TEXT_ALIGN_LEFT, 0);
-  lv_obj_set_size(r.sub, lv_pct(100), LV_MAX(subH, 1));
-  lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, 0, y);
-  lv_obj_align(r.sub, LV_ALIGN_TOP_LEFT, 0, y + nameH);
+  r.largeH = ch;
+  r.largeNameH = nameH;
+  placeLargeText(r, subH);
   showObj(r.name, nameH > 0);
   showObj(r.sub, subH > 0);
   r.nameFont = nullptr;  // a new name refits the whole tile (applyHaToTile)
@@ -227,7 +236,9 @@ static bool fitSensorLarge(TileRt& r, int cw, int ch) {
 // Button, switch or slider: the name with the state under it; a longer name
 // on two lines drops the state where both do not fit (the fill shows on and off).
 static bool fitButtonLarge(TileRt& r, int cw, int ch) {
-  if (!largeRoom(r, cw, ch) || r.def->climateTemps == CLIMATE_TEMPS_STACKED) return false;
+  if (!largeRoom(r, cw, ch, cw > ch ? LARGE_TEXT_MIN : LARGE_TEXT_TALL) ||
+      r.def->climateTemps == CLIMATE_TEMPS_STACKED)
+    return false;
   // Only an action with no entity, PC command or "sub" never gets a state text.
   const TileDef& d = *r.def;
   const bool state = d.type != TILE_ACTION || d.sub.length() || d.entity.length() || d.tap.kind == ACT_PC;
@@ -604,6 +615,8 @@ void fitValue(TileRt& r) {
   // A wide row gives up the largest value font for its chart or bar.
   if (r.row == 2 && f == &deck_font_28 && rowVizW(r, f, unit ? unitW : 0) < ROW_VIZ_MIN) f = &deck_font_20;
   setFont(r.sub, f);
+  // A smaller reading stays centred beside the large icon.
+  if (r.largeFit && lv_obj_get_style_height(r.sub, LV_PART_MAIN) != lineH(f)) placeLargeText(r, lineH(f));
   if (r.unit && uf) {
     showObj(r.unit, unit);
     if (lineH(uf) >= lineH(f)) uf = &deck_font_12;
