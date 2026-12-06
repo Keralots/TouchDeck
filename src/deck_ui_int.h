@@ -406,7 +406,7 @@ bool frameOpenPage(const String& id);  // a "button" sleep page opens as Go to p
 void frameAbort();
 bool frameSleep(bool sleep);
 void frameTick();
-// Go to page or a swipe with "tiles" set: the wake animation to page `to`; false = not now, slide instead.
+// Page change with Tiles fly in: the wake animation to page `to`; false = not now, slide instead.
 bool frameTransition(const String& to);
 void frameCatchUp(const String& page);
 void printerFreeHidden();  // frees a page whose printer is off (rebuild), when nothing is in hand
@@ -435,8 +435,7 @@ extern bool s_header;
 extern bool s_pageDots;
 extern bool s_cardIds;
 extern volatile bool s_pageSwipe;
-extern volatile bool s_swipeTiles;
-extern bool s_gotoTiles;
+extern volatile bool s_pageTiles;
 extern QuickPanelMode s_qpMode;
 extern QuickPanel s_qp;
 void qpMarkStale();
@@ -671,7 +670,9 @@ const FrameRt* frameOf(lv_obj_t* o);
 uint32_t frameBg(const FrameDef& f);
 int frameTint(const FrameDef& f);
 // Tile animations (deck_ui_fx.cpp).
-PageFx fxPage();
+PageFx fxPage();  // the compositor's effect: a slide when Tiles fly in is set
+constexpr uint8_t FX_PAGE_TILES = 5;  // "fxPage": the wake animation, not a compositor strip
+bool fxPageTiles();
 int tileOnOpa(const TileDef& d);
 void fxQuiet(bool building);  // true while pages are built, false when done: 800 ms more
 void fxPressed(lv_event_t* e);

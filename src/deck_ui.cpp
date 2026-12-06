@@ -349,6 +349,7 @@ void goToPage(const String& id) {
       switchTo(i);
       return;
     }
+    if (s_pageTiles && frameTransition(id)) return;
     const int dc = sh.col[i] - sh.col[a];
     if (dc == 0 && (i - a == 1 || i - a == -1) && slideBy(i - a, true)) return;
     if ((dc == 1 || dc == -1) && sh.colCur[sh.col[i]] == i && slideBy(dc, false)) return;
@@ -1659,8 +1660,6 @@ bool deckBegin(uint8_t rotation) {
       s_pageDots = prefs.getBool("dots", true);
       s_cardIds = prefs.getBool("cardIds", true);
       s_pageSwipe = prefs.getBool("swipe", true);
-      s_swipeTiles = prefs.getBool("swAnim", false);
-      s_gotoTiles = prefs.getBool("goAnim", false);
       const uint8_t qp = prefs.getUChar("qp", QP_OPEN);
       s_qpMode = qp <= QP_OFF ? (QuickPanelMode)qp : QP_OPEN;
       s_homeAfterS = prefs.isKey("homeS") ? prefs.getULong("homeS", 0) : prefs.getUChar("homeMin", 0) * 60UL;
@@ -1756,6 +1755,7 @@ void deckTick() {
   // A swipe took the touch (indevRead drops LVGL's press).
   if (touchTakeSwipeStarted()) fxCancelRipples();
   panelSetPageFx(fxPage());
+  s_pageTiles = fxPageTiles();
   syncCascade();
 
   if (touchTakeActivity() && (displaySleepingForTouch() || frameActive() || frameLive())) {
@@ -2123,21 +2123,6 @@ void deckSetPageSwipe(bool on) {
 
 bool deckPageSwipe() { return s_pageSwipe; }
 
-void deckSetPageLook(bool swipeTiles, bool gotoTiles) {
-  if (swipeTiles == s_swipeTiles && gotoTiles == s_gotoTiles) return;
-  s_swipeTiles = swipeTiles;
-  s_gotoTiles = gotoTiles;
-  Preferences prefs;
-  if (prefs.begin("deckui", false)) {
-    prefs.putBool("swAnim", swipeTiles);
-    prefs.putBool("goAnim", gotoTiles);
-    prefs.end();
-  }
-}
-
-bool deckSwipeTiles() { return s_swipeTiles; }
-bool deckGotoTiles() { return s_gotoTiles; }
-
 void deckSetPageDots(bool on) {
   if (!s_disp || on == s_pageDots) return;
   s_pageDots = on;
@@ -2443,10 +2428,10 @@ bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int&
 
 void uiSwipeAborted() { releaseSwipe(); }
 
-volatile int s_tilesReq = 0;  // page + 1 a "tiles" swipe asked for, under s_mux
+volatile int s_tilesReq = 0;  // page + 1 a Tiles fly in swipe asked for, under s_mux
 
 bool uiTilesSwipe(int dir, bool vertical) {
-  if (!s_swipeTiles) return false;
+  if (!s_pageTiles) return false;
   portENTER_CRITICAL(&s_mux);
   const int cur = sh.active;
   const int c = cur < sh.count ? sh.col[cur] : 0;
@@ -2463,15 +2448,14 @@ bool uiTilesSwipe(int dir, bool vertical) {
   return ok;
 }
 
-// Loop: the page a "tiles" swipe asked for; a slide where the animation cannot run now.
+// Loop: the page a Tiles fly in swipe asked for (goToPage slides where the animation cannot run now).
 void tilesSwipeTick() {
   portENTER_CRITICAL(&s_mux);
   const int t = s_tilesReq;
   s_tilesReq = 0;
   portEXIT_CRITICAL(&s_mux);
   if (t <= 0 || t > s_count || !s_pages[t - 1].def) return;
-  const String id = s_pages[t - 1].def->id;
-  if (!frameTransition(id)) goToPage(id);
+  goToPage(s_pages[t - 1].def->id);
 }
 
 bool uiSwipeOwnsTouch() {

@@ -841,8 +841,6 @@
     setCheck("pageDots", adv.dots !== false);
     setCheck("cardIds", adv.cardIds !== false);
     setCheck("pageSwipe", adv.swipe !== false);
-    setVal("swipeLook", adv.swipeLook || "slide");
-    setVal("gotoLook", adv.gotoLook || "slide");
     if (window.dkHeaderSync) window.dkHeaderSync(adv.header !== false);
     const mqtt = c.mqtt || {};
     setCheck("mqttEnabled", mqtt.enabled);

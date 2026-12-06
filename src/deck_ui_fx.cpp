@@ -34,7 +34,8 @@ FxSet fx() {
   const DisplaySettings& d = dispSettings;
   if (d.tileFx < sizeof(kSets) / sizeof(kSets[0])) return kSets[d.tileFx];
   return {(FxTouch)LV_MIN(d.fxTouch, TOUCH_DISTORT), (FxToggle)LV_MIN(d.fxToggle, TOGGLE_ORBIT),
-          (PageFx)LV_MIN(d.fxPage, PAGE_CASCADE), (FxCard)LV_MIN(d.fxCard, CARD_SHEET)};
+          d.fxPage == FX_PAGE_TILES ? PAGE_SLIDE : (PageFx)LV_MIN(d.fxPage, PAGE_CASCADE),
+          (FxCard)LV_MIN(d.fxCard, CARD_SHEET)};
 }
 
 constexpr uint32_t RIPPLE_MS = 600, POP_MS = 560, SQUISH_MS = 300, HALO_MS = 700;
@@ -934,6 +935,11 @@ lv_obj_t* visibleTile(int tileIdx) {
 }  // namespace
 
 PageFx fxPage() { return fx().page; }
+
+bool fxPageTiles() {
+  const DisplaySettings& d = dispSettings;
+  return d.tileFx >= sizeof(kSets) / sizeof(kSets[0]) && d.fxPage == FX_PAGE_TILES;
+}
 
 void fxQuiet(bool building) {
   s_building = building;

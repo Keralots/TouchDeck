@@ -95,10 +95,6 @@ bool deckCardIdsVisible();
 // Finger swipes between pages (#15); Go to page tiles and Back to the home page still move. Persisted.
 void deckSetPageSwipe(bool on);
 bool deckPageSwipe();
-// Page change look (#25): false = slide, true = the tiles fly in (the wake animation). Persisted.
-void deckSetPageLook(bool swipeTiles, bool gotoTiles);
-bool deckSwipeTiles();
-bool deckGotoTiles();
 bool deckPageDotsVisible();
 // The quick panel from the top edge: open, behind the PIN (open while none is set), or off.
 enum QuickPanelMode : uint8_t { QP_OPEN = 0, QP_PIN, QP_OFF };
@@ -154,7 +150,7 @@ void uiSwipeAborted();
 // Touch task: true when a swipe on the pages is never a tap, even with no
 // page that way (pages shown, no panel, card or editor over them).
 bool uiSwipeOwnsTouch();
-// Touch task: with swipes set to "tiles", asks the loop for the page that way; true = asked.
+// Touch task: with Page change set to Tiles fly in, asks the loop for the page that way; true = asked.
 bool uiTilesSwipe(int dir, bool vertical);
 void tilesSwipeTick();
 // Touch task: true when (x, y) is on a slider tile of the shown page, where a

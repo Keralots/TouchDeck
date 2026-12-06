@@ -405,8 +405,6 @@ static void handleApiConfig() {
   doc["advanced"]["dots"] = deckPageDotsVisible();
   doc["advanced"]["cardIds"] = deckCardIdsVisible();
   doc["advanced"]["swipe"] = deckPageSwipe();
-  doc["advanced"]["swipeLook"] = deckSwipeTiles() ? "tiles" : "slide";
-  doc["advanced"]["gotoLook"] = deckGotoTiles() ? "tiles" : "slide";
   doc["advanced"]["quickPanel"] = quickPanelName(deckQuickPanel());
   doc["advanced"]["homeAfterS"] = deckHomeAfter();
   doc["advanced"]["notifyLook"] = deckNotifyLook() == NOTIFY_FULL ? "full" : "banner";
@@ -620,11 +618,6 @@ static void handleConfigExport() {
   out += deckCardIdsVisible() ? "true" : "false";
   out += ",\"swipe\":";
   out += deckPageSwipe() ? "true" : "false";
-  out += ",\"swipeLook\":\"";
-  out += deckSwipeTiles() ? "tiles" : "slide";
-  out += "\",\"gotoLook\":\"";
-  out += deckGotoTiles() ? "tiles" : "slide";
-  out += "\"";
   out += ",\"quickPanel\":\"";
   out += quickPanelName(deckQuickPanel());
   out += "\",\"homeAfterS\":";
@@ -865,7 +858,7 @@ static void handleConfigImport() {
   if (!display["tileFx"].isNull()) READ_INT(display, "tileFx", 0, 5, nextDisplay.tileFx, uint8_t);
   if (!display["fxTouch"].isNull()) READ_INT(display, "fxTouch", 0, 4, nextDisplay.fxTouch, uint8_t);
   if (!display["fxToggle"].isNull()) READ_INT(display, "fxToggle", 0, 5, nextDisplay.fxToggle, uint8_t);
-  if (!display["fxPage"].isNull()) READ_INT(display, "fxPage", 0, 4, nextDisplay.fxPage, uint8_t);
+  if (!display["fxPage"].isNull()) READ_INT(display, "fxPage", 0, 5, nextDisplay.fxPage, uint8_t);
   if (!display["fxCard"].isNull()) READ_INT(display, "fxCard", 0, 3, nextDisplay.fxCard, uint8_t);
 
   READ_BOOL(backlight, "nightEnabled", nextBacklight.nightEnabled);
@@ -1038,11 +1031,6 @@ static void handleConfigImport() {
   if (!deckIn["cardIds"].isNull()) READ_BOOL(deckIn, "cardIds", nextCardIds);
   bool nextSwipe = true;
   if (!deckIn["swipe"].isNull()) READ_BOOL(deckIn, "swipe", nextSwipe);
-  const String nextSwipeLook = deckIn["swipeLook"] | "slide", nextGotoLook = deckIn["gotoLook"] | "slide";
-  if ((nextSwipeLook != "slide" && nextSwipeLook != "tiles") || (nextGotoLook != "slide" && nextGotoLook != "tiles")) {
-    sendJsonMessage(400, false, "deck.swipeLook and deck.gotoLook must be slide or tiles");
-    return;
-  }
   QuickPanelMode nextQp = QP_OPEN;
   if (!deckIn["quickPanel"].isNull() && !quickPanelParse(deckIn["quickPanel"] | "", nextQp)) {
     sendJsonMessage(400, false, "deck.quickPanel must be open, pin or off");
@@ -1277,7 +1265,6 @@ static void handleConfigImport() {
   deckSetPageDots(nextDots);
   deckSetCardIds(nextCardIds);
   deckSetPageSwipe(nextSwipe);
-  deckSetPageLook(nextSwipeLook == "tiles", nextGotoLook == "tiles");
   deckSetQuickPanel(nextQp);
   deckSetHomeAfter(nextHome);
   deckSetNotifyLook(nextLook == "full" ? NOTIFY_FULL : NOTIFY_BANNER);
@@ -1614,8 +1601,6 @@ static void handleSaveAdvanced() {
   deckSetPageDots(server.hasArg("dots"));
   deckSetCardIds(server.hasArg("cardIds"));
   deckSetPageSwipe(server.hasArg("swipe"));
-  if (server.hasArg("swipeLook") && server.hasArg("gotoLook"))
-    deckSetPageLook(server.arg("swipeLook") == "tiles", server.arg("gotoLook") == "tiles");
   deckSetQuickPanel(qp);
   deckSetHomeAfter((uint32_t)home);
   if (server.hasArg("notifyLook")) deckSetNotifyLook(server.arg("notifyLook") == "full" ? NOTIFY_FULL : NOTIFY_BANNER);
@@ -2064,7 +2049,7 @@ static void handleSaveDisplay() {
   dispSettings.tileFx = (uint8_t)clampedArg("tileFx", dispSettings.tileFx, 0, 5);
   dispSettings.fxTouch = (uint8_t)clampedArg("fxTouch", dispSettings.fxTouch, 0, 4);
   dispSettings.fxToggle = (uint8_t)clampedArg("fxToggle", dispSettings.fxToggle, 0, 5);
-  dispSettings.fxPage = (uint8_t)clampedArg("fxPage", dispSettings.fxPage, 0, 4);
+  dispSettings.fxPage = (uint8_t)clampedArg("fxPage", dispSettings.fxPage, 0, 5);
   dispSettings.fxCard = (uint8_t)clampedArg("fxCard", dispSettings.fxCard, 0, 3);
   advSettings.weather60 = server.hasArg("weather60");
   advSettings.charts60 = server.hasArg("charts60");
