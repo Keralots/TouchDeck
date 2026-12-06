@@ -32,6 +32,12 @@ bool s_trans = false;  // a page transition (frameTransition), not the screensav
 // A page change runs quicker than a wake.
 constexpr uint32_t TRANS_TILE_MS = 250, TRANS_STEP_MS = 20, TRANS_FADE_MS = 200;
 
+// "A page" with Dim on: the page shows at Dim's levels.
+bool pageDimmed() { return !presenceSettings.frame && presenceSettings.page && presenceSettings.dimPct; }
+
+// Nothing to show at night: the night brightness is 0, or a dimmed page's night level is.
+bool darkNight() { return nightScreenOff() || (pageDimmed() && nightBrightnessActive() && !sleepNightLevel()); }
+
 portMUX_TYPE s_loadMux = portMUX_INITIALIZER_UNLOCKED;
 enum LoadState : uint8_t { LOAD_IDLE, LOAD_RUNNING, LOAD_READY };
 LoadState s_loadState = LOAD_IDLE;
@@ -371,7 +377,7 @@ void wake() {
 bool enter() {
   if (s_state != FRAME_OFF || !s_disp || !s_count || getScreenState() != SCREEN_DECK ||
       s_qp.open || s_modalCard || s_ed.root || sh.owned || compMode() != COMP_NONE ||
-      touchIsDown() || manualDisplayOff() || nightScreenOff()) return false;
+      touchIsDown() || manualDisplayOff() || darkNight()) return false;
   const bool pageMode = !presenceSettings.frame && presenceSettings.page;
   if (pageMode && pageIndexOf(presenceSettings.pageId) < 0 && !frameOpenPage(presenceSettings.pageId)) {
     s_tried = true;  // a hidden page: the screen goes off, as with an empty gallery
@@ -402,7 +408,8 @@ bool enter() {
   portENTER_CRITICAL(&s_mux);
   sh.swipeEnabled = false;
   portEXIT_CRITICAL(&s_mux);
-  setIdleSleep(true, 255);
+  if (pageDimmed()) setIdleSleep(true, sleepDimLevel(), sleepNightLevel());
+  else setIdleSleep(true, 255);
   if (!s_pageMode && loadState() == LOAD_IDLE && !requestPicture()) {
     frameAbort();
     setIdleSleep(true, 0);
@@ -515,7 +522,7 @@ bool frameLive() { return s_state == FRAME_LIVE; }
 void frameAbort() { finish(true); }
 
 bool frameSleep(bool sleep) {
-  const bool night = nightScreenOff();
+  const bool night = darkNight();
   if (!sleep || night != s_night) s_tried = false;
   s_night = night;
   if (s_state != FRAME_OFF) {
@@ -533,7 +540,7 @@ void frameTick() {
   if (s_state == FRAME_OFF) return;
   const bool live = s_state == FRAME_LIVE, trans = s_trans;
   // A page transition runs awake: the night (a 0% night screen peeks) and sleep are the saver's.
-  if (getScreenState() != SCREEN_DECK || manualDisplayOff() || (!trans && nightScreenOff()) ||
+  if (getScreenState() != SCREEN_DECK || manualDisplayOff() || (!trans && darkNight()) ||
       (!s_pageMode && s_source != wallFrameSource()) || s_width != logicalW() || s_height != logicalH() ||
       (!live && (s_qp.open || s_modalCard || s_ed.root))) {
     frameAbort();

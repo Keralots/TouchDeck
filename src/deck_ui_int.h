@@ -415,6 +415,8 @@ void tickWallpaper(bool underFrame);
 void wallpaperWake();
 void presenceTick();
 void presenceWake();
+uint8_t sleepDimLevel();  // "Dim to" as a backlight level
+int sleepNightLevel();    // its night level, -1 = the same as by day
 void presenceSleepNow();  // "Start screensaver": asleep from the finger's lift to the next wake
 void presenceRestart();
 void runAction(TileRt& r, const TileAction& a);

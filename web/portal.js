@@ -237,11 +237,12 @@
   }
   $("nightEnabled").addEventListener("change", updateNightFields);
   function updateSleepFields() {
-    $("sleepDimField").classList.toggle("hidden", $("sleepMode").value !== "dim");
+    const page = $("sleepMode").value === "page";
+    const dim = $("sleepMode").value === "dim" || (page && $("sleepPageDim").checked);
+    $("sleepDimField").classList.toggle("hidden", !dim);
     $("sleepNightField").classList.toggle("hidden", !$("sleepNightOn").checked);
     const frame = $("sleepMode").value === "frame";
     $("sleepFrameFields").classList.toggle("hidden", !frame);
-    const page = $("sleepMode").value === "page";
     $("sleepPageField").classList.toggle("hidden", !page);
     $("sleepWakeField").classList.toggle("hidden", !frame && !page);
     $("frameOnHint").classList.toggle("hidden", !frame);
@@ -271,6 +272,7 @@
   };
   $("sleepMode").addEventListener("change", updateSleepFields);
   $("sleepNightOn").addEventListener("change", updateSleepFields);
+  $("sleepPageDim").addEventListener("change", updateSleepFields);
   function updateNightWakeFields() {
     $("nightWakeFields").classList.toggle("hidden", !$("nightWake").checked);
   }
@@ -807,6 +809,7 @@
     setCheck("frameClock", p.frameClock !== false);
     setCheck("frameAnim", p.frameAnim !== false);
     setVal("sleepDim", p.dim || 10);
+    setCheck("sleepPageDim", !p.frame && p.page && p.dim > 0);
     fillWakePages(p.wakePage || "");
     setCheck("sleepNightOn", p.nightDim != null);
     setVal("sleepNightDim", p.nightDim == null ? 5 : p.nightDim);

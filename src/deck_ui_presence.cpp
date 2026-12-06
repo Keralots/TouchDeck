@@ -69,9 +69,15 @@ void presenceTick() {
   if (playerCardOpen()) s_activeMs = now;
   const bool sleep = getScreenState() == SCREEN_DECK &&
                      (s_sleepNowMs || (p.sleepMin && now - s_activeMs >= p.sleepMin * 60000UL));
-  // The night level is an option of Dim; Screen off stays off.
-  const int night = p.dimPct && p.nightDimPct <= 100 ? (p.nightDimPct * 255 + 50) / 100 : -1;
-  if (!frameSleep(sleep)) setIdleSleep(sleep, (uint8_t)((p.dimPct * 255 + 50) / 100), night);
+  if (!frameSleep(sleep)) setIdleSleep(sleep, sleepDimLevel(), sleepNightLevel());
+}
+
+uint8_t sleepDimLevel() { return (uint8_t)((presenceSettings.dimPct * 255 + 50) / 100); }
+
+// The night level is an option of Dim; Screen off stays off.
+int sleepNightLevel() {
+  const PresenceSettings& p = presenceSettings;
+  return p.dimPct && p.nightDimPct <= 100 ? (p.nightDimPct * 255 + 50) / 100 : -1;
 }
 
 }  // namespace deckui

@@ -1301,7 +1301,8 @@ static void handleSaveLight() {
   if (nextPresence.pageId.length() > WAKE_PAGE_MAX) nextPresence.pageId = "";
   if (nextPresence.wakePage.length() > WAKE_PAGE_MAX) nextPresence.wakePage = "";
   nextPresence.sleepMin = (uint16_t)clampedArg("sleepMin", presenceSettings.sleepMin, 0, 1440);
-  nextPresence.dimPct = server.arg("sleepMode") == "dim" ? (uint8_t)clampedArg("sleepDim", 10, 1, 100) : 0;
+  const bool dim = server.arg("sleepMode") == "dim" || (nextPresence.page && server.hasArg("sleepPageDim"));
+  nextPresence.dimPct = dim ? (uint8_t)clampedArg("sleepDim", 10, 1, 100) : 0;
   if (nextPresence.dimPct && server.hasArg("sleepNightOn"))
     nextPresence.nightDimPct = (uint8_t)clampedArg("sleepNightDim", 5, 0, 100);
   nextPresence.pc = server.hasArg("presencePc");
