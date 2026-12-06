@@ -4,7 +4,7 @@
 // =============================================================================
 //  Firmware version
 // =============================================================================
-#define FW_VERSION          "1.6.3-beta2"
+#define FW_VERSION          "1.6.3-beta3"
 #define PRODUCT_NAME        "TouchDeck"
 
 // Board facts, BOARD_VARIANT (reported to the portal and the OTA page) among them.
