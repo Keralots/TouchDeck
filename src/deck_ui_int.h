@@ -652,6 +652,7 @@ uint32_t domainColor(const String& domain);
 uint32_t showIcon(lv_obj_t* label, const TileDef& d, const HaEntity* e, bool on, int px, uint32_t shown);
 void tileIconColor(TileRt& r, const HaEntity* e = nullptr);
 String tileLabel(const TileDef& t);
+bool tileNameless(const TileDef& t);  // no name on the tile: hidden, or an action with nothing to name it
 String tileSub(const TileRt& r);
 void markPageStale(int page);
 // Fresh image of a page into its swipe buffer (sh.src); false while a gesture owns them.

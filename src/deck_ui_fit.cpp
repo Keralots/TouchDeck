@@ -275,9 +275,36 @@ static bool fitButtonLarge(TileRt& r, int cw, int ch) {
   return false;
 }
 
+// No name: the icon alone, centred and as large as fits; the fill still shows on and off.
+// Climate keeps its temperatures, covers and presets their buttons.
+static bool fitButtonBare(TileRt& r, int cw, int ch) {
+  const TileDef& d = *r.def;
+  if (!tileNameless(d) || iconOff(r) || r.presetBtns[0] || d.type == TILE_COVER ||
+      entityDomain(d.entity) == "climate")
+    return false;
+  const int room = LV_MIN(cw, ch);
+  int size, px;
+  if (d.iconPlain) {  // the glyph is the icon
+    px = room >= LARGE_ICON ? LARGE_ICON : room >= 28 ? 28 : room >= 20 ? 20 : 16;
+    size = px;
+  } else {  // a circle with the glyph at two thirds, as the 30 px chip has
+    size = LV_MIN(room, 72);
+    px = size >= 72 ? LARGE_ICON : size >= 42 ? 28 : size >= 30 ? 20 : 16;
+  }
+  r.largeFit = false;
+  r.nameFont = nullptr;
+  fitChip(r, size, px);
+  lv_obj_center(r.chip);
+  showObj(r.chip, true);
+  showObj(r.name, false);
+  showObj(r.sub, false);
+  return true;
+}
+
 // Action, toggle and slider: icon top left, state top right, name at the
 // bottom; a one-line row on short wide tiles; the icon alone on tiny ones.
 void fitButton(TileRt& r, int cw, int ch) {
+  if (fitButtonBare(r, cw, ch)) return;
   if (fitButtonLarge(r, cw, ch)) return;
   r.largeFit = false;
   setText(r.name, tileNameText(r));  // the whole name back after a shortened large one

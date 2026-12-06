@@ -125,6 +125,11 @@ String tileLabel(const TileDef& t) {
   return t.id.length() ? t.id : String(tx(L_TILE));
 }
 
+// The id is no name to show: an action with no label and no entity has none.
+bool tileNameless(const TileDef& t) {
+  return t.noName || (t.type == TILE_ACTION && !t.label.length() && !t.entity.length());
+}
+
 String tileSub(const TileRt& r) {
   const TileDef& t = *r.def;
   if (t.sub.length()) return t.sub;
@@ -712,7 +717,7 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
 
   // Fonts and places come from fitTile once the tile has its size.
   lv_obj_t* name = lv_label_create(host);
-  lv_label_set_text(name, def.noName ? "" : tileLabel(def).c_str());
+  lv_label_set_text(name, tileNameless(def) ? "" : tileLabel(def).c_str());
   lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_t* sub = lv_label_create(host);
   lv_label_set_long_mode(sub, LV_LABEL_LONG_MODE_DOTS);
