@@ -964,6 +964,13 @@ static void handleConfigImport() {
     }
   }
   if (!validateEncoders(nextEncoders, nextLed, nextHaptic, nextDisplay.sdCard)) return;
+  if (nextTof.enabled)
+    for (const EncoderSettings& enc : nextEncoders)
+      for (uint8_t pin : {nextTof.sdaPin, nextTof.sclPin})
+        if (enc.enabled && (enc.pinA == pin || enc.pinB == pin || enc.pinKey == pin)) {
+          sendJsonMessage(400, false, "The backup gives an encoder and the ToF sensor the same GPIO.");
+          return;
+        }
 #endif
 
   READ_BOOL(clock, "use24h", nextNetwork.use24h);

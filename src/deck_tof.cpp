@@ -26,7 +26,7 @@ constexpr uint16_t kNoTargetMm = 8190;
 // Ranging: continuous mode, 120 ms timing budget (~15 Hz free-run).
 constexpr uint32_t kTimingBudgetUs = 120000;
 constexpr uint16_t kPhantomMm = 30;         // ignore phantom <=30 mm readings
-constexpr uint16_t kInvalidMm = 0xFFFF;     // ignore invalid readings
+constexpr uint32_t kPollMs = 20;            // data-ready check: one I2C read, a frame per ~120 ms
 // Staleness: no valid frame for >900 ms => not present.
 constexpr uint32_t kStaleMs = 900;
 // Fresh-after-gap wake (ESPHome's pre-wake): the first real reading after a
@@ -82,6 +82,7 @@ bool s_haveValid = false;       // any valid frame seen (and not yet stale)
 uint32_t s_lastValidMs = 0;     // last valid frame
 uint8_t s_streak = 0;           // consecutive valid frames
 uint32_t s_frames = 0;          // total valid frames since init (diagnostics)
+uint32_t s_pollMs = 0;          // last data-ready check
 
 // Hysteresis condition + delayed timing.
 bool s_cond = false;
@@ -332,7 +333,10 @@ void tofTick() {
     s_fastCount = 0;
   }
 
-  if (tofDataReady()) processSample(now);
+  if (now - s_pollMs >= kPollMs) {
+    s_pollMs = now;
+    if (tofDataReady()) processSample(now);
+  }
   updatePresence(now);
 }
 

@@ -476,7 +476,7 @@ Turn it on under **Hardware > Vibration motor**, pick the GPIO, set the strength
 
 An optional VL53L0X time-of-flight distance sensor wakes the screen when a person approaches. Wire the breakout to any two free GPIOs, **3.3 V**, SDA and SCL (the sensor keeps its own I2C bus, separate from touch); it is off until enabled. On the Guition JC3248W535 the defaults are **GPIO 17** (SDA) and **GPIO 18** (SCL).
 
-Turn it on under **Hardware > Proximity wake** and pick the SDA and SCL pins. When someone comes near, presence kicks in: the screen wakes, stays awake while you are there, and the normal sleep timer applies once you leave.
+Turn it on under **Hardware > Proximity wake** and pick the SDA and SCL pins. When someone comes near, presence kicks in and the screen wakes. Presence holds while the sensor sees movement or the screen is touched; about 10 s without either counts as gone, and then the normal sleep timer applies.
 
 ## Rotary encoders (Waveshare 7B)
 
