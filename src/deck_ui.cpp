@@ -1503,6 +1503,24 @@ void frameJumpTo(const String& id) {
   s_frameSync = false;
 }
 
+// The sleep page may be a parked "button" page: it joins the chain from the page
+// in use and goes again once the deck wakes elsewhere (buttonPageTick).
+bool frameOpenPage(const String& id) {
+  for (PageDef& pd : s_cfg.pages) {
+    if (pd.id != id || pd.when.kind != WHEN_BUTTON || pd.shown || builtIndexOf(pd) < 0) continue;
+    frameJumpTo(id);  // only opens the chain: the page is not shown yet
+    pd.shown = true;
+    if (!arrangePages(false)) {
+      pd.shown = false;
+      s_btnChain.pop_back();
+      return false;
+    }
+    s_buttonArrived = true;  // a wake on another page closes it at once
+    return pageIndexOf(id) >= 0;
+  }
+  return false;
+}
+
 void frameCatchUp(const String& page) {
   s_frameSync = true;
   if (page.length()) goToPage(page);

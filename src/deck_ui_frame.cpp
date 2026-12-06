@@ -365,7 +365,7 @@ bool enter() {
       s_qp.open || s_modalCard || s_ed.root || sh.owned || compMode() != COMP_NONE ||
       touchIsDown() || manualDisplayOff() || nightScreenOff()) return false;
   const bool pageMode = !presenceSettings.frame && presenceSettings.page;
-  if (pageMode && pageIndexOf(presenceSettings.pageId) < 0) {
+  if (pageMode && pageIndexOf(presenceSettings.pageId) < 0 && !frameOpenPage(presenceSettings.pageId)) {
     s_tried = true;  // a hidden page: the screen goes off, as with an empty gallery
     s_error = "page not shown";
     return false;
