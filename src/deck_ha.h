@@ -57,6 +57,7 @@ struct HaEntity {
   float tempMin = NAN;      // min_temp / max_temp / target_temp_step
   float tempMax = NAN;
   float tempStep = NAN;
+  float humidity = NAN;     // current_humidity, NaN when the entity does not report one
   String hvacAction;        // "heating", "cooling", "idle"...
   String hvacModes;         // hvac_modes joined with ',' ("off,heat,cool")
   // Media players: track, length and position in seconds (0 = unknown);

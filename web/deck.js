@@ -1861,6 +1861,7 @@
       grp(t.type === "sensor" ? "Tap" : "Action", h, wideAct) +
       (presetTile(t) ? presetField(t, i) : "") +
       (climateTile(t) ? climateField(t, i) : "") +
+      (climTile(t) ? climField(t, i) : "") +
       whenField(t, i) +
       iconFields(t, i) +
       colorField(t, i) +
@@ -1978,6 +1979,34 @@
         '" value="' +
         esc((t.modes || []).join(", ")) +
         '" placeholder="all" spellcheck="false"></div>',
+      true,
+    );
+  }
+  /* Climate tile extras: tint, setpoint keys and mode chips - all on unless turned off. */
+  const climTile = (t) => t.type === "toggle" && domainOf(t.entity) === "climate";
+  function climField(t, i) {
+    const c = t.climate || {};
+    const ck = (k, label, hint, defOn) =>
+      '<label class="check-row standalone"><input type="checkbox" data-clo="' +
+      i +
+      '" data-clok="' +
+      k +
+      '"' +
+      ((defOn === false ? c[k] === true : c[k] !== false) ? " checked" : "") +
+      '><span class="check-box"></span><span class="check-text"><strong>' +
+      label +
+      '</strong><span class="ct-hint">' +
+      hint +
+      "</span></span></label>";
+    return grp(
+      "Climate",
+      '<div class="field wide">' +
+        lbl("On the tile", "Big tiles earn these one by one; a small tile stays a plain button either way.") +
+        ck("tint", "Tint by what it is doing", "Warm while heating, blue cooling, green drying or fan.") +
+        ck("keys", "- / + setpoint keys", "Beside the number on tall enough tiles; taps in a row are sent as one set_temperature once they stop.") +
+        ck("modes", "Mode chips", "A row along the bottom edge of very large tiles (about 3x2 cells or more), only when every chip is big enough to hit.") +
+        ck("modeIcons", "Icon buttons", "Draw the mode chips as icons (power, fire, snowflake, fan...) instead of words.", false) +
+        "</div>",
       true,
     );
   }
@@ -4131,6 +4160,20 @@
           const t = p.tiles[+x.dataset.dp];
           if (e.target.value) t.decimals = +e.target.value;
           else delete t.decimals;
+          setDirty(true);
+        }),
+    );
+    el.querySelectorAll("[data-clo]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          const t = p.tiles[+x.dataset.clo],
+            c = (t.climate = t.climate || {});
+          if (x.dataset.clok === "modeIcons") {
+            if (x.checked) c.modeIcons = true;
+            else delete c.modeIcons;
+          } else if (x.checked) delete c[x.dataset.clok];
+          else c[x.dataset.clok] = false;
+          if (!Object.keys(c).length) delete t.climate;
           setDirty(true);
         }),
     );

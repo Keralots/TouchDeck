@@ -641,6 +641,19 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           }
         }
       }
+
+      // Climate tile extras: background tint, -/+ setpoint keys and mode chips; all on unless said off.
+      JsonVariantConst clim = tv["climate"];
+      if (!clim.isNull() && t.type == TILE_TOGGLE && t.entity.startsWith("climate.")) {
+        if (!clim.is<JsonObjectConst>()) {
+          if (err) *err = where + ": climate must be an object of true/false options";
+          return false;
+        }
+        if (!(clim["tint"] | true)) t.climOpts &= ~1;
+        if (!(clim["keys"] | true)) t.climOpts &= ~2;
+        if (!(clim["modes"] | true)) t.climOpts &= ~4;
+        if (clim["modeIcons"] | false) t.climOpts |= 8;
+      }
       if (!parseAction(tv["tap"], t.tap, err, where + " tap")) return false;
       if (!parseAction(tv["hold"], t.hold, err, where + " hold")) return false;
       const char* cf = tv["confirm"] | "";

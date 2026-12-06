@@ -296,6 +296,8 @@ struct TileDef {
   std::vector<LightPreset> presets;  // toggle / slider light tiles
   uint8_t climateTemps = 0;          // climate: CLIMATE_TEMPS_*
   std::vector<String> hvacModes;     // climate: "modes", empty = what the entity offers
+
+  uint8_t climOpts = 7;    // climate tiles: bit0 tint, bit1 setpoint keys, bit2 mode chips (all on)
   WhenDef when;
   String frame;  // "frame": the id of a frame on its page
   bool shown = true;  // runtime: "when" as the pages were last built

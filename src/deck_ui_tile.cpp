@@ -751,6 +751,7 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
   s_tiles.push_back(r);
   if (def.type == TILE_COVER) makeCoverButtons(s_tiles.back(), idx, accent);
   else if (box) makePresetButtons(s_tiles.back(), idx);
+  if (isClimateTile(s_tiles.back())) makeClimateButtons(s_tiles.back(), idx);
   if (def.tap.kind == ACT_PC) applyPcStateToTile(s_tiles.back());
   lv_obj_add_event_cb(t, fitEvent, LV_EVENT_SIZE_CHANGED, (void*)(uintptr_t)idx);
   lv_obj_add_event_cb(t, tileEvent, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)idx);

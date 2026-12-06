@@ -302,12 +302,13 @@ float* climateField(HaEntity& e, const char* k) {
   if (!strcmp(k, "min_temp")) return &e.tempMin;
   if (!strcmp(k, "max_temp")) return &e.tempMax;
   if (!strcmp(k, "target_temp_step")) return &e.tempStep;
+  if (!strcmp(k, "current_humidity")) return &e.humidity;
   return nullptr;
 }
 
 void clearClimate(HaEntity& e) {
   e.target = e.targetLow = e.targetHigh = e.current = NAN;
-  e.tempMin = e.tempMax = e.tempStep = NAN;
+  e.tempMin = e.tempMax = e.tempStep = e.humidity = NAN;
   e.hvacAction = "";
   e.hvacModes = "";
 }
