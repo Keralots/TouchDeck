@@ -37,6 +37,29 @@ uint8_t thresholdLevel(const TileDef& d, float value, uint8_t prev) {
   return 0;
 }
 
+// A sensor icon after a change of iconLevel or haIcon.
+static void sensorIconStyle(TileRt& r) {
+  const TileDef& d = *r.def;
+  const bool own = !r.iconLevel && !r.haIcon;
+  if (r.chip) {
+    if (own) styleIconChip(r.chip, tileAccent(d));
+    tileIconColor(r);
+  } else if (r.icon) {  // chart sensor: the icon before the name
+    if (!own) lv_obj_set_style_text_color(r.icon, lv_color_hex(r.iconLevel ? sensorColour(r, true) : r.haIconRgb), 0);
+    else if (d.hasIconColor) lv_obj_set_style_text_color(r.icon, lv_color_hex(d.iconColor), 0);
+    else lv_obj_remove_local_style_prop(r.icon, LV_STYLE_TEXT_COLOR, 0);
+  }
+}
+
+// "iconFromHa": the icon in the entity's icon_color while it has one.
+static void sensorHaIcon(TileRt& r, int32_t rgb) {
+  const bool on = r.def->iconFromHa && rgb >= 0;
+  if (on == r.haIcon && (!on || r.haIconRgb == (uint32_t)rgb)) return;
+  r.haIcon = on;
+  r.haIconRgb = on ? (uint32_t)rgb : 0;
+  sensorIconStyle(r);
+}
+
 void sensorThreshold(TileRt& r, bool numeric, float value) {
   const TileDef& d = *r.def;
   r.threshold = numeric ? thresholdLevel(d, value, r.threshold) : 0;
@@ -46,14 +69,7 @@ void sensorThreshold(TileRt& r, bool numeric, float value) {
   const uint8_t level = !d.iconLevel ? 0 : r.levelOk ? 3 : r.threshold;
   if (level != r.iconLevel) {
     r.iconLevel = level;
-    if (r.chip) {
-      if (!level) styleIconChip(r.chip, tileAccent(d));
-      tileIconColor(r);
-    } else if (r.icon) {  // chart sensor: the icon before the name
-      if (level) lv_obj_set_style_text_color(r.icon, lv_color_hex(sensorColour(r, true)), 0);
-      else if (d.hasIconColor) lv_obj_set_style_text_color(r.icon, lv_color_hex(d.iconColor), 0);
-      else lv_obj_remove_local_style_prop(r.icon, LV_STYLE_TEXT_COLOR, 0);
-    }
+    sensorIconStyle(r);
   }
   if (r.viz && r.ser) lv_chart_set_series_color(r.viz, r.ser, lv_color_hex(sensorLine(r)));
 }
@@ -607,6 +623,7 @@ void applyHaToTile(TileRt& r, bool force) {
     float value = 0;
     const bool numeric = e.known && haNumericState(e.state, value);
     sensorThreshold(r, numeric, value);
+    sensorHaIcon(r, avail ? e.iconRgb : -1);
   }
   if (d.type == TILE_SENSOR && d.style == METRIC_CHART) {
     float value;

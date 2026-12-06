@@ -160,8 +160,8 @@ void tileIconColor(TileRt& r, const HaEntity* e) {
   if (!r.chip || (d.type != TILE_ACTION && d.type != TILE_TOGGLE && d.type != TILE_SLIDER && d.type != TILE_SENSOR &&
                   d.type != TILE_COVER && d.type != TILE_AGENT))
     return;
-  if (d.type == TILE_SENSOR && r.iconLevel) {  // "iconLevel" wins
-    styleIconChip(r.chip, sensorColour(r, true));
+  if (d.type == TILE_SENSOR && (r.iconLevel || r.haIcon)) {  // "iconLevel" wins
+    styleIconChip(r.chip, r.iconLevel ? sensorColour(r, true) : r.haIconRgb);
     return;
   }
   const bool on = lv_obj_has_state(r.obj, LV_STATE_CHECKED);

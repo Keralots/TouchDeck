@@ -96,6 +96,8 @@ struct TileRt {
   uint8_t threshold;
   bool levelOk;           // sensor: a number inside its thresholds, shown in "okColor"
   uint8_t iconLevel;      // sensor "iconLevel": 0 = own icon colour, 1..2 = threshold, 3 = ok
+  bool haIcon;            // sensor "iconFromHa": haIconRgb shown, from the entity's icon_color
+  uint32_t haIconRgb;
   uint32_t historyVersion;
   const lv_font_t* valFont;  // metric value font picked by fitTile, shrinks per value
   int16_t valW;              // room for value + unit

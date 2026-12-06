@@ -96,8 +96,9 @@
 // "lightIcon": true (the light's own colour). "iconStyle": "large" (not cover)
 // puts a big plain icon left of the name and the reading or state where the
 // tile has room. A sensor also takes "iconLevel": true (the icon takes the
-// warn / crit colour) and "okColor" (the reading, and a level icon, while
-// thresholds are set and none is reached).
+// warn / crit colour), "iconFromHa": true (the icon takes the entity's
+// "icon_color" attribute while it has one) and "okColor" (the reading, and a
+// level icon, while thresholds are set and none is reached).
 //
 // "presets": [{ "color": "#FF8800" }, { "kelvin": 2700 }] (1..4, toggle and
 // slider tiles of a light, ignored elsewhere): round keys on the tile and its
@@ -247,6 +248,7 @@ struct TileDef {
   bool iconPlain = false;   // "iconStyle": "plain" or "large": no circle
   bool iconLarge = false;   // "iconStyle": "large"
   bool iconLevel = false;   // sensor: the icon follows warn / crit
+  bool iconFromHa = false;  // sensor: the icon takes the entity's "icon_color"
   bool hasOkColor = false;
   uint32_t okColor = 0;     // sensor "okColor"
   String onIcon;            // toggle: the icon while on, "" = icon

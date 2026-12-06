@@ -1683,12 +1683,16 @@
       if (!(t.rows && t.rows.length))
       h +=
         '<div class="field">' +
-        lbl("Icon colour", "Follows thresholds: the icon turns amber or red with the reading.") +
+        lbl(
+          "Icon colour",
+          "Follows thresholds: the icon turns amber or red with the reading. From Home Assistant: the entity's icon_color attribute (#RRGGBB), set by a template sensor.",
+        ) +
         '<select data-il="' +
         i +
         '">' +
-        opt("", "Own colour", !t.iconLevel) +
+        opt("", "Own colour", !t.iconLevel && !t.iconFromHa) +
         opt("level", "Follows thresholds", !!t.iconLevel) +
+        opt("ha", "From Home Assistant", !t.iconLevel && !!t.iconFromHa) +
         "</select></div>" +
         colRow(
           t,
@@ -4083,8 +4087,10 @@
       (x) =>
         (x.onchange = (e) => {
           const t = p.tiles[+x.dataset.il];
-          if (e.target.value) t.iconLevel = true;
-          else delete t.iconLevel;
+          delete t.iconLevel;
+          delete t.iconFromHa;
+          if (e.target.value == "level") t.iconLevel = true;
+          if (e.target.value == "ha") t.iconFromHa = true;
           setDirty(true);
         }),
     );

@@ -345,6 +345,20 @@ bool mediaField(HaEntity& e, const char* k, JsonVariantConst v) {
   return true;
 }
 
+// "icon_color": "#RRGGBB", "RRGGBB" or [r, g, b]; -1 otherwise.
+static int32_t attrColour(JsonVariantConst v) {
+  if (v.is<JsonArrayConst>()) {
+    JsonArrayConst c = v.as<JsonArrayConst>();
+    return c.size() == 3 ? (int32_t)((c[0].as<int>() & 255) << 16 | (c[1].as<int>() & 255) << 8 | (c[2].as<int>() & 255)) : -1;
+  }
+  const char* s = v | "";
+  if (*s == '#') s++;
+  if (strlen(s) != 6) return -1;
+  char* end = nullptr;
+  const unsigned long c = strtoul(s, &end, 16);
+  return end && !*end ? (int32_t)c : -1;
+}
+
 void entityFromAttrs(HaEntity& e, JsonObjectConst a) {
   if (a.isNull()) return;
   if (a["friendly_name"].is<const char*>()) e.name = (const char*)a["friendly_name"];
@@ -360,6 +374,8 @@ void entityFromAttrs(HaEntity& e, JsonObjectConst a) {
     } else if (!strcmp(k, "rgb_color")) {
       JsonArrayConst c = kv.value().as<JsonArrayConst>();
       e.rgb = c.size() == 3 ? (int32_t)((c[0].as<int>() & 255) << 16 | (c[1].as<int>() & 255) << 8 | (c[2].as<int>() & 255)) : -1;
+    } else if (!strcmp(k, "icon_color")) {
+      e.iconRgb = attrColour(kv.value());
     } else if (!strcmp(k, "color_temp_kelvin")) {
       e.kelvin = kv.value().is<int>() ? kv.value().as<int>() : -1;
     } else if (!strcmp(k, "min_color_temp_kelvin")) {
@@ -424,7 +440,7 @@ void applyEvent(JsonObjectConst ev) {
     e.unit = "";
     e.deviceClass = "";
     e.brightness = -1;
-    e.rgb = -1;
+    e.rgb = e.iconRgb = -1;
     e.kelvin = e.kelvinMin = e.kelvinMax = -1;
     e.level = -1;
     e.features = -1;
@@ -448,6 +464,7 @@ void applyEvent(JsonObjectConst ev) {
       const char* key = k | "";
       if (!strcmp(key, "brightness")) e.brightness = -1;
       else if (!strcmp(key, "rgb_color")) e.rgb = -1;
+      else if (!strcmp(key, "icon_color")) e.iconRgb = -1;
       else if (!strcmp(key, "color_temp_kelvin")) e.kelvin = -1;
       else if (!strcmp(key, "min_color_temp_kelvin")) e.kelvinMin = -1;
       else if (!strcmp(key, "max_color_temp_kelvin")) e.kelvinMax = -1;

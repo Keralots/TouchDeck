@@ -40,6 +40,7 @@ struct HaEntity {
   String deviceClass;       // device_class (picks a default icon)
   int brightness = -1;      // 0..255 for lights that report it
   int32_t rgb = -1;         // 0xRRGGBB from rgb_color, lights that report it
+  int32_t iconRgb = -1;     // 0xRRGGBB from an "icon_color" attribute (template sensors)
   int kelvin = -1;          // color_temp_kelvin: set only while the light is in white (color_temp) mode
   int kelvinMin = -1;       // min_color_temp_kelvin / max_: the light's white range
   int kelvinMax = -1;

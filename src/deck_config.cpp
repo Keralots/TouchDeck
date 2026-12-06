@@ -528,6 +528,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.hasWarn = tv["warn"].is<float>() && isfinite(t.warn);
         t.hasCrit = tv["crit"].is<float>() && isfinite(t.crit);
         t.iconLevel = tv["iconLevel"] | false;
+        t.iconFromHa = tv["iconFromHa"] | false;
         t.hasOkColor = parseColor(tv["okColor"] | (const char*)nullptr, t.okColor);
       }
       if (t.type == TILE_CLOCK || t.type == TILE_MEDIA || t.type == TILE_VIZ || t.type == TILE_WEATHER) {
