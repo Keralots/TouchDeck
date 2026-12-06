@@ -226,7 +226,8 @@ static bool fitSensorLarge(TileRt& r, int cw, int ch) {
     fitNameText(r);
     setText(r.name, shortName(tileNameText(r), lv_obj_get_style_text_font(r.name, LV_PART_MAIN), tw).c_str());
   }
-  placeLarge(r, ch, name ? lineH(o->name) : 0, lineH(o->val));
+  // The name font fitNameText settled on, which may be smaller than o->name.
+  placeLarge(r, ch, name ? lineH(lv_obj_get_style_text_font(r.name, LV_PART_MAIN)) : 0, lineH(o->val));
   r.valFont = o->val;
   r.valW = tw;
   fitValue(r);
@@ -615,8 +616,13 @@ void fitValue(TileRt& r) {
   // A wide row gives up the largest value font for its chart or bar.
   if (r.row == 2 && f == &deck_font_28 && rowVizW(r, f, unit ? unitW : 0) < ROW_VIZ_MIN) f = &deck_font_20;
   setFont(r.sub, f);
-  // A smaller reading stays centred beside the large icon.
-  if (r.largeFit && lv_obj_get_style_height(r.sub, LV_PART_MAIN) != lineH(f)) placeLargeText(r, lineH(f));
+  // A smaller reading stays centred beside the large icon (by its real height: a text may have two lines).
+  if (r.largeFit) {
+    lv_point_t s;
+    lv_text_get_size(&s, text, f, 0, 0, r.valW, LV_TEXT_FLAG_NONE);
+    const int h = LV_MAX(1, LV_MIN((int)s.y, r.largeH - r.largeNameH));
+    if (lv_obj_get_style_height(r.sub, LV_PART_MAIN) != h) placeLargeText(r, h);
+  }
   if (r.unit && uf) {
     showObj(r.unit, unit);
     if (lineH(uf) >= lineH(f)) uf = &deck_font_12;

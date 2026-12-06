@@ -540,11 +540,14 @@ void frameTick() {
   if (s_state == FRAME_OFF) return;
   const bool live = s_state == FRAME_LIVE, trans = s_trans;
   // A page transition runs awake: the night (a 0% night screen peeks) and sleep are the saver's.
-  if (getScreenState() != SCREEN_DECK || manualDisplayOff() || (!trans && darkNight()) ||
+  // A live page already woken goes through wake() below, also at night.
+  const bool dark = !trans && darkNight() && !(live && !idleSleepActive());
+  if (getScreenState() != SCREEN_DECK || manualDisplayOff() || dark ||
       (!s_pageMode && s_source != wallFrameSource()) || s_width != logicalW() || s_height != logicalH() ||
       (!live && (s_qp.open || s_modalCard || s_ed.root))) {
     frameAbort();
     if (!trans) setIdleSleep(getScreenState() == SCREEN_DECK, 0);
+    if (dark) s_tried = false;  // retry when it ends, also when that falls between two presence polls
     return;
   }
   if (live) {
