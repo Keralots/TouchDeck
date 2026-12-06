@@ -822,7 +822,7 @@
         "Icon style",
         "Without a circle the icon fills its place. No icon leaves its corner empty." +
           (large
-            ? " Large puts a big icon left of the name and the reading or state where the tile has room; a small tile keeps the normal layout."
+            ? " Large puts a big icon left of the name and the reading or state where the tile has room; on a smaller tile a button, switch or slider keeps the big icon in its corner, a sensor the normal layout."
             : ""),
       ) +
       '<select data-is="' +

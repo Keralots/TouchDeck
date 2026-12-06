@@ -254,7 +254,10 @@ void fitButton(TileRt& r, int cw, int ch) {
     int lines;
     bool wideOnly;
   };
+  // "Large" with no room beside the icon: the same layout with the large icon first.
   static const Opt kOpts[] = {
+      {LARGE_ICON, &deck_font_20, 2, true}, {LARGE_ICON, &deck_font_20, 1, true},
+      {LARGE_ICON, &deck_font_14, 2, false}, {LARGE_ICON, &deck_font_14, 1, false},
       {30, &deck_font_20, 2, true}, {30, &deck_font_20, 1, true}, {30, &deck_font_14, 2, false},
       {22, &deck_font_12, 2, false}, {30, &deck_font_14, 1, false}, {22, &deck_font_12, 1, false},
   };
@@ -264,8 +267,9 @@ void fitButton(TileRt& r, int cw, int ch) {
   // Climate "stacked": two state lines, under the icon when "Heat 21.5°" does not fit beside it.
   const bool stacked = r.def->climateTemps == CLIMATE_TEMPS_STACKED;
   const String sample = stacked ? climateWord("heat") + " " + formatTemp(21.5f) : String();
+  const bool large = r.def->iconLarge && icon && !r.presetBtns[0];
   for (const Opt& o : kOpts) {
-    if (cw < 40 || (o.wideOnly && cw < WIDE_W)) continue;
+    if (cw < 40 || (o.wideOnly && cw < WIDE_W) || (o.chip == LARGE_ICON && !large)) continue;
     // The state beside the icon, smaller or gone when "Off" would not fit.
     const int room = cw - o.chip - 6;
     const char* off = tx(L_OFF);
@@ -275,7 +279,7 @@ void fitButton(TileRt& r, int cw, int ch) {
     if (under && o.chip + 2 + subH + textH(o.font, o.lines) > ch) under = false;
     const int top = under ? o.chip + 2 + subH : LV_MAX(o.chip, subH);
     if (top + textH(o.font, o.lines) > ch) continue;
-    fitChip(r, o.chip);
+    fitChip(r, o.chip, o.chip == LARGE_ICON ? LARGE_ICON : 0);
     lv_obj_align(r.chip, LV_ALIGN_TOP_LEFT, 0, 0);
     r.nameFont = o.font;
     r.nameArea = ch - top;
