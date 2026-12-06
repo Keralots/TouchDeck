@@ -467,7 +467,8 @@ void finish(bool back) {
   release();
   s_state = FRAME_OFF;
   s_bench = s_nextNow = false;
-  if (back && s_pageMode && s_fromPage.length() && activePageId() == s_saverPage) frameJumpTo(s_fromPage);
+  // A page transition is not the saver: s_fromPage is left over from the last sleep.
+  if (back && s_pageMode && !s_trans && s_fromPage.length() && activePageId() == s_saverPage) frameJumpTo(s_fromPage);
   s_pageMode = s_trans = false;
 }
 

@@ -588,7 +588,7 @@ void edCancelEvent(lv_event_t*) { s_ed.pending = EditState::P_CANCEL; }
 // The name the tile shows (HA friendly name, metric name), else from the config.
 String edTileName(const TileDef& d) {
   for (const TileRt& r : s_tiles)
-    if (r.def == &d && r.name && *lv_label_get_text(r.name)) return lv_label_get_text(r.name);
+    if (r.def == &d && r.name && *tileNameText(r)) return tileNameText(r);  // not the label: it may be shortened
   if (d.type != TILE_METRIC || d.label.length()) return tileLabel(d);
   const PcMetric* m = pcMetricFind(metricSource(d), d.metric);
   if (m) return m->name;

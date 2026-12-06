@@ -354,9 +354,9 @@ static int32_t attrColour(JsonVariantConst v) {
   const char* s = v | "";
   if (*s == '#') s++;
   if (strlen(s) != 6) return -1;
-  char* end = nullptr;
-  const unsigned long c = strtoul(s, &end, 16);
-  return end && !*end ? (int32_t)c : -1;
+  for (int i = 0; i < 6; i++)
+    if (!isxdigit((unsigned char)s[i])) return -1;
+  return (int32_t)strtoul(s, nullptr, 16);
 }
 
 void entityFromAttrs(HaEntity& e, JsonObjectConst a) {

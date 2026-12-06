@@ -980,7 +980,10 @@ void applyHttpRows(TileRt& r) {
 void applyHttpToTile(TileRt& r) {
   const TileDef& d = *r.def;
   if (!d.http.enabled) return;
-  if (d.label.indexOf('{') >= 0) setText(r.name, httpTemplate(d, d.label).c_str());
+  if (d.label.indexOf('{') >= 0) {  // the filled-in name is the tile's name (fitting restores it)
+    const String name = httpTemplate(d, d.label);
+    if (name != tileNameText(r)) setTileName(r, name.c_str());
+  }
   if (r.rows) {
     applyHttpRows(r);
     return;
