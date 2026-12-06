@@ -148,9 +148,11 @@ void fitNameText(TileRt& r) {
 // where the tile has the height for it and the width for text beside it.
 constexpr int LARGE_ICON = 48;  // one size only: a TinyTTF font slot
 constexpr int LARGE_GAP = 8;
+constexpr int LARGE_TEXT_MIN = 72;  // a 2-of-4 column tile on a 320 px wide screen leaves 78
 
 static bool largeRoom(const TileRt& r, int cw, int ch) {
-  return r.def->iconLarge && !iconOff(r) && !r.presetBtns[0] && ch >= LARGE_ICON && cw - LARGE_ICON - LARGE_GAP >= 80;
+  return r.def->iconLarge && !iconOff(r) && !r.presetBtns[0] && ch >= LARGE_ICON &&
+         cw - LARGE_ICON - LARGE_GAP >= LARGE_TEXT_MIN;
 }
 
 // Icon left; name (nameH tall, 0 = hidden) over the sub line (subH, 0 = hidden), centred as one block.
@@ -170,6 +172,22 @@ static void placeLarge(TileRt& r, int ch, int nameH, int subH) {
   showObj(r.sub, subH > 0);
   r.nameFont = nullptr;  // a new name refits the whole tile (applyHaToTile)
   r.largeFit = true;
+}
+
+// The longest start of text that fits w with "..." after it; LVGL dots cut a too long first word to "W...".
+static String shortName(const char* text, const lv_font_t* f, int w) {
+  if (textW(text, f) <= w) return text;
+  const String all = text;
+  const int room = w - textW("...", f);
+  size_t fit = 0;
+  for (size_t i = 1; i <= all.length(); i++) {
+    if (i < all.length() && (all[i] & 0xC0) == 0x80) continue;  // inside a UTF-8 character
+    if (textW(all.substring(0, i).c_str(), f) > room) break;
+    fit = i;
+  }
+  String s = all.substring(0, fit);
+  s.trim();
+  return s + "...";
 }
 
 static bool fitSensorLarge(TileRt& r, int cw, int ch) {
@@ -197,6 +215,7 @@ static bool fitSensorLarge(TileRt& r, int cw, int ch) {
     r.nameArea = lineH(o->name);
     r.nameW = tw;
     fitNameText(r);
+    setText(r.name, shortName(tileNameText(r), lv_obj_get_style_text_font(r.name, LV_PART_MAIN), tw).c_str());
   }
   placeLarge(r, ch, name ? lineH(o->name) : 0, lineH(o->val));
   r.valFont = o->val;
@@ -233,9 +252,11 @@ static bool fitButtonLarge(TileRt& r, int cw, int ch) {
     fitName(r.name, o.name, o.lines);
     if (sf) setFont(r.sub, sf);
     r.nameW = tw;
+    const String shown = last ? shortName(text, o.name, tw) : String(text);
+    setText(r.name, shown.c_str());
     // The real height: a name that fits one line takes one even where two are allowed.
     lv_point_t s;
-    lv_text_get_size(&s, text, o.name, 0, NAME_LINE_SP, tw, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&s, shown.c_str(), o.name, 0, NAME_LINE_SP, tw, LV_TEXT_FLAG_NONE);
     placeLarge(r, ch, LV_MIN((int)s.y, nameH), subH);
     return true;
   }
@@ -247,6 +268,7 @@ static bool fitButtonLarge(TileRt& r, int cw, int ch) {
 void fitButton(TileRt& r, int cw, int ch) {
   if (fitButtonLarge(r, cw, ch)) return;
   r.largeFit = false;
+  setText(r.name, tileNameText(r));  // the whole name back after a shortened large one
   lv_obj_set_style_pad_left(r.name, 0, 0);
   struct Opt {
     int chip;
@@ -427,6 +449,7 @@ void fitSensor(TileRt& r, int cw, int ch) {
   }
   if (fitSensorLarge(r, cw, ch)) return;
   r.largeFit = false;
+  setText(r.name, tileNameText(r));
   lv_obj_set_style_pad_left(r.sub, 0, 0);
   lv_obj_set_style_pad_left(r.name, 0, 0);
   struct Opt {
