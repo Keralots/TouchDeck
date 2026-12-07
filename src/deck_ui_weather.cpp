@@ -575,29 +575,34 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
   snprintf(e[2], sizeof(e[2]), "%s %ld %s", ::tx(L_WX_WIND), lroundf(d.wind), s_cfg.weatherImperial ? "mph" : "km/h");
   int ew = 0;
   for (int i = 0; i < 3; i++) ew = std::max(ew, textW(e[i], ef));
-  char rise[8], set[8];
-  const bool sun = def.sun && sunToday(rise, set);
-  const int sw = sun ? std::max(sunMarkW(ef, rise), sunMarkW(ef, set)) : 0, right = x + wd - 2;
-  auto sunLines = [&](int sy) {
+  char rise[8], set[8], pct[6];
+  const bool sun = def.sun && sunToday(rise, set), moon = def.moon && moonToday(pct);
+  const int ns = (sun ? 2 : 0) + (moon ? 1 : 0), right = x + wd - 2;
+  int sw = sun ? std::max(sunMarkW(ef, rise), sunMarkW(ef, set)) : 0;
+  if (moon) sw = std::max(sw, moonMarkW(ef, pct));
+  // Sunrise, sunset and the moon in one column, the icons over each other.
+  auto skyLines = [&](int sy) {
     if (!k.layer) return;
-    drawSunMark(k.layer, ef, k.x0 + right - sw, k.y0 + sy, true, rise, k.text, LV_OPA_70);
-    drawSunMark(k.layer, ef, k.x0 + right - sw, k.y0 + sy + eh, false, set, k.text, LV_OPA_70);
-  };
-  const int n = sun ? 5 : 3;
-  if (x + wd - std::max(ew, sw) - 14 >= textEnd && h >= n * eh) {
-    int ey = y + (h - n * eh) / 2;
+    const int sx = k.x0 + right - sw;
     if (sun) {
-      sunLines(ey);
-      ey += 2 * eh;
+      drawSunMark(k.layer, ef, sx, k.y0 + sy, true, rise, k.text, LV_OPA_70);
+      drawSunMark(k.layer, ef, sx, k.y0 + sy + eh, false, set, k.text, LV_OPA_70);
+      sy += 2 * eh;
     }
+    if (moon) drawMoonMark(k.layer, ef, sx, k.y0 + sy, true, k.text, LV_OPA_70);
+  };
+  const int n = ns + 3;
+  if (x + wd - std::max(ew, sw) - 14 >= textEnd && h >= n * eh) {
+    const int ey = y + (h - n * eh) / 2 + ns * eh;
+    skyLines(ey - ns * eh);
     for (int i = 0; i < 3; i++) say(k, e[i], ef, x + wd - ew - 2, ey + i * eh, ew + 2, LV_TEXT_ALIGN_RIGHT, LV_OPA_70);
     return;
   }
-  // No room for all of them: the sun alone in the top corner, clear of the lines beside it.
-  if (!sun || h < 2 * eh) return;
+  // No room for all of them: the sky lines alone in the top corner, clear of the lines beside them.
+  if (!ns || h < ns * eh) return;
   for (int i = 0; i < nl; i++)
-    if (lines[i].y1 < y + 2 * eh && lines[i].y2 > y && lines[i].x2 > x + wd - sw - 14) return;
-  sunLines(y);
+    if (lines[i].y1 < y + ns * eh && lines[i].y2 > y && lines[i].x2 > x + wd - sw - 14) return;
+  skyLines(y);
 }
 
 // Everything on the tile. Without a layer it only works out the layout (icon places, tap).
@@ -734,7 +739,7 @@ void wxTick() {
   for (TileRt& r : s_tiles) {
     WxRt* w = r.wx;
     if (!w || r.off) continue;
-    if (r.def->sun && w->shown && sunKey() != r.sunKey) {  // a new day
+    if ((r.def->sun || r.def->moon) && w->shown && sunKey() != r.sunKey) {  // a new day or phase
       r.sunKey = sunKey();
       lv_obj_invalidate(r.viz);
       markPageStale(r.page);

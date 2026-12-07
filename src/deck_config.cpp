@@ -561,12 +561,14 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
             if (!strcmp(cs, kStyle[k])) t.clockStyle = (uint8_t)(CLOCK_ROLL + k);
           t.clockTick = !strcmp(tv["ring"] | "", "tick");
           t.sun = tv["sun"] | false;
+          t.moon = tv["moon"] | false;
         }
         if (t.type == TILE_WEATHER) {
           const char* fc = tv["forecast"] | "days";
           t.wxForecast = !strcmp(fc, "hours") ? 1 : !strcmp(fc, "none") ? 2 : 0;
           t.wxStill = !(tv["animate"] | true);
           t.sun = tv["sun"] | false;
+          t.moon = tv["moon"] | false;
         }
         p.tiles.push_back(t);
         continue;

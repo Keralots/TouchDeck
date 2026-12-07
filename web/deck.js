@@ -1273,19 +1273,38 @@
       i +
       '" title="Remove">&#215;</button></div>' +
       (i === more
-        ? '<div class="dk-more">' + grp("Show", sunCheck(t, i), true) + colorField(t, i) + whenField(t, i) + "</div>"
+        ? '<div class="dk-more">' + grp("Show", skyChecks(t, i), true) + colorField(t, i) + whenField(t, i) + "</div>"
         : "") +
       "</div>"
     );
   }
-  /* Sunrise and sunset on clock and weather tiles, where there is room. */
-  function sunCheck(t, i) {
-    return (
-      '<label class="check-row standalone" title="Sunrise and sunset of the day at the weather place (set on a weather tile). Small tiles leave them out."><input type="checkbox" data-sun="' +
+  /* Sunrise and sunset, and the moon's phase, on clock and weather tiles where there is room. */
+  function skyChecks(t, i) {
+    const box = (k, label, hint) =>
+      '<label class="check-row standalone" title="' +
+      hint +
+      '"><input type="checkbox" data-sky="' +
       i +
+      '" data-sk="' +
+      k +
       '"' +
-      (t.sun ? " checked" : "") +
-      '><span class="check-box"></span><span class="check-text"><strong>Sunrise and sunset</strong></span></label>'
+      (t[k] ? " checked" : "") +
+      '><span class="check-box"></span><span class="check-text"><strong>' +
+      label +
+      "</strong></span></label>";
+    return (
+      box(
+        "sun",
+        "Sunrise and sunset",
+        "Sunrise and sunset of the day at the weather place (set on a weather tile). Small tiles leave them out.",
+      ) +
+      box(
+        "moon",
+        "Moon phase",
+        t.type === "clock"
+          ? "The moon as it is tonight, after the date. Left out when the date is."
+          : "The moon as it is tonight and how much of it is lit. Small tiles leave it out.",
+      )
     );
   }
   /* Weather from Open-Meteo: one place for the deck (deck.weather), the rest per tile. */
@@ -1313,7 +1332,7 @@
         '<label class="check-row standalone"><input type="checkbox" id="dkWxAnim"' +
         (t.animate === false ? "" : " checked") +
         '><span class="check-box"></span><span class="check-text"><strong>Animated icons</strong><span class="ct-hint">The icons move: sun rays, drifting clouds, falling rain and snow.</span></span></label>' +
-        sunCheck(t, i),
+        skyChecks(t, i),
       true,
     );
   }
@@ -4332,12 +4351,12 @@
       setDirty(true);
       renderPage();
     };
-    el.querySelectorAll("[data-sun]").forEach(
+    el.querySelectorAll("[data-sky]").forEach(
       (x) =>
         (x.onchange = () => {
-          const t = p.tiles[+x.dataset.sun];
-          if (x.checked) t.sun = true;
-          else delete t.sun;
+          const t = p.tiles[+x.dataset.sky];
+          if (x.checked) t[x.dataset.sk] = true;
+          else delete t[x.dataset.sk];
           setDirty(true);
         }),
     );
