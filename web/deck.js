@@ -4396,18 +4396,29 @@
     if ($("dkWxFind")) {
       const t = p.tiles[more],
         msg = $("dkWxMsg");
-      const place = () => {
+      /* A typed city name alone never moves the place: it is stored with coordinates
+         from Find, or with ones entered by hand. */
+      const place = (name = (deck.weather || {}).name) => {
         const lat = parseFloat($("dkWxLat").value),
           lon = parseFloat($("dkWxLon").value);
         if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return;
-        const w = { lat: +lat.toFixed(4), lon: +lon.toFixed(4) },
-          name = $("dkWxCity").value.trim();
+        const w = { lat: +lat.toFixed(4), lon: +lon.toFixed(4) };
         if (name) w.name = name;
         if ($("dkWxUnits").value === "imperial") w.units = "imperial";
         deck.weather = w;
         setDirty(true);
       };
-      ["dkWxLat", "dkWxLon", "dkWxCity", "dkWxUnits"].forEach((id) => ($(id).onchange = place));
+      ["dkWxLat", "dkWxLon"].forEach((id) => ($(id).onchange = () => place($("dkWxCity").value.trim())));
+      $("dkWxUnits").onchange = () => place();
+      $("dkWxCity").oninput = () => {
+        const q = $("dkWxCity").value.trim();
+        if (q && q !== (deck.weather || {}).name) msg.textContent = "Press Find (or Enter) to look up " + q + ".";
+      };
+      $("dkWxCity").onkeydown = (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        $("dkWxFind").click();
+      };
       $("dkWxAnim").onchange = () => {
         if ($("dkWxAnim").checked) delete t.animate;
         else t.animate = false;
@@ -4429,7 +4440,7 @@
             $("dkWxLat").value = g.latitude.toFixed(4);
             $("dkWxLon").value = g.longitude.toFixed(4);
             $("dkWxCity").value = g.name;
-            place();
+            place(g.name);
             msg.textContent = "Found " + g.name + (g.country ? ", " + g.country : "") + ". Save to apply.";
           })
           .catch(() => {
