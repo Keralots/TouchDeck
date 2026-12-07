@@ -419,6 +419,61 @@ bool clockInk(const TileRt& r, lv_area_t& time, lv_area_t& date) {
   return true;
 }
 
+// "sun": sunrise and sunset in the bottom corners, only when clear of the time and
+// the date. Classic, Roll and Orbit; the scenes use the whole tile.
+void clockSunDraw(lv_event_t* e) {
+  const size_t idx = (size_t)(uintptr_t)lv_event_get_user_data(e);
+  if (idx >= s_tiles.size()) return;
+  const TileRt& r = s_tiles[idx];
+  const ClockFx* c = r.cfx;
+  if (c && (c->sceneFits || !c->f)) return;
+  if (!c && !r.unit) return;
+  char rise[8], set[8];
+  if (!sunToday(rise, set)) return;
+  lv_obj_t* o = lv_event_get_target_obj(e);
+  lv_area_t a;
+  lv_obj_get_coords(o, &a);
+  const lv_font_t* f = &deck_font_14;
+  int in = lv_obj_get_style_pad_left(o, LV_PART_MAIN);
+  if (c && c->orbit) in = LV_MAX(in, c->lw * 4 + 5);  // clear of the ring, as the time is
+  const int y2 = a.y2 - in, y1 = y2 + 1 - lineH(f);
+  const int rw = sunMarkW(f, rise), sw = sunMarkW(f, set), right = a.x2 - in - r.pillW;
+  const lv_area_t L = {a.x1 + in, y1, a.x1 + in + rw - 1, y2}, R = {right - sw + 1, y1, right, y2};
+  if (R.x1 - L.x2 < 8) return;
+  lv_area_t ink[2] = {{0, 0, -1, -1}, {0, 0, -1, -1}};
+  if (c) {
+    ink[0] = c->timeArea;
+    lv_area_move(&ink[0], a.x1, a.y1);
+    if (c->dateY >= 0) {
+      const int w = textW(c->date, c->df), x = a.x1 + (c->dateW - w) / 2;
+      ink[1] = {x, a.y1 + c->dateY, x + w, a.y1 + c->dateY + lineH(c->df)};
+    }
+  } else {
+    lv_obj_get_coords(lv_obj_get_parent(r.unit), &ink[0]);
+    if (!lv_obj_has_flag(r.name, LV_OBJ_FLAG_HIDDEN)) lv_obj_get_coords(r.name, &ink[1]);
+  }
+  for (lv_area_t& k : ink) {
+    if (k.x2 < k.x1) continue;
+    lv_area_increase(&k, 6, 2);
+    if (areaHits(k, L) || areaHits(k, R)) return;
+  }
+  lv_layer_t* layer = lv_event_get_layer(e);
+  const lv_color_t text = lv_obj_get_style_text_color(o, LV_PART_MAIN);
+  drawSunMark(layer, f, L.x1, y1, true, rise, text, LV_OPA_70);
+  drawSunMark(layer, f, R.x1, y1, false, set, text, LV_OPA_70);
+}
+
+// Once a minute: a new day brings new times, a new date may need the corners.
+void clockSunTick(TileRt& r, const char* date) {
+  if (!r.def->sun) return;
+  uint32_t k = sunKey();
+  for (const char* p = date; *p; p++) k = (k ^ (uint8_t)*p) * 16777619u;
+  if (k == r.sunKey) return;
+  r.sunKey = k;
+  lv_obj_invalidate(r.obj);
+  markPageStale(r.page);
+}
+
 // False when the tile is too small for the style and would show Roll.
 bool clockStyleFits(const TileRt& r, int style) {
   ClockScene* s = sceneFor(style);

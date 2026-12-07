@@ -675,6 +675,7 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
     const size_t idx = s_tiles.size();
     s_tiles.push_back(r);
     applyClock(s_tiles.back());
+    if (def.sun) lv_obj_add_event_cb(t, clockSunDraw, LV_EVENT_DRAW_POST, (void*)(uintptr_t)idx);
     lv_obj_add_event_cb(t, clockTap, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)idx);
     lv_obj_add_event_cb(t, clockTap, LV_EVENT_LONG_PRESSED, (void*)(uintptr_t)idx);
     lv_obj_add_event_cb(t, fitEvent, LV_EVENT_SIZE_CHANGED, (void*)(uintptr_t)idx);

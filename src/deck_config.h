@@ -293,6 +293,7 @@ struct TileDef {
   bool clockTick = false;  // TILE_CLOCK orbit: "ring": "tick"
   uint8_t wxForecast = 0;  // TILE_WEATHER: "forecast": 0 days, 1 hours, 2 none
   bool wxStill = false;    // TILE_WEATHER: "animate": false (icons at rest)
+  bool sun = false;        // TILE_CLOCK, TILE_WEATHER: "sun": true, sunrise and sunset where there is room
   std::vector<LightPreset> presets;  // toggle / slider light tiles
   uint8_t climateTemps = 0;          // climate: CLIMATE_TEMPS_*
   std::vector<String> hvacModes;     // climate: "modes", empty = what the entity offers

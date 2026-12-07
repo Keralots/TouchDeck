@@ -305,27 +305,47 @@ static void degText(float v, char* out, size_t n) {
   snprintf(out, n, "%ld\xC2\xB0", r);
 }
 
-// The temperature in the clock font (digits only): sign and degree drawn beside it.
-static int bigTemp(const Ink& k, float v, const lv_font_t* f, int x, int y, bool measure) {
+// "C" or "F" after the degree of the temperature now.
+static const char* unitText() { return s_cfg.weatherImperial ? "F" : "C"; }
+
+// The temperature now, with or without its unit.
+static void nowText(float v, bool unit, char* out, size_t n) {
+  degText(v, out, n);
+  if (unit) strlcat(out, unitText(), n);
+}
+
+// Rows from the top of the line box down to the glyph's ink.
+static int glyphTop(const lv_font_t* f, uint32_t cp) {
+  lv_font_glyph_dsc_t g = {};
+  if (!lv_font_get_glyph_dsc(f, &g, cp, 0)) return 0;
+  return lineH(f) - f->base_line - (g.ofs_y + g.box_h);
+}
+
+// The temperature in the clock font (digits only): sign, degree and unit drawn beside it.
+static int bigTemp(const Ink& k, float v, const lv_font_t* f, int x, int y, bool unit, bool measure) {
   char num[8];
   const long r = lroundf(v);
   snprintf(num, sizeof(num), "%ld", labs(r));
   const bool clock = f == &deck_font_clock_56 || f == &deck_font_clock_72;
   if (!clock) {
     char text[12];
-    degText(v, text, sizeof(text));
+    nowText(v, unit, text, sizeof(text));
     const int w = textW(text, f);
     if (!measure) say(k, text, f, x, y, w + 2, LV_TEXT_ALIGN_LEFT);
     return w;
   }
+  const lv_font_t* sf = &deck_font_28;
   const int h = lineH(f), dash = r < 0 ? h / 4 : 0, gap = dash ? h / 12 : 0;
-  const int nw = textW(num, f), dw = textW("\xC2\xB0", &deck_font_28);
+  const int nw = textW(num, f), dw = textW("\xC2\xB0", sf), uw = unit ? textW(unitText(), sf) : 0;
   if (!measure) {
+    const int top = glyphTop(f, '0');  // the degree and the unit hang from the digit tops
+    const int dx = x + dash + gap + nw + 1;
     if (dash) box(k, x, y + h / 2 - h / 24, dash, std::max(3, h / 12), k.text, LV_OPA_COVER);
     say(k, num, f, x + dash + gap, y, nw + 2, LV_TEXT_ALIGN_LEFT);
-    say(k, "\xC2\xB0", &deck_font_28, x + dash + gap + nw + 1, y + h / 10, dw + 2, LV_TEXT_ALIGN_LEFT);
+    say(k, "\xC2\xB0", sf, dx, y + top - glyphTop(sf, 0xB0), dw + 2, LV_TEXT_ALIGN_LEFT);
+    if (unit) say(k, unitText(), sf, dx + dw, y + top - glyphTop(sf, unitText()[0]), uw + 2, LV_TEXT_ALIGN_LEFT);
   }
-  return dash + gap + nw + 1 + dw;
+  return dash + gap + nw + 1 + dw + uw;
 }
 
 struct Slot {
@@ -482,7 +502,8 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
   char t[24];
   if (wd < 62 || h < 40) {  // just the temperature
     const lv_font_t* f = h >= 34 && wd >= 54 ? &deck_font_28 : h >= 24 ? &deck_font_20 : &deck_font_14;
-    degText(d.temp, t, sizeof(t));
+    nowText(d.temp, true, t, sizeof(t));
+    if (textW(t, f) > wd - 4) degText(d.temp, t, sizeof(t));
     say(k, t, f, x, y + (h - lineH(f)) / 2, wd, LV_TEXT_ALIGN_CENTER);
     return;
   }
@@ -498,7 +519,8 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
     const int s = constrain(std::min(wd - 8, h - th - (range ? sh : 0) - 2), 20, 96);
     const int used = s + th + (range ? sh : 0), top = y + (h - used) / 2;
     spot(k, w, weatherKind(d.code), d.day, x + (wd - s) / 2, top, s);
-    degText(d.temp, t, sizeof(t));
+    nowText(d.temp, true, t, sizeof(t));
+    if (textW(t, f) > wd - 4) degText(d.temp, t, sizeof(t));
     say(k, t, f, x, top + s, wd, LV_TEXT_ALIGN_CENTER);
     if (range) say(k, hl, &deck_font_12, x, top + s + th, wd, LV_TEXT_ALIGN_CENTER, LV_OPA_70);
     return;
@@ -513,27 +535,38 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
   // The clock fonts hold digits only: nothing hangs under the baseline.
   const int th = f == &deck_font_28 ? lineH(f) : lineH(f) - f->base_line + 3, ch = lineH(cf);
   const String& name = def.noName ? def.label : def.label.length() ? def.label : s_cfg.weatherName;
-  const bool place = name.length() > 0 && h >= th + 3 * ch && textW(name.c_str(), cf) <= room;
-  const bool two = h >= th + 2 * ch + (place ? ch : 0);  // condition and range on their own lines
+  const int nameGap = ch / 4;  // keeps the name's descenders off the digits
+  const bool place = name.length() > 0 && h >= th + 3 * ch + nameGap && textW(name.c_str(), cf) <= room;
+  const bool two = h >= th + 2 * ch + (place ? ch + nameGap : 0);  // condition and range on their own lines
   const bool one = h >= th + ch;
-  const int used = th + (two ? 2 * ch : one ? ch : 0) + (place ? ch : 0);
+  const int used = th + (two ? 2 * ch : one ? ch : 0) + (place ? ch + nameGap : 0);
   int yy = y + (h - used) / 2;
+  struct Line { int y1, y2, x2; } lines[4];  // what the text column drew, for the sun's corner
+  int nl = 0;
+  auto line = [&](const char* s, int ly, lv_opa_t opa) {
+    say(k, s, cf, tx, ly, room, LV_TEXT_ALIGN_LEFT, opa);
+    lines[nl++] = {ly, ly + ch, tx + textW(s, cf)};
+  };
   if (place) {
-    say(k, name.c_str(), cf, tx, yy, room, LV_TEXT_ALIGN_LEFT, LV_OPA_70);
-    yy += ch;
+    line(name.c_str(), yy, LV_OPA_70);
+    yy += ch + nameGap;
   }
-  const int tw = bigTemp(k, d.temp, f, tx, yy, !k.layer);
+  const bool unit = bigTemp(k, d.temp, f, tx, yy, true, true) <= room;
+  const int tw = bigTemp(k, d.temp, f, tx, yy, unit, !k.layer);
+  lines[nl++] = {yy, yy + th, tx + tw};
   yy += th;
   if (two) {
-    if (textW(cond, cf) <= room) say(k, cond, cf, tx, yy, room, LV_TEXT_ALIGN_LEFT);
-    say(k, hl, cf, tx, yy + ch, room, LV_TEXT_ALIGN_LEFT, LV_OPA_70);
+    if (textW(cond, cf) <= room) line(cond, yy, LV_OPA_COVER);
+    line(hl, yy + ch, LV_OPA_70);
   } else if (one) {
     const bool fits = textW(cond, cf) <= room;
-    say(k, fits ? cond : hl, cf, tx, yy, room, LV_TEXT_ALIGN_LEFT, fits ? LV_OPA_COVER : LV_OPA_70);
+    line(fits ? cond : hl, yy, fits ? LV_OPA_COVER : LV_OPA_70);
   }
-  // Extras on the right: feels like, humidity, wind.
+  // Extras on the right: sunrise and sunset ("sun"), feels like, humidity, wind.
   const lv_font_t* ef = h >= 92 ? &deck_font_14 : &deck_font_12;
-  const int eh = lineH(ef), textEnd = tx + std::max(tw, std::max(textW(cond, cf), textW(hl, cf)));
+  int textEnd = tx;
+  for (int i = place ? 1 : 0; i < nl; i++) textEnd = std::max(textEnd, lines[i].x2);  // the extras skip the name
+  const int eh = lineH(ef);
   char e[3][32];
   char deg[10];
   degText(d.feels, deg, sizeof(deg));
@@ -542,9 +575,29 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
   snprintf(e[2], sizeof(e[2]), "%s %ld %s", ::tx(L_WX_WIND), lroundf(d.wind), s_cfg.weatherImperial ? "mph" : "km/h");
   int ew = 0;
   for (int i = 0; i < 3; i++) ew = std::max(ew, textW(e[i], ef));
-  if (x + wd - ew - 14 < textEnd || h < 3 * eh) return;
-  const int ey = y + (h - 3 * eh) / 2;
-  for (int i = 0; i < 3; i++) say(k, e[i], ef, x + wd - ew - 2, ey + i * eh, ew + 2, LV_TEXT_ALIGN_RIGHT, LV_OPA_70);
+  char rise[8], set[8];
+  const bool sun = def.sun && sunToday(rise, set);
+  const int sw = sun ? std::max(sunMarkW(ef, rise), sunMarkW(ef, set)) : 0, right = x + wd - 2;
+  auto sunLines = [&](int sy) {
+    if (!k.layer) return;
+    drawSunMark(k.layer, ef, k.x0 + right - sw, k.y0 + sy, true, rise, k.text, LV_OPA_70);
+    drawSunMark(k.layer, ef, k.x0 + right - sw, k.y0 + sy + eh, false, set, k.text, LV_OPA_70);
+  };
+  const int n = sun ? 5 : 3;
+  if (x + wd - std::max(ew, sw) - 14 >= textEnd && h >= n * eh) {
+    int ey = y + (h - n * eh) / 2;
+    if (sun) {
+      sunLines(ey);
+      ey += 2 * eh;
+    }
+    for (int i = 0; i < 3; i++) say(k, e[i], ef, x + wd - ew - 2, ey + i * eh, ew + 2, LV_TEXT_ALIGN_RIGHT, LV_OPA_70);
+    return;
+  }
+  // No room for all of them: the sun alone in the top corner, clear of the lines beside it.
+  if (!sun || h < 2 * eh) return;
+  for (int i = 0; i < nl; i++)
+    if (lines[i].y1 < y + 2 * eh && lines[i].y2 > y && lines[i].x2 > x + wd - sw - 14) return;
+  sunLines(y);
 }
 
 // Everything on the tile. Without a layer it only works out the layout (icon places, tap).
@@ -681,6 +734,11 @@ void wxTick() {
   for (TileRt& r : s_tiles) {
     WxRt* w = r.wx;
     if (!w || r.off) continue;
+    if (r.def->sun && w->shown && sunKey() != r.sunKey) {  // a new day
+      r.sunKey = sunKey();
+      lv_obj_invalidate(r.viz);
+      markPageStale(r.page);
+    }
     if (serial != w->serial || w->shown != wxFresh(w->d)) {
       weatherGet(w->d);
       w->serial = w->d.serial;

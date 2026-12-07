@@ -165,6 +165,7 @@ struct TileRt {
   lv_obj_t* presetBtns[MAX_LIGHT_PRESETS];  // light presets, as many as the tile has
   struct WxRt* wx;         // weather tiles: data and layout
   struct ClockFx* cfx;     // clock tiles with a drawn style
+  uint32_t sunKey;         // clock and weather tiles with "sun": sunKey() as last drawn
   // Glass auto text: the colour picked from the picture under the tile.
   uint32_t autoText;
   bool hasAuto;
@@ -583,6 +584,15 @@ void makeClockContent(TileRt& r, lv_obj_t* t);
 void clockRestyle(TileRt& r);  // after its def's style changed
 bool clockStyleFits(const TileRt& r, int style);
 bool clockInk(const TileRt& r, lv_area_t& time, lv_area_t& date);
+void clockSunDraw(lv_event_t* e);
+void clockSunTick(TileRt& r, const char* date);
+
+// deck_ui_sun.cpp: sunrise and sunset at the weather place, "H:MM", for today.
+bool sunToday(char rise[8], char set[8]);  // false: no place or time, or polar day and night
+uint32_t sunKey();                         // changes with the times shown, 0 = none
+int sunMarkW(const lv_font_t* f, const char* hm);
+void drawSunMark(lv_layer_t* L, const lv_font_t* f, int x, int y, bool up, const char* hm, lv_color_t text,
+                 lv_opa_t opa);
 
 // deck_ui_clockcard.cpp
 void openClockCard(int tileIdx);

@@ -658,6 +658,7 @@ void applyClock(TileRt& r) {
     if (!netSettings.use24h) ap = lt.tm_hour < 12 ? "AM" : "PM";
     langFormatDate(date, sizeof(date), lt, false);
   }
+  clockSunTick(r, date);
   if (r.cfx) {
     applyClockFx(r, h, m, ap, date);
     return;

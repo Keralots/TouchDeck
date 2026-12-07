@@ -1272,8 +1272,20 @@
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
       '" title="Remove">&#215;</button></div>' +
-      (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
+      (i === more
+        ? '<div class="dk-more">' + grp("Show", sunCheck(t, i), true) + colorField(t, i) + whenField(t, i) + "</div>"
+        : "") +
       "</div>"
+    );
+  }
+  /* Sunrise and sunset on clock and weather tiles, where there is room. */
+  function sunCheck(t, i) {
+    return (
+      '<label class="check-row standalone" title="Sunrise and sunset of the day at the weather place (set on a weather tile). Small tiles leave them out."><input type="checkbox" data-sun="' +
+      i +
+      '"' +
+      (t.sun ? " checked" : "") +
+      '><span class="check-box"></span><span class="check-text"><strong>Sunrise and sunset</strong></span></label>'
     );
   }
   /* Weather from Open-Meteo: one place for the deck (deck.weather), the rest per tile. */
@@ -1282,7 +1294,7 @@
     if (!w || (!w.lat && !w.lon)) return "No place set yet: open More options";
     return (w.name ? w.name + " " : "") + "(" + (+w.lat).toFixed(2) + ", " + (+w.lon).toFixed(2) + ")";
   }
-  function wxField(t) {
+  function wxField(t, i) {
     const w = deck.weather || {};
     return grp(
       "Place and look",
@@ -1300,7 +1312,8 @@
         '<p class="field-hint wide" id="dkWxMsg">One place for every weather tile. Forecast by Open-Meteo, no account needed.</p>' +
         '<label class="check-row standalone"><input type="checkbox" id="dkWxAnim"' +
         (t.animate === false ? "" : " checked") +
-        '><span class="check-box"></span><span class="check-text"><strong>Animated icons</strong><span class="ct-hint">The icons move: sun rays, drifting clouds, falling rain and snow.</span></span></label>',
+        '><span class="check-box"></span><span class="check-text"><strong>Animated icons</strong><span class="ct-hint">The icons move: sun rays, drifting clouds, falling rain and snow.</span></span></label>' +
+        sunCheck(t, i),
       true,
     );
   }
@@ -1331,7 +1344,7 @@
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
       '" title="Remove">&#215;</button></div>' +
-      (i === more ? '<div class="dk-more">' + wxField(t) + colorField(t, i) + whenField(t, i) + "</div>" : "") +
+      (i === more ? '<div class="dk-more">' + wxField(t, i) + colorField(t, i) + whenField(t, i) + "</div>" : "") +
       "</div>"
     );
   }
@@ -4319,6 +4332,15 @@
       setDirty(true);
       renderPage();
     };
+    el.querySelectorAll("[data-sun]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          const t = p.tiles[+x.dataset.sun];
+          if (x.checked) t.sun = true;
+          else delete t.sun;
+          setDirty(true);
+        }),
+    );
     el.querySelectorAll("[data-cd]").forEach(
       (x) =>
         (x.onchange = () => {
