@@ -535,11 +535,12 @@ void coverCardClose();
 
 // deck_ui_climate.cpp; the card's mode list (deck_ui_card.cpp) applies the tile's "modes"
 std::vector<String> climateModeList(const TileDef& d, const HaEntity& e);
+bool climateModeRow(const TileDef& d, const std::vector<String>& modes);
 bool isClimateTile(const TileRt& r);  // a toggle tile bound to a climate entity
 void makeClimateButtons(TileRt& r, size_t idx);
 void fitClimate(TileRt& r, int cw, int ch);
 void applyClimate(TileRt& r, const HaEntity& e);
-void climateTileWantClear();  // a rebuild drops a setpoint still waiting for its call
+void climateTileFlush();  // a rebuild sends a setpoint still waiting for its call
 
 // deck_ui_presets.cpp
 bool hasPresets(const TileDef& d);

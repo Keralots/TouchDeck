@@ -59,17 +59,27 @@ constexpr uint32_t CLIM_SEND_MS = 700, CLIM_SETTLE_MS = 5000;
 
 struct ClimWant {
   int tile = -1;
+  String entity;                // the asked setpoint's entity, for a flush without its tile
   float low = NAN, high = NAN;  // the asked setpoint; high: heat/cool range only
   bool sent = false;            // the call went out, waiting for HA to report it
   lv_timer_t* timer = nullptr;
   String mode;                  // an asked hvac_mode, wanted-then-settle like the card's
   uint32_t modeMs = 0;
+  lv_timer_t* modeTimer = nullptr;  // redraws once the asked mode's settle ends
 };
 static ClimWant s_climTile;
 
-void climateTileWantClear() {
+static void climateTileWantClear() {
   if (s_climTile.timer) lv_timer_delete(s_climTile.timer);
+  if (s_climTile.modeTimer) lv_timer_delete(s_climTile.modeTimer);
   s_climTile = {};
+}
+
+// An asked setpoint not sent yet goes out before its slot is reused or its tile rebuilt.
+void climateTileFlush() {
+  if (!s_climTile.sent && isfinite(s_climTile.low) && s_climTile.entity.length())
+    climateSendTemperature(s_climTile.entity, s_climTile.low, s_climTile.high);
+  climateTileWantClear();
 }
 
 // A temperature per its step: whole when the step is a full degree or the value is
@@ -120,12 +130,13 @@ static void climateNudge(TileRt& r, int dir) {
   const int idx = (int)(&r - s_tiles.data());
   const int prev = s_climTile.tile;  // one slot: another tile's asked value is dropped
   if (prev != idx) {
-    climateTileWantClear();
+    climateTileFlush();
     if (prev >= 0 && prev < (int)s_tiles.size()) climateRender(s_tiles[prev]);
   }
   float low = s_climTile.low, high = s_climTile.high;  // asked-or-real: NAN falls back to the entity's own
   if (!climateAdjust(e, dir, low, high)) return;       // already at its min / max
   s_climTile.tile = idx;
+  s_climTile.entity = r.def->entity;
   s_climTile.low = low;
   s_climTile.high = high;
   s_climTile.sent = false;
@@ -144,7 +155,7 @@ static void climateModeSet(TileRt& r, const String& mode) {
     return;
   }
   const int idx = (int)(&r - s_tiles.data());
-  if (s_climTile.tile != idx) climateTileWantClear();
+  if (s_climTile.tile != idx) climateTileFlush();
   else if (s_climTile.timer) {
     lv_timer_delete(s_climTile.timer);
     s_climTile.timer = nullptr;
@@ -154,6 +165,15 @@ static void climateModeSet(TileRt& r, const String& mode) {
   s_climTile.tile = idx;
   s_climTile.mode = mode;
   s_climTile.modeMs = millis();
+  // HA may refuse without a state change: redraw when the settle ends anyway.
+  if (s_climTile.modeTimer) lv_timer_delete(s_climTile.modeTimer);
+  s_climTile.modeTimer = lv_timer_create(
+      [](lv_timer_t*) {
+        s_climTile.modeTimer = nullptr;
+        if (s_climTile.tile >= 0 && s_climTile.tile < (int)s_tiles.size()) climateRender(s_tiles[s_climTile.tile]);
+      },
+      CLIM_SETTLE_MS + 50, nullptr);
+  lv_timer_set_repeat_count(s_climTile.modeTimer, 1);
   climateRender(r);
 }
 
@@ -263,7 +283,7 @@ struct ClimBox {
   bool hero = false, pads = false, chips = false;
 };
 
-static ClimBox climateBox(const TileRt& r, int nModes) {
+static ClimBox climateBox(const TileRt& r, int nModes, bool chipRow) {
   ClimBox b;
   const int w = lv_obj_get_width(r.obj), h = lv_obj_get_height(r.obj);
   if (w <= 0 || h <= 0) return b;
@@ -283,7 +303,7 @@ static ClimBox climateBox(const TileRt& r, int nModes) {
   // win  -  unless they do not fit at all, in which case the chips take the row.
   const int cspan = lv_obj_get_style_grid_cell_column_span(r.obj, LV_PART_MAIN);
   const int rspan = lv_obj_get_style_grid_cell_row_span(r.obj, LV_PART_MAIN);
-  if (modesOn && nModes > 1 && cspan * rspan >= 24) {
+  if (modesOn && chipRow && cspan * rspan >= 24) {
     b.chipH = constrain(b.ch * 2 / 5, 44, 56);
     const int ch2 = b.ch - b.chipH - CLIM_GAP;
     if (ch2 >= 104 && (b.cw - (nModes - 1) * CLIM_GAP) / nModes >= 44 &&
@@ -333,7 +353,7 @@ static void climateRender(TileRt& r, const HaEntity* given) {
 
   String modes[CLIM_MAX_MODES];
   const int nModes = e ? climModes(r, *e, modes, CLIM_MAX_MODES) : 0;
-  ClimBox b = climateBox(r, nModes);
+  ClimBox b = climateBox(r, nModes, climateModeRow(*r.def, std::vector<String>(modes, modes + nModes)));
   if (b.cw <= 0) return;  // not laid out yet: SIZE_CHANGED comes back here
 
   // An off thermostat has no setpoint to show big - the room temperature takes the hero
@@ -355,7 +375,7 @@ static void climateRender(TileRt& r, const HaEntity* given) {
   // Too small, a fixed "sub" line of its own, no setpoint or nothing to show big, or the
   // tile's "temps" says no temperatures at all (#18): the plain tile.
   if (!b.hero || r.def->sub.length() || !e ||
-      !(climateHasSetpoint(*e) || climOff) || !isfinite(e->current) ||
+      !(climateHasSetpoint(*e) || (climOff && isfinite(e->current))) ||
       r.def->climateTemps == CLIMATE_TEMPS_NONE) {
     climatePlain(r, b.cw, b.ch);
     return;
@@ -421,7 +441,7 @@ static void climateRender(TileRt& r, const HaEntity* given) {
   const bool wantCur = r.def->climateTemps == CLIMATE_TEMPS_CURRENT ||
                        r.def->climateTemps == CLIMATE_TEMPS_BOTH ||
                        r.def->climateTemps == CLIMATE_TEMPS_STACKED;
-  bool showCur = wantCur && !climOff, showMode = modeTxt.length() > 0;
+  bool showCur = wantCur && !climOff && isfinite(e->current), showMode = modeTxt.length() > 0;
   char gTh[5], gDr[5];
   iconUtf8(CLIM_CP_THERMO, gTh);
   iconUtf8(CLIM_CP_DROP, gDr);

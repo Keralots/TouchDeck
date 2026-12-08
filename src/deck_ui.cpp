@@ -575,7 +575,7 @@ void buildPages() {
   if (s_theme == THEME_GLASS) wallLoad(w, logicalH(), dispSettings.glassBlur, dispSettings.glassDim);
   else wallFree();
   s_count = 0;
-  climateTileWantClear();  // the tiles are about to be rebuilt under the pending slot's index
+  climateTileFlush();  // the tiles are about to be rebuilt under the pending slot's index
   s_tiles.clear();
   s_frames.clear();
   s_zonesDirty = true;
@@ -689,7 +689,7 @@ void destroyPages(bool keepGlass = false) {
     s_pages[i] = {};
   }
   s_count = s_built = 0;
-  climateTileWantClear();  // a pending tile setpoint has no tile to show on now
+  climateTileFlush();  // a pending tile setpoint has no tile to show on now
   for (TileRt& r : s_tiles) {
     r.art.reset();
     if (r.pts) lv_free(r.pts);
