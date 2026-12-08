@@ -1697,7 +1697,7 @@ static void handleLedPreview() {
     return;
   }
   if (enabled && (!ledPinAllowed(pin) || (hapticSettings.enabled && hapticSettings.pin == pin) ||
-                  encoderUsesPin(pin))) {
+                  (tempHumSettings.enabled && tempHumSettings.pin == pin) || encoderUsesPin(pin))) {
     sendJsonMessage(400, false,
                     "That LED GPIO is reserved, in use, or unsupported on this board.");
     return;
@@ -1711,7 +1711,7 @@ static void handleHapticTest() {
   const uint8_t strength =
     (uint8_t)clampedArg("hapticStrength", hapticSettings.strength, HAPTIC_MIN_STRENGTH, 100);
   const uint8_t ms = (uint8_t)clampedArg("hapticMs", hapticSettings.pulseMs, HAPTIC_MIN_MS, HAPTIC_MAX_MS);
-  if (!hapticTest(pin, strength, ms)) {
+  if ((tempHumSettings.enabled && tempHumSettings.pin == pin) || !hapticTest(pin, strength, ms)) {
     sendJsonMessage(400, false,
                     "That vibration motor GPIO is reserved, in use, or unsupported on this board.");
     return;
@@ -1987,6 +1987,8 @@ static void handleSaveSd() {
   if (on && ledSettings.enabled && boardSdPin(ledSettings.pin)) user = "status LED", pin = ledSettings.pin;
   else if (on && hapticSettings.enabled && boardSdPin(hapticSettings.pin))
     user = "vibration motor", pin = hapticSettings.pin;
+  else if (on && tempHumSettings.enabled && boardSdPin(tempHumSettings.pin))
+    user = "temperature/humidity sensor", pin = tempHumSettings.pin;
 #if BOARD_HAS_ENCODER
   if (on && !user) {
     for (const EncoderSettings& s : encoderSettings) {

@@ -100,6 +100,7 @@ bool discovery(PubSubClient& mqtt, const MqttSettings& cfg, const MqttSnapshot& 
     const String topic = configTopic(cfg, i);
     if ((i == MQ_LED && !snap.led) || ((i == MQ_TEMP || i == MQ_HUM) && !snap.ths)) {
       if (!mqtt.beginPublish(topic.c_str(), 0, true) || !mqtt.endPublish()) return false;
+      if (i == MQ_TEMP && !mqtt.publish((base + "/ths/status").c_str(), "", true)) return false;
       continue;
     }
     JsonDocument doc(psramJson());
@@ -289,6 +290,8 @@ void task(void*) {
       if (ok) ok = mqtt.subscribe((cfg.prefix + "/status").c_str());
       for (int i = 0; i < MQ_COUNT && ok; i++)
         if (commandObject(i)) ok = mqtt.subscribe((base + "/" + OBJECTS[i] + "/set").c_str());
+      // The sensor's retained availability is from the last boot: set it before the deck goes online.
+      if (ok && snap.ths) ok = mqtt.publish((base + "/ths/status").c_str(), snap.thsLive ? "online" : "offline", true);
       if (ok) ok = mqtt.publish(availability.c_str(), "online", true);
       if (!ok) {
         status("error", bufferReady ? String("MQTT connection failed (") + mqtt.state() + ")" : String("MQTT buffer allocation failed"));
