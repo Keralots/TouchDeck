@@ -82,6 +82,7 @@
 // the glass tint in Glass), "onColor" (fill while on, default "color"),
 // "onTextColor", and in Glass "opacity" / "onOpacity" (0..100 %, else the
 // display's Tile opacity / On opacity; auto text may still darken the glass).
+// A cover tile takes "fillOpacity" (0..100 %) for its position shade; 0 hides it.
 // Frames: a page's "frames": [{ "id": "f1", "bgColor", "opacity" }] and
 // "frame": "f1" on tiles draw one card behind those tiles, which then lose
 // their own background. Only while at least two of them are shown, touch each
@@ -271,6 +272,7 @@ struct TileDef {
   bool hasIconColor = false, hasOnIconColor = false;
   uint32_t iconColor = 0, onIconColor = 0;
   int8_t opacity = -1, onOpacity = -1;  // Glass, %, -1 = the display setting
+  int8_t fillOpacity = -1;              // TILE_COVER shade, %, -1 = the theme default
   TilePos pos[2];
   TileAction tap, hold;
   ConfirmMode confirm = CONFIRM_NONE;

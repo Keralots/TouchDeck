@@ -700,6 +700,16 @@
         (m ? "The value. " : "") + theme,
         { sw: tx, warn: readHint(t.textColor) },
       ) + lookOff(t, i);
+    if (t.type === "cover")
+      h += opRow(
+        t,
+        i,
+        "fillOpacity",
+        "Position fill",
+        "",
+        themeBg() === "#FFFFFF" ? 40 : 50,
+        "How strongly the shade (the closed part of the cover, in Accent colour) shows. 0% hides it, so open and closed look the same. Auto = 50%, 40% in Daylight.",
+      );
     return grp("Colours", h, true) + (canOn(t) ? grp("When on", lookOn(t, i), true) : "");
   }
   /* Tile look: background, on state and Glass opacity; Auto = the theme and Glass look settings. */

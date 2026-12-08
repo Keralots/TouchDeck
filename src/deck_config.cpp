@@ -444,6 +444,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       t.hasOnIconColor = parseColor(tv["onIconColor"] | (const char*)nullptr, t.onIconColor);
       if (tv["opacity"].is<int>()) t.opacity = (int8_t)constrain(tv["opacity"].as<int>(), 0, 100);
       if (tv["onOpacity"].is<int>()) t.onOpacity = (int8_t)constrain(tv["onOpacity"].as<int>(), 0, 100);
+      if (tv["fillOpacity"].is<int>()) t.fillOpacity = (int8_t)constrain(tv["fillOpacity"].as<int>(), 0, 100);
       parsePos(tv["pos"]["landscape"], t.pos[ORIENT_LANDSCAPE]);
       parsePos(tv["pos"]["portrait"], t.pos[ORIENT_PORTRAIT]);
       if (!parseWhen(tv["when"], t.when, err, where)) return false;

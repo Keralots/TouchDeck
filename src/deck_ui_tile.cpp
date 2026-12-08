@@ -692,7 +692,8 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
     lv_obj_remove_flag(fill, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
     lv_obj_set_style_radius(fill, 16, 0);
     lv_obj_set_style_bg_color(fill, lv_color_hex(accent), 0);
-    lv_obj_set_style_bg_opa(fill, s_theme == THEME_DAYLIGHT ? LV_OPA_40 : LV_OPA_50, 0);
+    const lv_opa_t opa = s_theme == THEME_DAYLIGHT ? LV_OPA_40 : LV_OPA_50;
+    lv_obj_set_style_bg_opa(fill, def.type == TILE_COVER && def.fillOpacity >= 0 ? (lv_opa_t)(def.fillOpacity * 255 / 100) : opa, 0);
     if (def.type == TILE_SLIDER) lv_obj_add_flag(t, LV_OBJ_FLAG_PRESS_LOCK);  // the drag may leave the tile
   }
   // Cover and light presets: icon, state and name share a box that leaves room for the buttons.
