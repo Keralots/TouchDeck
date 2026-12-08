@@ -564,8 +564,6 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
   }
   // Extras on the right: sunrise and sunset ("sun"), feels like, humidity, wind.
   const lv_font_t* ef = h >= 92 ? &deck_font_14 : &deck_font_12;
-  int textEnd = tx;
-  for (int i = place ? 1 : 0; i < nl; i++) textEnd = std::max(textEnd, lines[i].x2);  // the extras skip the name
   const int eh = lineH(ef);
   char e[3][32];
   char deg[10];
@@ -591,9 +589,12 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
     }
     if (moon) drawMoonMark(k.layer, ef, sx, k.y0 + sy, true, k.text, LV_OPA_70);
   };
-  const int n = ns + 3;
-  if (x + wd - std::max(ew, sw) - 14 >= textEnd && h >= n * eh) {
-    const int ey = y + (h - n * eh) / 2 + ns * eh;
+  const int n = ns + 3, cy = y + (h - n * eh) / 2;
+  bool clear = h >= n * eh;  // no text line beside the column, the place name included
+  for (int i = 0; i < nl; i++)
+    if (lines[i].y1 < cy + n * eh && lines[i].y2 > cy && lines[i].x2 > x + wd - std::max(ew, sw) - 14) clear = false;
+  if (clear) {
+    const int ey = cy + ns * eh;
     skyLines(ey - ns * eh);
     for (int i = 0; i < 3; i++) say(k, e[i], ef, x + wd - ew - 2, ey + i * eh, ew + 2, LV_TEXT_ALIGN_RIGHT, LV_OPA_70);
     return;
