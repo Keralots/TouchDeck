@@ -533,7 +533,8 @@ void coverCardBuild(lv_obj_t* c, int cw, int y, uint32_t accent);
 void coverCardRefresh(const String& entity, const HaEntity* e);
 void coverCardClose();
 
-// deck_ui_climate.cpp
+// deck_ui_climate.cpp; the card's mode list (deck_ui_card.cpp) applies the tile's "modes"
+std::vector<String> climateModeList(const TileDef& d, const HaEntity& e);
 bool isClimateTile(const TileRt& r);  // a toggle tile bound to a climate entity
 void makeClimateButtons(TileRt& r, size_t idx);
 void fitClimate(TileRt& r, int cw, int ch);

@@ -1982,31 +1982,29 @@
       true,
     );
   }
-  /* Climate tile extras: tint, setpoint keys and mode chips - all on unless turned off. */
+  /* Climate tile big look (#27): all off by default; the rest needs "big". */
   const climTile = (t) => t.type === "toggle" && domainOf(t.entity) === "climate";
   function climField(t, i) {
     const c = t.climate || {};
-    const ck = (k, label, hint, defOn) =>
-      '<label class="check-row standalone"><input type="checkbox" data-clo="' +
+    const ck = (k, label, hint) =>
+      '<label class="check-row standalone" title="' +
+      hint +
+      '"><input type="checkbox" data-clo="' +
       i +
       '" data-clok="' +
       k +
       '"' +
-      ((defOn === false ? c[k] === true : c[k] !== false) ? " checked" : "") +
+      (c[k] ? " checked" : "") +
       '><span class="check-box"></span><span class="check-text"><strong>' +
       label +
-      '</strong><span class="ct-hint">' +
-      hint +
-      "</span></span></label>";
+      "</strong></span></label>";
     return grp(
       "Climate",
-      '<div class="field wide">' +
-        lbl("On the tile", "Big tiles earn these one by one; a small tile stays a plain button either way.") +
-        ck("tint", "Tint by what it is doing", "Warm while heating, blue cooling, green drying or fan.") +
-        ck("keys", "- / + setpoint keys", "Beside the number on tall enough tiles; taps in a row are sent as one set_temperature once they stop.") +
-        ck("modes", "Mode chips", "A row along the bottom edge of very large tiles (about 3x2 cells or more), only when every chip is big enough to hit.") +
-        ck("modeIcons", "Icon buttons", "Draw the mode chips as icons (power, fire, snowflake, fan...) instead of words.", false) +
-        "</div>",
+      ck("big", "Big setpoint", "On a tile of about 2x2 or more: the setpoint big, with the mode, room temperature and humidity under it.") +
+        ck("tint", "Tint by mode", "With Big setpoint: warm for heat, blue for cool and dry, green for auto, fan and heat/cool.") +
+        ck("keys", "- / + keys", "With Big setpoint: keys beside the number; taps in a row are sent as one change.") +
+        ck("modes", "Mode chips", "With Big setpoint: a row of modes along the bottom of tiles of about 3x2 or more.") +
+        ck("modeIcons", "Chips as icons", "Mode chips as icons (power, fire, snowflake, fan) instead of words."),
       true,
     );
   }
@@ -4168,11 +4166,8 @@
         (x.onchange = () => {
           const t = p.tiles[+x.dataset.clo],
             c = (t.climate = t.climate || {});
-          if (x.dataset.clok === "modeIcons") {
-            if (x.checked) c.modeIcons = true;
-            else delete c.modeIcons;
-          } else if (x.checked) delete c[x.dataset.clok];
-          else c[x.dataset.clok] = false;
+          if (x.checked) c[x.dataset.clok] = true;
+          else delete c[x.dataset.clok];
           if (!Object.keys(c).length) delete t.climate;
           setDirty(true);
         }),

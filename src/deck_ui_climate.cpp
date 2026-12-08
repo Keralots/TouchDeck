@@ -1,17 +1,12 @@
-// Deck UI: climate tiles. A big tile shows the SETPOINT as a hero number (what you
-// set, like a thermostat dial) with its degree sign at the top-right, and under it a
-// secondary line  -  mode, indoor temperature and humidity with small MDI glyphs. The
-// background tints by what the thermostat is doing, - / + pads move the setpoint with
-// the card's own debounce (deck_ui_card.cpp), and very large tiles get a row of hvac
-// mode chips along their bottom edge. Which extras appear is gated per tile by size
-// and by TileDef::climOpts. Small tiles keep the plain button rendering; a tap on the
-// tile body still only opens the card (#8).
+// Deck UI: climate tiles with "big" on: the setpoint as a hero number, a mode / room
+// temperature / humidity line, and per TileDef::climOpts a mode tint, - / + keys and
+// mode chips. Small tiles keep the plain button; a tap on the body opens the card (#8).
 #include "deck_ui_int.h"
 
 namespace deckui {
 
 bool isClimateTile(const TileRt& r) {
-  return r.def->type == TILE_TOGGLE && r.def->entity.startsWith("climate.");
+  return r.def->type == TILE_TOGGLE && (r.def->climOpts & CLIM_OPT_BIG) && r.def->entity.startsWith("climate.");
 }
 
 static bool climAvail(const HaEntity& e) {
@@ -37,7 +32,8 @@ static uint32_t climateTint(const HaEntity& e) {
 }
 
 // The tint is a local background over the tile's own colours, which are put
-// back when it goes away (makeTile set them as local styles too).
+// back when it goes away (makeTile set them as local styles too). Text on a tint
+// is white; otherwise the labels inherit the tile's own text colour.
 static void climateSetTint(TileRt& r, uint32_t tint) {
   if (tint) {
     lv_obj_set_style_bg_color(r.obj, lv_color_hex(tint), 0);
@@ -45,6 +41,12 @@ static void climateSetTint(TileRt& r, uint32_t tint) {
   } else {
     lv_obj_set_style_bg_color(r.obj, lv_color_hex(tileBg(*r.def)), 0);
     lv_obj_set_style_bg_color(r.obj, lv_color_hex(tileOnFill(*r.def)), LV_STATE_CHECKED);
+  }
+  lv_obj_t* labels[] = {r.name, r.sub, r.climHero, r.climDeg, r.climSec[0], r.climSec[1], r.climSec[2], r.climSec[3]};
+  for (lv_obj_t* l : labels) {
+    if (!l) continue;
+    if (tint) lv_obj_set_style_text_color(l, lv_color_white(), 0);
+    else lv_obj_remove_local_style_prop(l, LV_STYLE_TEXT_COLOR, 0);
   }
 }
 
@@ -78,16 +80,11 @@ static void climTempText(float v, float step, char* out, size_t n) {
   else snprintf(out, n, "%.1f", v);
 }
 
-// The entity's hvac modes split out of the comma-joined string, like climateBuild does.
-static int climModes(const HaEntity& e, String* out, int max) {
+// The chips' modes: the card's list, so the tile's "modes" filter and order apply.
+static int climModes(const TileRt& r, const HaEntity& e, String* out, int max) {
   int n = 0;
-  int from = 0;
-  while (from < (int)e.hvacModes.length() && n < max) {
-    int comma = e.hvacModes.indexOf(',', from);
-    if (comma < 0) comma = e.hvacModes.length();
-    if (comma > from) out[n++] = e.hvacModes.substring(from, comma);
-    from = comma + 1;
-  }
+  for (const String& m : climateModeList(*r.def, e))
+    if (n < max) out[n++] = m;
   return n;
 }
 
@@ -190,7 +187,7 @@ static void climateChipEvent(lv_event_t* e) {
   HaEntity en;
   if (!haGetEntity(r.def->entity, en)) return;
   String modes[CLIM_MAX_MODES];
-  const int n = climModes(en, modes, CLIM_MAX_MODES);
+  const int n = climModes(r, en, modes, CLIM_MAX_MODES);
   const size_t i = tag % CLIM_MAX_MODES;
   if ((int)i >= n) return;
   String mode = modes[i];
@@ -212,31 +209,22 @@ void makeClimateButtons(TileRt& r, size_t idx) {
     lv_obj_add_event_cb(b, climateEvent, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)(idx * 2 + i));
     showObj(b, false);
   }
-  // White text throughout, like the clock and weather tiles.
-  for (int i = 0; i < 2; i++)
-    lv_obj_set_style_text_color(lv_obj_get_child(r.climBtns[i], 0), lv_color_white(), 0);
-  lv_obj_set_style_text_color(r.name, lv_color_white(), 0);
-  lv_obj_set_style_text_color(r.sub, lv_color_white(), 0);
   r.climHero = lv_label_create(r.obj);
   lv_obj_remove_flag(r.climHero, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
-  lv_obj_set_style_text_color(r.climHero, lv_color_white(), 0);
   showObj(r.climHero, false);
   r.climDeg = lv_label_create(r.obj);
   lv_obj_remove_flag(r.climDeg, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
-  lv_obj_set_style_text_color(r.climDeg, lv_color_white(), 0);
   showObj(r.climDeg, false);
   // The secondary line's parts: thermometer glyph, indoor temp, droplet glyph, humidity.
   for (int i = 0; i < 4; i++) {
     lv_obj_t* l = r.climSec[i] = lv_label_create(r.obj);
     lv_obj_remove_flag(l, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
-    lv_obj_set_style_text_color(l, lv_color_white(), 0);
     lv_obj_set_style_text_opa(l, LV_OPA_70, 0);  // like the tile's own sub line
     showObj(l, false);
   }
   for (int i = 0; i < CLIM_MAX_MODES; i++) {
     lv_obj_t* b = r.climModeBtns[i] = coverButton(r.obj, accent);
     setFont(lv_obj_get_child(b, 0), &deck_font_14);
-    lv_obj_set_style_text_color(lv_obj_get_child(b, 0), lv_color_white(), 0);
     // The active mode is marked the way the card marks its selected mode button.
     lv_obj_set_style_bg_color(b, lv_color_hex(accent), LV_STATE_CHECKED);
     lv_obj_add_event_cb(b, climateChipEvent, LV_EVENT_SHORT_CLICKED,
@@ -284,7 +272,7 @@ static ClimBox climateBox(const TileRt& r, int nModes) {
   b.ch = h - 2 * pad;
   b.hero = b.ch >= 104 && b.cw >= 104;
   if (!b.hero) return b;
-  const bool keysOn = r.def->climOpts & 2, modesOn = r.def->climOpts & 4;
+  const bool keysOn = r.def->climOpts & CLIM_OPT_KEYS, modesOn = r.def->climOpts & CLIM_OPT_CHIPS;
   auto padsFit = [&](int ch) {
     const int bh = constrain(ch * 2 / 5, 36, 52);  // the tall-tile pad size from fitCover
     return bh >= 44 && b.cw - 2 * (bh + CLIM_GAP) >= 76;
@@ -344,7 +332,7 @@ static void climateRender(TileRt& r, const HaEntity* given) {
   if (!e && !(haGetEntity(r.def->entity, own) && (e = &own))) e = nullptr;
 
   String modes[CLIM_MAX_MODES];
-  const int nModes = e ? climModes(*e, modes, CLIM_MAX_MODES) : 0;
+  const int nModes = e ? climModes(r, *e, modes, CLIM_MAX_MODES) : 0;
   ClimBox b = climateBox(r, nModes);
   if (b.cw <= 0) return;  // not laid out yet: SIZE_CHANGED comes back here
 
@@ -373,7 +361,7 @@ static void climateRender(TileRt& r, const HaEntity* given) {
     return;
   }
 
-  climateSetTint(r, (r.def->climOpts & 1) ? climateTint(*e) : 0);
+  climateSetTint(r, (r.def->climOpts & CLIM_OPT_TINT) ? climateTint(*e) : 0);
 
   // The name and icon on a header line, the hero number centred under it.
   const lv_font_t* nf = &deck_font_14;
@@ -495,11 +483,12 @@ static void climateRender(TileRt& r, const HaEntity* given) {
   const int x0 = b.pads ? b.bh + CLIM_GAP : 0;
   lv_obj_set_pos(r.climHero, x0 + (b.cw - 2 * x0 - nw - (clock ? dw : 0)) / 2, y0);
   showObj(r.climHero, true);
-  if (!clock) { showObj(r.climDeg, false); } else {
-  setFont(r.climDeg, &deck_font_28);
-  lv_label_set_text(r.climDeg, "\xC2\xB0");
-  lv_obj_set_pos(r.climDeg, x0 + (b.cw - 2 * x0 - nw - dw) / 2 + nw + 1, y0 + lineH(hf) / 10);
-  showObj(r.climDeg, true); }
+  showObj(r.climDeg, clock);
+  if (clock) {
+    setFont(r.climDeg, &deck_font_28);
+    lv_label_set_text(r.climDeg, "\xC2\xB0");
+    lv_obj_set_pos(r.climDeg, x0 + (b.cw - 2 * x0 - nw - dw) / 2 + nw + 1, y0 + lineH(hf) / 10);
+  }
 
   // Lay the secondary segments out left to right, centred as a block under the hero.
   for (lv_obj_t* l : r.climSec) showObj(l, false);
@@ -512,10 +501,11 @@ static void climateRender(TileRt& r, const HaEntity* given) {
     setFont(cand[i].o, cand[i].f);
     lv_label_set_text(cand[i].o, cand[i].t);
     const int w = textW(cand[i].t, cand[i].f);
-    // The reused sub line may still have the plain path's width and right alignment.
+    // The reused sub line may still have fitButton's width, padding, text align and corner align.
     lv_obj_set_size(cand[i].o, w + 2, lineH(cand[i].f));
+    lv_obj_set_style_pad_hor(cand[i].o, 0, 0);
     lv_obj_set_style_text_align(cand[i].o, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_set_pos(cand[i].o, x, secY + (secH - lineH(cand[i].f)) / 2);
+    lv_obj_align(cand[i].o, LV_ALIGN_TOP_LEFT, x, secY + (secH - lineH(cand[i].f)) / 2);
     showObj(cand[i].o, true);
     x += w + SEC_GAP;
   }
@@ -540,7 +530,7 @@ static void climateRender(TileRt& r, const HaEntity* given) {
     lv_obj_t* l = lv_obj_get_child(r.climModeBtns[i], 0);
     // Words or MDI glyphs per the tile's option; either way centred in the chip. A
     // glyph that cannot be drawn falls back to its word rather than showing a box.
-    const bool icons = r.def->climOpts & 8;
+    const bool icons = r.def->climOpts & CLIM_OPT_ICONS;
     char gbuf[5];
     const lv_font_t* gfont = nullptr;
     if (icons) {
@@ -571,7 +561,6 @@ void fitClimate(TileRt& r, int cw, int ch) {
 
 // The bind path's hook: called wherever a climate tile's state text updates.
 void applyClimate(TileRt& r, const HaEntity& e) {
-
   if (s_climTile.tile >= 0 && s_climTile.tile < (int)s_tiles.size() && &s_tiles[s_climTile.tile] == &r) {
     // Gone, or Home Assistant reported the asked value: it no longer stands.
     if (!climAvail(e) || !climateHasSetpoint(e)) climateTileWantClear();
