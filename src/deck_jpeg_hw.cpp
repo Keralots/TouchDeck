@@ -56,6 +56,7 @@ struct SwDecode {
   JPEGDEC dec;
   const JpegSink* sink;
   int w, h;
+  bool gray;
   uint8_t rgb[MAX_BUFFERED_PIXELS * 3];
 };
 
@@ -63,11 +64,19 @@ int swDraw(JPEGDRAW* d) {
   SwDecode& s = *(SwDecode*)d->pUser;
   if (d->x >= s.w || d->y >= s.h) return 1;
   const int bw = std::min(d->iWidthUsed, s.w - d->x), bh = std::min(d->iHeight, s.h - d->y);
+  if (bw * bh > MAX_BUFFERED_PIXELS) return 0;
   uint8_t* o = s.rgb;
-  // RGB8888 pixels are R, G, B, A bytes in memory.
+  // RGB8888 pixels are R, G, B, A bytes in memory; grayscale is one byte.
   const uint8_t* px = (const uint8_t*)d->pPixels;
   for (int y = 0; y < bh; y++)
     for (int x = 0; x < bw; x++) {
+      if (s.gray) {
+        const uint8_t g = px[y * d->iWidth + x];
+        *o++ = g;
+        *o++ = g;
+        *o++ = g;
+        continue;
+      }
       const uint8_t* c = px + (size_t)(y * d->iWidth + x) * 4;
       *o++ = c[0];
       *o++ = c[1];
@@ -91,7 +100,10 @@ JpegResult swDecode(uint8_t* file, size_t len, int fullW, int fullH, int minW, i
   s->h = fullH / div;
   JpegResult r = JPEG_BAD;
   if (s->dec.openRAM(file, (int)len, swDraw)) {
-    s->dec.setPixelType(RGB8888);  // RGB565 bands smooth gradients before the resample
+    // RGB565 bands smooth gradients before the resample. A grayscale JPEG gives
+    // 16-bit pixels whatever the type in JPEGDEC 1.8.5, so it gets 8-bit gray.
+    s->gray = s->dec.getBpp() == 8;
+    s->dec.setPixelType(s->gray ? EIGHT_BIT_GRAYSCALE : RGB8888);
     s->dec.setUserPointer(s);
     if (!sink.begin(sink.ctx, s->w, s->h, 16)) r = JPEG_NO_MEMORY;
     else if (s->dec.decode(0, 0, div)) r = JPEG_OK;
