@@ -150,13 +150,17 @@ static void climateNudge(TileRt& r, int dir) {
 // onClimateMode. An asked setpoint is dropped  -  a mode change may move it (the card
 // clears its own for the same reason).
 static void climateModeSet(TileRt& r, const String& mode) {
+  // Another tile's asked setpoint goes out before this mode, and that tile shows HA's state again.
+  const int idx = (int)(&r - s_tiles.data()), prev = s_climTile.tile;
+  if (prev != idx) {
+    climateTileFlush();
+    if (prev >= 0 && prev < (int)s_tiles.size()) climateRender(s_tiles[prev]);
+  }
   if (!haCallService("climate", "set_hvac_mode", r.def->entity, "{\"hvac_mode\":\"" + mode + "\"}")) {
     climateCallFailed();
     return;
   }
-  const int idx = (int)(&r - s_tiles.data());
-  if (s_climTile.tile != idx) climateTileFlush();
-  else if (s_climTile.timer) {
+  if (s_climTile.timer) {
     lv_timer_delete(s_climTile.timer);
     s_climTile.timer = nullptr;
   }
