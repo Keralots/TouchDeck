@@ -79,13 +79,12 @@ void fitViz(TileRt& r, int cw, int ch) {
 }
 
 // One frame: levels fall, new bands push them up. True when a bar moved a pixel.
-static bool vizStep(TileRt& r, uint32_t now, uint32_t dtMs) {
+static bool vizStep(TileRt& r, uint32_t now, uint32_t dtMs, const uint8_t* bands) {
   VizRt& v = *r.vz;
   const int w = lv_obj_get_width(r.viz), h = lv_obj_get_height(r.viz);
   if (w < 8 || h < 8) return false;
   int bw, gap, x0;
   const int n = vizLayout(w, bw, gap, x0), group = VIZ_BANDS / n;
-  const uint8_t* bands = vizBands();
   const uint32_t age = vizRxMs() ? now - vizRxMs() : UINT32_MAX;
   const float dt = (float)dtMs / 1000.0f;
   bool changed = false, any = false;
@@ -203,8 +202,9 @@ static void scopeGrid(lv_draw_buf_t* b) {
   }
 }
 
-// One scope frame per new waveform. True when it painted.
-static bool scopeStep(TileRt& r, uint32_t now) {
+// One scope frame per new waveform. True when it painted. trailSlackMs: half the
+// paint tick, so a ghost steps each paint when the tick is near SCOPE_TRAIL_STEP_MS.
+static bool scopeStep(TileRt& r, uint32_t now, uint32_t trailSlackMs) {
   VizRt& v = *r.vz;
   const int w = lv_obj_get_width(r.viz), h = lv_obj_get_height(r.viz);
   if (w < 8 || h < 8) return false;
@@ -223,10 +223,10 @@ static bool scopeStep(TileRt& r, uint32_t now) {
     v.full = true;
   }
   const bool fresh = wave && vizSerial() != v.waveSerial;
-  if (!fresh && !v.full && (wave || !v.trails)) return false;
+  if (!fresh && !v.full && (wave || (!v.trails && !v.painted))) return false;
   if (!wave) v.trails = 0;  // stale: the trace collapses to the grid
   if (fresh) {
-    if (v.painted && now - v.trailMs >= SCOPE_TRAIL_STEP_MS) {
+    if (v.painted && now - v.trailMs + trailSlackMs >= SCOPE_TRAIL_STEP_MS) {
       v.trailMs = now;
       memmove(v.trail[1], v.trail[0], sizeof(v.trail[0]) * (SCOPE_TRAILS - 1));
       memcpy(v.trail[0], v.prev, VIZ_WAVE_POINTS);
@@ -291,19 +291,37 @@ void vizDrawEvent(lv_event_t* e) {
   }
 }
 
-// Bars animate on a fixed tick; a scope paints each new waveform as it lands,
-// since a tick at the packet rate beats against the packets and drops frames.
+// With a panel clock both styles ride the animation frames: a frame of their own
+// between two timed frames takes the refresh the next one needs. Without one, bars
+// animate on a fixed tick and a scope paints each new waveform as it lands, since
+// a tick at the packet rate beats against the packets and drops frames.
 void vizTick() {
   const uint32_t now = millis();
   const uint32_t serial = vizSerial();
-  const bool barsDue = now - s_vizLastTick >= VIZ_FRAME_MS;
-  const bool scopeDue = serial != s_vizSerial && now - s_scopeMs >= SCOPE_MIN_MS;
-  if (!barsDue && !scopeDue) return;
+  const bool clocked = deckRefreshClock();
+  bool barsDue, scopeDue;
+  uint8_t held[VIZ_BANDS];
+  const uint8_t* bands = vizBands();
   uint32_t dt = 0;
-  if (barsDue) {
-    dt = std::min<uint32_t>(now - s_vizLastTick, 200);
-    // Fixed steps, so loop jitter does not stretch the frame period.
-    s_vizLastTick = now - s_vizLastTick < 2 * VIZ_FRAME_MS ? s_vizLastTick + VIZ_FRAME_MS : now;
+  if (clocked) {
+    if (!(advSettings.charts60 ? s_animFastDue : s_animDue)) return;
+    barsDue = true;
+    scopeDue = serial != s_vizSerial;
+    const uint32_t gap = s_animMs - s_vizLastTick;
+    dt = std::min<uint32_t>(gap, 200);
+    s_vizLastTick = s_animMs;
+    // Bars see every packet's peak, not just the last one; after a pause (a slide) only the latest.
+    vizTakeBands(held);
+    if (gap <= 3 * SPARK_FRAME_MS) bands = held;
+  } else {
+    barsDue = now - s_vizLastTick >= VIZ_FRAME_MS;
+    scopeDue = serial != s_vizSerial && now - s_scopeMs >= SCOPE_MIN_MS;
+    if (!barsDue && !scopeDue) return;
+    if (barsDue) {
+      dt = std::min<uint32_t>(now - s_vizLastTick, 200);
+      // Fixed steps, so loop jitter does not stretch the frame period.
+      s_vizLastTick = now - s_vizLastTick < 2 * VIZ_FRAME_MS ? s_vizLastTick + VIZ_FRAME_MS : now;
+    }
   }
   if (!tilesShowing()) return;
   s_vizSerial = serial;
@@ -311,9 +329,12 @@ void vizTick() {
   bool painted = false;
   for (TileRt& r : s_tiles) {
     if (!r.vz || r.page != sh.active || r.off) continue;
-    if (r.vz->scope ? scopeStep(r, now) : barsDue && vizStep(r, now, dt)) painted = true;
+    if (r.vz->scope ? scopeStep(r, now, clocked ? SPARK_FRAME_MS / 2 : 0) : barsDue && vizStep(r, now, dt, bands))
+      painted = true;
   }
-  if (painted) s_sparkPaintMs = now;  // like a gliding chart: other pages snapshot rarely meanwhile
+  if (!painted) return;
+  s_sparkPaintMs = now;  // like a gliding chart: other pages snapshot rarely meanwhile
+  if (clocked) s_animPainted = true;
 }
 
 }  // namespace deckui

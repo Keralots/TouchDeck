@@ -2,6 +2,8 @@
 #include <algorithm>
 
 static uint8_t s_bands[VIZ_BANDS];
+static uint8_t s_bandsHeld[VIZ_BANDS];  // loudest per band since vizTakeBands
+static bool s_heldAny = false;          // a packet came since vizTakeBands
 static uint8_t s_wave[VIZ_WAVE_POINTS];
 static bool s_hasWave = false;
 static uint32_t s_rxMs = 0;
@@ -25,18 +27,28 @@ bool vizIngest(const uint8_t* buf, int len) {
   if (s_hasWave) memcpy(s_wave, buf + 4 + VIZ_BANDS, VIZ_WAVE_POINTS);
   const uint32_t now = millis();
   s_peak = 0;
-  for (int i = 0; i < VIZ_BANDS; i++) s_peak = std::max(s_peak, s_bands[i]);
+  for (int i = 0; i < VIZ_BANDS; i++) {
+    s_peak = std::max(s_peak, s_bands[i]);
+    s_bandsHeld[i] = s_heldAny ? std::max(s_bandsHeld[i], s_bands[i]) : s_bands[i];
+  }
   if (s_peak >= VIZ_SOUND_MIN) {
     if (!s_loud || now - s_loudMs > VIZ_SOUND_GAP_MS) s_loudFrom = now;
     s_loudMs = now;
     s_loud = true;
   }
+  s_heldAny = true;
   s_rxMs = now;
   s_serial++;
   return true;
 }
 
 const uint8_t* vizBands() { return s_bands; }
+
+void vizTakeBands(uint8_t* out) {
+  memcpy(out, s_heldAny ? s_bandsHeld : s_bands, VIZ_BANDS);
+  s_heldAny = false;
+}
+
 uint32_t vizRxMs() { return s_rxMs; }
 const uint8_t* vizWave() { return s_hasWave ? s_wave : nullptr; }
 uint32_t vizSerial() { return s_serial; }
