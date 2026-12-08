@@ -16,9 +16,10 @@ FrameTileRun* s_runs = nullptr;
 uint16_t s_rectCount = 0;
 int s_width = 0, s_height = 0;
 lv_obj_t *s_root = nullptr, *s_clockBox = nullptr, *s_clockTime = nullptr, *s_clockDate = nullptr;
-lv_image_dsc_t s_pictureDsc = {};
+lv_image_dsc_t s_pictureDsc = {}, s_boxDsc = {};
 lv_draw_buf_t s_clockBuf = {};
 uint32_t* s_clockPixels = nullptr;
+uint16_t* s_boxPixels = nullptr;  // the clock box background: picture under the scrim
 uint32_t s_changed = 0, s_clockCheck = 0, s_retry = 0, s_epoch = 0, s_galleryCheck = 0, s_wakeWait = 0;
 bool s_bench = false, s_tried = false, s_nextNow = false, s_night = false;
 uint8_t s_source = 0;
@@ -176,6 +177,32 @@ void updateClock(bool force) {
   setText(s_clockDate, date);
 }
 
+int clockY() { return s_height - 78; }
+
+// The box background baked from the picture: an LVGL gradient over RGB565 shows bands.
+void bakeClockBox() {
+  if (!s_clockBox || !s_picture) return;
+  if (!s_boxPixels) s_boxPixels = (uint16_t*)heap_caps_malloc(FRAME_CLOCK_W * FRAME_CLOCK_H * 2, MALLOC_CAP_SPIRAM);
+  if (!s_boxPixels) return;
+  for (int y = 0; y < FRAME_CLOCK_H; y++) {
+    const int sy = clockY() + y;
+    const uint16_t* src = s_picture + sy * s_width + 12;
+    uint16_t* dst = s_boxPixels + y * FRAME_CLOCK_W;
+    for (int x = 0; x < FRAME_CLOCK_W; x++) dst[x] = frameClockPixel(src[x], frameScrimKeep(x, 256), 0, 0, 12 + x, sy);
+  }
+  lv_image_cache_drop(&s_boxDsc);
+  s_boxDsc = {};
+  s_boxDsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+  s_boxDsc.header.cf = LV_COLOR_FORMAT_RGB565;
+  s_boxDsc.header.w = FRAME_CLOCK_W;
+  s_boxDsc.header.h = FRAME_CLOCK_H;
+  s_boxDsc.header.stride = FRAME_CLOCK_W * 2;
+  s_boxDsc.data_size = FRAME_CLOCK_W * FRAME_CLOCK_H * 2;
+  s_boxDsc.data = (const uint8_t*)s_boxPixels;
+  lv_obj_set_style_bg_image_src(s_clockBox, &s_boxDsc, 0);
+  lv_obj_invalidate(s_clockBox);
+}
+
 void installPicture() {
   lv_image_cache_drop(&s_pictureDsc);
   s_pictureDsc = {};
@@ -188,6 +215,7 @@ void installPicture() {
   s_pictureDsc.data = (const uint8_t*)s_picture;
   lv_obj_set_style_bg_image_src(s_root, &s_pictureDsc, 0);
   lv_obj_invalidate(s_root);
+  bakeClockBox();
 }
 
 void makeScreen() {
@@ -200,14 +228,9 @@ void makeScreen() {
   s_clockBox = lv_obj_create(s_root);
   lv_obj_remove_style_all(s_clockBox);
   lv_obj_remove_flag(s_clockBox, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_pos(s_clockBox, 12, s_height - 78);
-  lv_obj_set_size(s_clockBox, 220, 64);
-  lv_obj_set_style_bg_color(s_clockBox, lv_color_black(), 0);
-  lv_obj_set_style_bg_grad_color(s_clockBox, lv_color_black(), 0);
-  lv_obj_set_style_bg_opa(s_clockBox, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_main_opa(s_clockBox, 160, 0);
-  lv_obj_set_style_bg_grad_opa(s_clockBox, 0, 0);
-  lv_obj_set_style_bg_grad_dir(s_clockBox, LV_GRAD_DIR_HOR, 0);
+  lv_obj_set_pos(s_clockBox, 12, clockY());
+  lv_obj_set_size(s_clockBox, FRAME_CLOCK_W, FRAME_CLOCK_H);
+  bakeClockBox();
   s_clockTime = lv_label_create(s_clockBox);
   lv_obj_set_pos(s_clockTime, 10, 6);
   lv_obj_set_style_text_color(s_clockTime, lv_color_white(), 0);
@@ -276,14 +299,17 @@ void startAnimation(FrameState state) {
   updateClock(true);
   free(s_clockPixels);
   s_clockPixels = presenceSettings.frameClock && !s_pageMode ?
-      (uint32_t*)heap_caps_aligned_alloc(64, 220 * 64 * 4, MALLOC_CAP_SPIRAM) : nullptr;
+      (uint32_t*)heap_caps_aligned_alloc(64, FRAME_CLOCK_W * FRAME_CLOCK_H * 4, MALLOC_CAP_SPIRAM) : nullptr;
+  // The text only: the compositor draws the scrim over the moving picture.
+  lv_obj_set_style_bg_image_opa(s_clockBox, LV_OPA_TRANSP, 0);
   if (s_clockPixels &&
-      (lv_draw_buf_init(&s_clockBuf, 220, 64, LV_COLOR_FORMAT_ARGB8888, 220 * 4,
-                        s_clockPixels, 220 * 64 * 4) != LV_RESULT_OK ||
+      (lv_draw_buf_init(&s_clockBuf, FRAME_CLOCK_W, FRAME_CLOCK_H, LV_COLOR_FORMAT_ARGB8888, FRAME_CLOCK_W * 4,
+                        s_clockPixels, FRAME_CLOCK_W * FRAME_CLOCK_H * 4) != LV_RESULT_OK ||
        lv_snapshot_take_to_draw_buf(s_clockBox, LV_COLOR_FORMAT_ARGB8888, &s_clockBuf) != LV_RESULT_OK)) {
     free(s_clockPixels);
     s_clockPixels = nullptr;
   }
+  lv_obj_set_style_bg_image_opa(s_clockBox, LV_OPA_COVER, 0);
   FrameScene scene = {};
   scene.base = source(state == FRAME_CHANGE ? s_picture : s_base);
   scene.picture = source(state == FRAME_CHANGE ? s_next : s_picture);
@@ -300,7 +326,7 @@ void startAnimation(FrameState state) {
   if (s_clockPixels) {
     scene.clock = s_clockPixels;
     scene.clockStride = s_clockBuf.header.stride / 4;
-    scene.clockRect = {12, (int16_t)(s_height - 78), 220, 64};
+    scene.clockRect = {12, (int16_t)clockY(), FRAME_CLOCK_W, FRAME_CLOCK_H};
   }
   const uint32_t duration = s_trans ? frameTilesMs(s_rectCount, TRANS_TILE_MS, TRANS_STEP_MS) + TRANS_FADE_MS :
                             state == FRAME_CHANGE ? 1000 : presenceSettings.frameAnim ?
@@ -427,8 +453,11 @@ void release() {
   }
   s_root = s_clockBox = s_clockTime = s_clockDate = nullptr;
   lv_image_cache_drop(&s_pictureDsc);
+  lv_image_cache_drop(&s_boxDsc);
   free(s_clockPixels);
   s_clockPixels = nullptr;
+  free(s_boxPixels);
+  s_boxPixels = nullptr;
   free(s_page); free(s_base); free(s_picture); free(s_next); free(s_rects); free(s_runs);
   s_page = s_base = s_picture = s_next = nullptr;
   s_rects = nullptr;

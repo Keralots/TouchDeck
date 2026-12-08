@@ -2,6 +2,7 @@
 // card/frame animations built in native orientation and panel byte order for
 // the board's transport (deck_panel_<bus>.cpp, contract in deck_panel_int.h).
 #include "deck_panel_int.h"
+#include "deck_wall.h"
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 #include <atomic>
@@ -254,6 +255,7 @@ inline void shadeAny(uint16_t* d, int step, const uint16_t* s, int n, bool swap,
 struct FramePrep {
   uint32_t photo5, clock8;
   int count;
+  uint8_t clockKeep[FRAME_CLOCK_W];
 };
 FramePrep s_fp;
 
@@ -268,6 +270,7 @@ void prepFrame(const Frame& f) {
   const uint32_t photo = sc.waking ? 256 - progress : progress;
   s_fp.photo5 = (photo + 4) >> 3;
   s_fp.clock8 = sc.clockFade ? photo : 256;
+  for (int i = 0; i < FRAME_CLOCK_W; i++) s_fp.clockKeep[i] = (uint8_t)frameScrimKeep(i, s_fp.clock8);
   s_fp.count = 0;
   for (int i = 0; i < sc.count && sc.runs; i++) {
     const FrameRect& r = sc.rects[i];
@@ -322,11 +325,8 @@ void emitFrameRow(const Frame& f, int y, int x0, int n, uint16_t* d, int step) {
     const uint32_t* row = sc.clock + (y - c.y) * sc.clockStride;
     for (int x = first; x < end; x++) {
       const uint32_t px = row[x - c.x];
-      const uint32_t ca5 = ((px >> 24) * s_fp.clock8 + 1024) >> 11;
-      if (!ca5) continue;
-      const uint16_t fg = ((px >> 8) & 0xF800) | ((px >> 5) & 0x07E0) | ((px >> 3) & 0x001F);
       uint16_t& out = d[(x - x0) * step];
-      out = pnl(mix565(pnl(out), fg, ca5));
+      out = pnl(frameClockPixel(pnl(out), s_fp.clockKeep[x - c.x], px, (px >> 24) * s_fp.clock8 >> 8, x, y));
     }
   }
 }
