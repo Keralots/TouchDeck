@@ -1893,6 +1893,7 @@
       grp(t.type === "sensor" ? "Tap" : "Action", h, wideAct) +
       (presetTile(t) ? presetField(t, i) : "") +
       (climateTile(t) ? climateField(t, i) : "") +
+      (climTile(t) ? climField(t, i) : "") +
       whenField(t, i) +
       iconFields(t, i) +
       colorField(t, i) +
@@ -2010,6 +2011,32 @@
         '" value="' +
         esc((t.modes || []).join(", ")) +
         '" placeholder="all" spellcheck="false"></div>',
+      true,
+    );
+  }
+  /* Climate tile big look (#27): all off by default; the rest needs "big". */
+  const climTile = (t) => t.type === "toggle" && domainOf(t.entity) === "climate";
+  function climField(t, i) {
+    const c = t.climate || {};
+    const ck = (k, label, hint) =>
+      '<label class="check-row standalone" title="' +
+      hint +
+      '"><input type="checkbox" data-clo="' +
+      i +
+      '" data-clok="' +
+      k +
+      '"' +
+      (c[k] ? " checked" : "") +
+      '><span class="check-box"></span><span class="check-text"><strong>' +
+      label +
+      "</strong></span></label>";
+    return grp(
+      "Climate",
+      ck("big", "Big setpoint", "On a tile of about 2x2 or more: the setpoint big, with the mode, room temperature and humidity under it.") +
+        ck("tint", "Tint by mode", "With Big setpoint: warm for heat, blue for cool and dry, green for auto, fan and heat/cool.") +
+        ck("keys", "- / + keys", "With Big setpoint: keys beside the number; taps in a row are sent as one change.") +
+        ck("modes", "Mode chips", "With Big setpoint: a row of modes along the bottom of tiles of about 3x2 or more.") +
+        ck("modeIcons", "Chips as icons", "Mode chips as icons (power, fire, snowflake, fan) instead of words."),
       true,
     );
   }
@@ -4163,6 +4190,17 @@
           const t = p.tiles[+x.dataset.dp];
           if (e.target.value) t.decimals = +e.target.value;
           else delete t.decimals;
+          setDirty(true);
+        }),
+    );
+    el.querySelectorAll("[data-clo]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          const t = p.tiles[+x.dataset.clo],
+            c = (t.climate = t.climate || {});
+          if (x.checked) c[x.dataset.clok] = true;
+          else delete c[x.dataset.clok];
+          if (!Object.keys(c).length) delete t.climate;
           setDirty(true);
         }),
     );

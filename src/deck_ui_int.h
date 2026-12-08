@@ -74,6 +74,7 @@ struct MediaArt {
 };
 
 // One tile on screen. LVGL user data holds the index into s_tiles.
+constexpr int CLIM_MAX_MODES = 8;  // climate tiles: mode chips, same cap as the card's row
 struct TileRt {
   const TileDef* def;
   int page;
@@ -162,6 +163,11 @@ struct TileRt {
   struct VizRt* vz;        // visualizer tiles: bar levels
   lv_obj_t* box;           // cover and preset tiles: holds icon, state and name beside the buttons
   lv_obj_t* coverBtns[3];  // cover tiles: up, stop, down
+  lv_obj_t* climBtns[2];   // climate tiles: minus and plus for the setpoint
+  lv_obj_t* climHero;      // climate tiles: the setpoint, big
+  lv_obj_t* climDeg;       // climate tiles: its degree sign at the hero's top-right
+  lv_obj_t* climSec[4];    // climate tiles: secondary line - thermometer, indoor temp, droplet, humidity
+  lv_obj_t* climModeBtns[CLIM_MAX_MODES];  // climate tiles: hvac mode chips along the bottom edge
   lv_obj_t* presetBtns[MAX_LIGHT_PRESETS];  // light presets, as many as the tile has
   struct WxRt* wx;         // weather tiles: data and layout
   struct ClockFx* cfx;     // clock tiles with a drawn style
@@ -509,6 +515,8 @@ int textW(const char* text, const lv_font_t* f);
 void fitNameText(TileRt& r);
 const char* tileNameText(const TileRt& r);
 void setTileName(TileRt& r, const char* text);
+void fitName(lv_obj_t* name, const lv_font_t* f, int lines);
+void fitChip(TileRt& r, int size, int px);
 void layoutRows(TileRt& r);
 void fitValue(TileRt& r);
 void fitTile(TileRt& r);
@@ -519,11 +527,21 @@ void fitButton(TileRt& r, int cw, int ch);
 bool coverMoving(const HaEntity& e);
 void coverCommand(const String& entity, int button);  // 0 up, 1 stop, 2 down
 void applyCover(TileRt& r, const HaEntity& e);
+lv_obj_t* coverButton(lv_obj_t* parent, uint32_t accent);  // the pad both cover and climate tiles use
 void makeCoverButtons(TileRt& r, size_t idx, uint32_t accent);
 void fitCover(TileRt& r, int cw, int ch);
 void coverCardBuild(lv_obj_t* c, int cw, int y, uint32_t accent);
 void coverCardRefresh(const String& entity, const HaEntity* e);
 void coverCardClose();
+
+// deck_ui_climate.cpp; the card's mode list (deck_ui_card.cpp) applies the tile's "modes"
+std::vector<String> climateModeList(const TileDef& d, const HaEntity& e);
+bool climateModeRow(const TileDef& d, const std::vector<String>& modes);
+bool isClimateTile(const TileRt& r);  // a toggle tile bound to a climate entity
+void makeClimateButtons(TileRt& r, size_t idx);
+void fitClimate(TileRt& r, int cw, int ch);
+void applyClimate(TileRt& r, const HaEntity& e);
+void climateTileFlush();  // a rebuild sends a setpoint still waiting for its call
 
 // deck_ui_presets.cpp
 bool hasPresets(const TileDef& d);

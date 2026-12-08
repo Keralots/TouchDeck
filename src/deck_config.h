@@ -189,6 +189,8 @@ enum ActionKind : uint8_t {
 enum ClimateTemps : uint8_t {
   CLIMATE_TEMPS_TARGET = 0, CLIMATE_TEMPS_CURRENT, CLIMATE_TEMPS_BOTH, CLIMATE_TEMPS_NONE, CLIMATE_TEMPS_STACKED
 };
+// Climate tile "climate" options; tint, keys and chips need the big setpoint.
+constexpr uint8_t CLIM_OPT_TINT = 1, CLIM_OPT_KEYS = 2, CLIM_OPT_CHIPS = 4, CLIM_OPT_ICONS = 8, CLIM_OPT_BIG = 16;
 enum ConfirmMode : uint8_t { CONFIRM_NONE = 0, CONFIRM_OFF, CONFIRM_ALWAYS, CONFIRM_PIN };
 enum WhenKind : uint8_t {
   WHEN_ALWAYS = 0, WHEN_PC_ON, WHEN_PC_OFF, WHEN_ENTITY, WHEN_SOUND_ON, WHEN_SOUND_OFF, WHEN_PRINTER,
@@ -298,6 +300,7 @@ struct TileDef {
   std::vector<LightPreset> presets;  // toggle / slider light tiles
   uint8_t climateTemps = 0;          // climate: CLIMATE_TEMPS_*
   std::vector<String> hvacModes;     // climate: "modes", empty = what the entity offers
+  uint8_t climOpts = 0;              // climate: CLIM_OPT_* from "climate", all off by default
   WhenDef when;
   String frame;  // "frame": the id of a frame on its page
   bool shown = true;  // runtime: "when" as the pages were last built

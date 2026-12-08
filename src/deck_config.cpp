@@ -645,6 +645,19 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           }
         }
       }
+
+      JsonVariantConst clim = tv["climate"];
+      if (!clim.isNull() && t.type == TILE_TOGGLE && t.entity.startsWith("climate.")) {
+        if (!clim.is<JsonObjectConst>()) {
+          if (err) *err = where + ": climate must be an object of true/false options";
+          return false;
+        }
+        if (clim["big"] | false) t.climOpts |= CLIM_OPT_BIG;
+        if (clim["tint"] | false) t.climOpts |= CLIM_OPT_TINT;
+        if (clim["keys"] | false) t.climOpts |= CLIM_OPT_KEYS;
+        if (clim["modes"] | false) t.climOpts |= CLIM_OPT_CHIPS;
+        if (clim["modeIcons"] | false) t.climOpts |= CLIM_OPT_ICONS;
+      }
       if (!parseAction(tv["tap"], t.tap, err, where + " tap")) return false;
       if (!parseAction(tv["hold"], t.hold, err, where + " hold")) return false;
       const char* cf = tv["confirm"] | "";
