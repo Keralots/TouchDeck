@@ -1053,7 +1053,7 @@ void deckLevelAction(Popup& p, const EncoderSettings& s, int detents, bool volum
   }
   uint8_t& level = volume ? audioSettings.volume : screenLevelRef();
   const int step = volume ? s.stepPct : (s.stepPct * 255 + 50) / 100;
-  const int next = (int)std::clamp<int64_t>(level + (int64_t)detents * step, volume ? 0 : 1, volume ? 100 : 255);
+  const int next = (int)std::clamp<int64_t>(level + (int64_t)detents * step, volume ? 0 : SCREEN_MIN_LEVEL, volume ? 100 : 255);
   if (next != level) {
     level = (uint8_t)next;
     s_deckSettingsDirty = true;

@@ -510,6 +510,7 @@ void buildQuickPanel() {
   rowLabel(s_qp.screenLbl);
   lv_obj_set_pos(s_qp.screenLbl, 16, y1 + 58);
   s_qp.screenSlider = qpSlider(box, slX, y1 + 63, slW, C_SCREEN_ACCENT);
+  lv_slider_set_range(s_qp.screenSlider, SCREEN_MIN_LEVEL, 255);
   s_qp.screenVal = lv_label_create(box);
   lv_obj_set_pos(s_qp.screenVal, w - valW - 10, y1 + 58);
   lv_obj_add_event_cb(s_qp.screenSlider, onScreenSlider, LV_EVENT_VALUE_CHANGED, nullptr);

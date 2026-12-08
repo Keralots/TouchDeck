@@ -24,6 +24,9 @@ void displayTick();
 // Rotation changed: re-layout everything at the new logical size.
 void applyDisplaySettings();
 
+// Lowest level the deck's own controls set: 8/255 already looks off on the 7B.
+constexpr uint8_t SCREEN_MIN_LEVEL = 13;
+
 void setBacklight(uint8_t level);
 // Recompute the backlight from the night schedule and the manual states.
 // Call updateBacklightControl() from the main loop.
