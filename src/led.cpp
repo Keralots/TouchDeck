@@ -118,7 +118,8 @@ void initLed() {
     // bus or USB.
     const uint8_t saved = ledSettings.pin;
     detachAndForceLow();
-    if (saved != LED_DEFAULT_PIN && ledPinAllowed(saved) && !encoderUsesPin(saved)) {
+    if (saved != LED_DEFAULT_PIN && ledPinAllowed(saved) && !encoderUsesPin(saved) &&
+        !(tempHumSettings.enabled && tempHumSettings.pin == saved)) {
       pinMode(saved, OUTPUT);
       digitalWrite(saved, LOW);
     }

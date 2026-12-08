@@ -291,7 +291,7 @@ void task(void*) {
       for (int i = 0; i < MQ_COUNT && ok; i++)
         if (commandObject(i)) ok = mqtt.subscribe((base + "/" + OBJECTS[i] + "/set").c_str());
       // The sensor's retained availability is from the last boot: set it before the deck goes online.
-      if (ok && snap.ths) ok = mqtt.publish((base + "/ths/status").c_str(), snap.thsLive ? "online" : "offline", true);
+      if (ok) ok = mqtt.publish((base + "/ths/status").c_str(), snap.thsLive ? "online" : "offline", true);
       if (ok) ok = mqtt.publish(availability.c_str(), "online", true);
       if (!ok) {
         status("error", bufferReady ? String("MQTT connection failed (") + mqtt.state() + ")" : String("MQTT buffer allocation failed"));
