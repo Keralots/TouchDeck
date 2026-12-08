@@ -1,6 +1,7 @@
 // MQTT UI bridge. The loop task owns every call here.
 #include "deck_ui_int.h"
 #include "deck_mqtt.h"
+#include "deck_ths.h"
 #include "psram_json.h"
 
 namespace {
@@ -63,6 +64,13 @@ void mqttUiSnapshot(MqttSnapshot& out) {
   out.state[MQ_TOUCH] = touch && millis() - touch < 60000 ? "ON" : "OFF";
   out.led = ledSettings.enabled && ledPinValid();
   out.state[MQ_LED] = String("{\"state\":\"") + (ledHaLevel() == 0 ? "OFF" : "ON") + "\",\"brightness\":" + ledDayLevel() + "}";
+  // Optional DHT sensor (deck_ths): no reading yet or a dead sensor goes out as unavailable.
+  out.ths = tempHumSettings.enabled;
+  out.thsLive = out.ths && thsReady() && !thsStale();
+  if (out.thsLive) {
+    out.state[MQ_TEMP] = String(thsTempC(), 1);
+    out.state[MQ_HUM] = String(thsHum(), 0);
+  }
 }
 
 void mqttUiCommand(MqttObject object, const String& payload) {

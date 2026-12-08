@@ -18,6 +18,7 @@ AdvancedSettings advSettings = {};
 PresenceSettings presenceSettings;
 HapticSettings hapticSettings;
 TofSettings tofSettings;
+TempHumSettings tempHumSettings;
 #if BOARD_HAS_ENCODER
 EncoderSettings defaultEncoderSettings(size_t i) {
   EncoderSettings s;
@@ -259,6 +260,17 @@ static void sanitizeTofPins() {
   }
 }
 
+// Optional temperature/humidity sensor: enabled needs a nonzero allowed pin.
+// Needs ledPinAllowed() from led.h; called on load and before every NVS write.
+static void sanitizeThsPin() {
+  if (tempHumSettings.model > 1) tempHumSettings.model = 0;
+  if (!tempHumSettings.enabled) return;  // a stored pin is just a remembered choice
+  if (tempHumSettings.pin == 0 || !ledPinAllowed(tempHumSettings.pin)) {
+    Serial.println("THS: GPIO not allowed on this board, disabling");
+    tempHumSettings.enabled = false;
+  }
+}
+
 // ---------------------------------------------------------------------------
 //  Persistence. Blobs are taken only when size (and version) match.
 // ---------------------------------------------------------------------------
@@ -388,6 +400,9 @@ void loadSettings() {
   tofSettings.enabled = prefs.getBool("tofEn", false);
   tofSettings.sdaPin = prefs.getUChar("tofSda", tofSettings.sdaPin);
   tofSettings.sclPin = prefs.getUChar("tofScl", tofSettings.sclPin);
+  tempHumSettings.enabled = prefs.getBool("thsEn", false);
+  tempHumSettings.pin = prefs.getUChar("thsPin", tempHumSettings.pin);
+  tempHumSettings.model = prefs.getUChar("thsModel", 0);
 #if BOARD_HAS_ENCODER
   loadEncoders();
 #endif
@@ -441,6 +456,7 @@ void loadSettings() {
   sanitizeLedPin();
   sanitizeHapticPin();
   sanitizeTofPins();
+  sanitizeThsPin();
 #if BOARD_HAS_ENCODER
   sanitizeEncoderSettings();
 #endif
@@ -450,6 +466,7 @@ void saveSettings() {
   sanitizeLedPin();
   sanitizeHapticPin();
   sanitizeTofPins();
+  sanitizeThsPin();
 #if BOARD_HAS_ENCODER
   sanitizeEncoderSettings();
 #endif
@@ -527,6 +544,9 @@ void saveSettings() {
   prefs.putBool("tofEn", tofSettings.enabled);
   prefs.putUChar("tofSda", tofSettings.sdaPin);
   prefs.putUChar("tofScl", tofSettings.sclPin);
+  prefs.putBool("thsEn", tempHumSettings.enabled);
+  prefs.putUChar("thsPin", tempHumSettings.pin);
+  prefs.putUChar("thsModel", tempHumSettings.model);
 #if BOARD_HAS_ENCODER
   saveEncoders();
 #endif

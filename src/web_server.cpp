@@ -13,6 +13,7 @@
 #include "led.h"
 #include "haptic.h"
 #include "deck_tof.h"
+#include "deck_ths.h"
 #include "encoder.h"
 #include "audio.h"
 #include "agent.h"
@@ -432,6 +433,10 @@ static void handleApiConfig() {
   tof["enabled"] = tofSettings.enabled;
   tof["sdaPin"] = tofSettings.sdaPin;
   tof["sclPin"] = tofSettings.sclPin;
+  JsonObject tempHum = doc["tempHum"].to<JsonObject>();
+  tempHum["enabled"] = tempHumSettings.enabled;
+  tempHum["pin"] = tempHumSettings.pin;
+  tempHum["model"] = tempHumSettings.model;
   encoderSettingsJson(doc["encoders"].to<JsonObject>(), true);
   audioSettingsJson(doc["audio"].to<JsonObject>());
   agentSettingsJson(doc["agent"].to<JsonObject>());
@@ -575,6 +580,10 @@ static void handleConfigExport() {
   tof["enabled"] = tofSettings.enabled;
   tof["sdaPin"] = tofSettings.sdaPin;
   tof["sclPin"] = tofSettings.sclPin;
+  JsonObject tempHum = doc["tempHum"].to<JsonObject>();
+  tempHum["enabled"] = tempHumSettings.enabled;
+  tempHum["pin"] = tempHumSettings.pin;
+  tempHum["model"] = tempHumSettings.model;
   encoderSettingsJson(doc["encoders"].to<JsonObject>(), false);
   audioSettingsJson(doc["audio"].to<JsonObject>());
   agentSettingsJson(doc["agent"].to<JsonObject>());
@@ -973,6 +982,31 @@ static void handleConfigImport() {
         }
 #endif
 
+  TempHumSettings nextTempHum;  // older backups: off, board-default pin
+  JsonObjectConst tempHum = root["tempHum"].as<JsonObjectConst>();
+  if (!tempHum.isNull()) {
+    READ_BOOL(tempHum, "enabled", nextTempHum.enabled);
+    READ_INT(tempHum, "pin", 0, GPIO_PIN_MAX, nextTempHum.pin, uint8_t);
+    READ_INT(tempHum, "model", 0, 1, nextTempHum.model, uint8_t);
+  }
+  // Same conflict validation as the hardware form path.
+  if (nextTempHum.enabled) {
+    bool clash = nextTempHum.pin == 0 || !ledPinAllowed(nextTempHum.pin, nextDisplay.sdCard) ||
+                 (nextLed.enabled && nextLed.pin == nextTempHum.pin) ||
+                 (nextHaptic.enabled && nextHaptic.pin == nextTempHum.pin) ||
+                 (nextTof.enabled && (nextTof.sdaPin == nextTempHum.pin || nextTof.sclPin == nextTempHum.pin));
+#if BOARD_HAS_ENCODER
+    for (const EncoderSettings& enc : nextEncoders) {
+      if (!enc.enabled) continue;
+      if (enc.pinA == nextTempHum.pin || enc.pinB == nextTempHum.pin || enc.pinKey == nextTempHum.pin) clash = true;
+    }
+#endif
+    if (clash) {
+      sendJsonMessage(400, false, "The backup uses a temperature/humidity GPIO this board does not allow.");
+      return;
+    }
+  }
+
   READ_BOOL(clock, "use24h", nextNetwork.use24h);
   const char* textValue = nullptr;
   if (!readBackupString(clock, "timezone", sizeof(nextNetwork.timezoneStr) - 1,
@@ -1242,6 +1276,7 @@ static void handleConfigImport() {
   ledSettings = nextLed;
   hapticSettings = nextHaptic;
   tofSettings = nextTof;
+  tempHumSettings = nextTempHum;
 #if BOARD_HAS_ENCODER
   stopEncoders();
   std::copy_n(nextEncoders, ENCODER_COUNT, encoderSettings);
@@ -1493,6 +1528,45 @@ static void handleSaveHardware() {
 #endif
     }
   }
+
+  // Optional DHT temperature/humidity sensor.
+  TempHumSettings nextTempHum = tempHumSettings;
+  nextTempHum.enabled = server.hasArg("thsEnabled");
+  nextTempHum.pin = (uint8_t)clampedArg("thsPin", nextTempHum.pin, 0, GPIO_PIN_MAX);
+  nextTempHum.model = (uint8_t)clampedArg("thsModel", nextTempHum.model, 0, 1);
+  if (nextTempHum.enabled) {
+    // Nonzero allowed pin; no clash with LED/haptic/encoder pins.
+    if (nextTempHum.pin == 0) {
+      sendJsonMessage(400, false, "The temperature/humidity sensor needs a GPIO.");
+      return;
+    }
+    if (!ledPinAllowed(nextTempHum.pin)) {
+      sendJsonMessage(400, false,
+                      "That temperature/humidity GPIO is reserved, in use, or unsupported on this board.");
+      return;
+    }
+    if (nextLed.enabled && nextLed.pin == nextTempHum.pin) {
+      sendJsonMessage(400, false, "The status LED and the temperature/humidity sensor cannot share a GPIO.");
+      return;
+    }
+    if (nextHaptic.enabled && nextHaptic.pin == nextTempHum.pin) {
+      sendJsonMessage(400, false, "The vibration motor and the temperature/humidity sensor cannot share a GPIO.");
+      return;
+    }
+    if (nextTof.enabled && (nextTof.sdaPin == nextTempHum.pin || nextTof.sclPin == nextTempHum.pin)) {
+      sendJsonMessage(400, false, "The proximity sensor and the temperature/humidity sensor cannot share a GPIO.");
+      return;
+    }
+#if BOARD_HAS_ENCODER
+    for (const EncoderSettings& enc : nextEncoders) {
+      if (!enc.enabled) continue;
+      if (enc.pinA == nextTempHum.pin || enc.pinB == nextTempHum.pin || enc.pinKey == nextTempHum.pin) {
+        sendJsonMessage(400, false, "An encoder and the temperature/humidity sensor cannot share a GPIO.");
+        return;
+      }
+    }
+#endif
+  }
   String ledEntity = server.arg("ledEntity");
   ledEntity.trim();
   if (ledEntity.length() && !ledEntity.startsWith("input_boolean.") &&
@@ -1525,6 +1599,7 @@ static void handleSaveHardware() {
   ledSettings = nextLed;
   hapticSettings = nextHaptic;
   tofSettings = nextTof;
+  tempHumSettings = nextTempHum;
 #if BOARD_HAS_ENCODER
   // Release old encoder pins before LED and haptic claim their new pins.
   stopEncoders();
@@ -1542,6 +1617,7 @@ static void handleSaveHardware() {
 #endif
   applyTofSettings();  // stop old sensor/bus if it was on; re-init if now enabled
   audioInit();
+  thsBegin();  // re-init the optional temperature/humidity sensor; safe when disabled
   refreshBacklightControl();  // the LED's own night interval
   String err;
   if (!deckSetLedEntity(ledEntity, err)) {
@@ -1621,7 +1697,7 @@ static void handleLedPreview() {
     return;
   }
   if (enabled && (!ledPinAllowed(pin) || (hapticSettings.enabled && hapticSettings.pin == pin) ||
-                  encoderUsesPin(pin))) {
+                  (tempHumSettings.enabled && tempHumSettings.pin == pin) || encoderUsesPin(pin))) {
     sendJsonMessage(400, false,
                     "That LED GPIO is reserved, in use, or unsupported on this board.");
     return;
@@ -1635,7 +1711,7 @@ static void handleHapticTest() {
   const uint8_t strength =
     (uint8_t)clampedArg("hapticStrength", hapticSettings.strength, HAPTIC_MIN_STRENGTH, 100);
   const uint8_t ms = (uint8_t)clampedArg("hapticMs", hapticSettings.pulseMs, HAPTIC_MIN_MS, HAPTIC_MAX_MS);
-  if (!hapticTest(pin, strength, ms)) {
+  if ((tempHumSettings.enabled && tempHumSettings.pin == pin) || !hapticTest(pin, strength, ms)) {
     sendJsonMessage(400, false,
                     "That vibration motor GPIO is reserved, in use, or unsupported on this board.");
     return;
@@ -1911,6 +1987,8 @@ static void handleSaveSd() {
   if (on && ledSettings.enabled && boardSdPin(ledSettings.pin)) user = "status LED", pin = ledSettings.pin;
   else if (on && hapticSettings.enabled && boardSdPin(hapticSettings.pin))
     user = "vibration motor", pin = hapticSettings.pin;
+  else if (on && tempHumSettings.enabled && boardSdPin(tempHumSettings.pin))
+    user = "temperature/humidity sensor", pin = tempHumSettings.pin;
 #if BOARD_HAS_ENCODER
   if (on && !user) {
     for (const EncoderSettings& s : encoderSettings) {

@@ -10,9 +10,9 @@
 #include <esp_heap_caps.h>
 
 namespace {
-const char* const OBJECTS[] = {"screen", "page", "night", "touch", "message", "led", "rssi", "ip", "restart"};
-const char* const COMPONENTS[] = {"light", "select", "switch", "binary_sensor", "notify", "light", "sensor", "sensor", "button"};
-const char* const NAMES[] = {"Screen", "Page", "Night", "Touch", "Message", "LED", "RSSI", "IP", "Restart"};
+const char* const OBJECTS[] = {"screen", "page", "night", "touch", "message", "led", "rssi", "ip", "restart", "temperature", "humidity"};
+const char* const COMPONENTS[] = {"light", "select", "switch", "binary_sensor", "notify", "light", "sensor", "sensor", "button", "sensor", "sensor"};
+const char* const NAMES[] = {"Screen", "Page", "Night", "Touch", "Message", "LED", "RSSI", "IP", "Restart", "Temperature", "Humidity"};
 struct Command { MqttObject object; String payload; uint32_t generation; };
 MqttSettings s_settings, s_workerSettings;
 MqttSnapshot s_snapshot;
@@ -32,7 +32,7 @@ void status(const char* state, const String& error = "") {
   xSemaphoreGive(s_lock);
 }
 
-bool commandObject(int i) { return i != MQ_TOUCH && i != MQ_RSSI && i != MQ_IP; }
+bool commandObject(int i) { return i != MQ_TOUCH && i != MQ_RSSI && i != MQ_IP && i != MQ_TEMP && i != MQ_HUM; }
 String configTopic(const MqttSettings& cfg, int i) {
   return cfg.prefix + "/" + COMPONENTS[i] + "/touchdeck_" + s_id + "/" + OBJECTS[i] + "/config";
 }
@@ -98,15 +98,24 @@ class MqttWriter {
 bool discovery(PubSubClient& mqtt, const MqttSettings& cfg, const MqttSnapshot& snap, const String& base) {
   for (int i = 0; i < MQ_COUNT; i++) {
     const String topic = configTopic(cfg, i);
-    if (i == MQ_LED && !snap.led) {
+    if ((i == MQ_LED && !snap.led) || ((i == MQ_TEMP || i == MQ_HUM) && !snap.ths)) {
       if (!mqtt.beginPublish(topic.c_str(), 0, true) || !mqtt.endPublish()) return false;
+      if (i == MQ_TEMP && !mqtt.publish((base + "/ths/status").c_str(), "", true)) return false;
       continue;
     }
     JsonDocument doc(psramJson());
     doc["unique_id"] = "touchdeck_" + s_id + "_" + OBJECTS[i];
     doc["name"] = NAMES[i];
     doc["has_entity_name"] = true;
-    doc["availability_topic"] = base + "/status";
+    if (i == MQ_TEMP || i == MQ_HUM) {
+      // Online only while the deck is and the sensor answers.
+      JsonArray avail = doc["availability"].to<JsonArray>();
+      avail.add<JsonObject>()["topic"] = base + "/status";
+      avail.add<JsonObject>()["topic"] = base + "/ths/status";
+      doc["availability_mode"] = "all";
+    } else {
+      doc["availability_topic"] = base + "/status";
+    }
     JsonObject device = doc["device"].to<JsonObject>();
     device["identifiers"].to<JsonArray>().add("touchdeck_" + s_id);
     device["name"] = snap.hostname;
@@ -136,6 +145,14 @@ bool discovery(PubSubClient& mqtt, const MqttSettings& cfg, const MqttSnapshot& 
       doc["device_class"] = "restart";
       doc["entity_category"] = "config";
       doc["payload_press"] = "PRESS";
+    } else if (i == MQ_TEMP) {
+      doc["device_class"] = "temperature";
+      doc["unit_of_measurement"] = "\u00b0C";  // UTF-8 degree sign
+      doc["state_class"] = "measurement";
+    } else if (i == MQ_HUM) {
+      doc["device_class"] = "humidity";
+      doc["unit_of_measurement"] = "%";
+      doc["state_class"] = "measurement";
     }
     if (doc.overflowed() || !mqtt.beginPublish(topic.c_str(), measureJson(doc), true)) return false;
     MqttWriter writer(mqtt);
@@ -146,7 +163,7 @@ bool discovery(PubSubClient& mqtt, const MqttSettings& cfg, const MqttSnapshot& 
 }
 
 bool sameDiscovery(const MqttSnapshot& a, const MqttSnapshot& b) {
-  return a.pages == b.pages && a.led == b.led && a.hostname == b.hostname && a.ip == b.ip;
+  return a.pages == b.pages && a.led == b.led && a.ths == b.ths && a.hostname == b.hostname && a.ip == b.ip;
 }
 
 volatile bool s_paused = false;
@@ -164,6 +181,7 @@ void task(void*) {
   MqttSnapshot snap;
   String sent[MQ_COUNT];
   uint32_t sentRssi = 0;
+  bool sentThsLive = false;
   uint32_t generation = 0, version = 0, retryAt = 0, backoff = 5000;
   bool replay = true, configs = true, wasConnected = false;
   const String base = "touchdeck/" + s_id;
@@ -272,6 +290,8 @@ void task(void*) {
       if (ok) ok = mqtt.subscribe((cfg.prefix + "/status").c_str());
       for (int i = 0; i < MQ_COUNT && ok; i++)
         if (commandObject(i)) ok = mqtt.subscribe((base + "/" + OBJECTS[i] + "/set").c_str());
+      // The sensor's retained availability is from the last boot: set it before the deck goes online.
+      if (ok) ok = mqtt.publish((base + "/ths/status").c_str(), snap.thsLive ? "online" : "offline", true);
       if (ok) ok = mqtt.publish(availability.c_str(), "online", true);
       if (!ok) {
         status("error", bufferReady ? String("MQTT connection failed (") + mqtt.state() + ")" : String("MQTT buffer allocation failed"));
@@ -291,7 +311,8 @@ void task(void*) {
     bool ok = !configs || discovery(mqtt, cfg, snap, base);
     if (ok) configs = false;
     for (int i = 0; i < MQ_COUNT && ok; i++) {
-      if (i == MQ_MESSAGE || i == MQ_RESTART || (i == MQ_LED && !snap.led)) continue;
+      if (i == MQ_MESSAGE || i == MQ_RESTART || (i == MQ_LED && !snap.led) ||
+          ((i == MQ_TEMP || i == MQ_HUM) && !snap.thsLive)) continue;
       if (replay || snap.state[i] != sent[i] || (i == MQ_RSSI && snap.rssiSeq != sentRssi)) {
         const String topic = base + "/" + OBJECTS[i] + "/state";
         const String& value = snap.state[i];
@@ -299,8 +320,13 @@ void task(void*) {
         if (ok) ok = mqtt.write((const uint8_t*)value.c_str(), value.length()) == value.length() && mqtt.endPublish();
       }
     }
+    if (ok && snap.ths && (replay || snap.thsLive != sentThsLive)) {
+      const String topic = base + "/ths/status";
+      ok = mqtt.publish(topic.c_str(), snap.thsLive ? "online" : "offline", true);
+    }
     if (ok) {
       for (int i = 0; i < MQ_COUNT; i++) sent[i] = snap.state[i];
+      sentThsLive = snap.thsLive;
       sentRssi = snap.rssiSeq;
       replay = false;
     } else {
