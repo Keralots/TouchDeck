@@ -489,7 +489,7 @@ An optional DHT22/DHT11 temperature and humidity sensor adds two readings withou
 
 **Enable.** On the **Hardware > Temperature & humidity** page turn on **Read a temperature and humidity sensor**, pick the data GPIO and the sensor model (**DHT22 / AM2302** or **DHT11**).
 
-**MQTT.** Configure the MQTT broker first on the **Home Assistant** page; the sensor rides on the existing connection. When enabled, the sensor is read every **30 s** and two values publish as Home Assistant auto-discovered sensors: **Temperature** (°C, one decimal) and **Humidity** (%, integer). Until the first successful read the entities show unknown; after four failed reads in a row (about two minutes) they go unavailable until one succeeds again. When the sensor is disabled no readings are published and the entities are removed.
+**MQTT.** Configure the MQTT broker first on the **Home Assistant** page; the sensor rides on the existing connection. When enabled, the sensor is read every **30 s** and two values publish as Home Assistant auto-discovered sensors: **Temperature** (°C, one decimal) and **Humidity** (%, integer). The entities are unavailable until the first successful read, and again after four failed reads in a row (about two minutes), until a read succeeds. When the sensor is disabled no readings are published and the entities are removed.
 
 ## Rotary encoders (Waveshare 7B)
 

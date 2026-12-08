@@ -106,7 +106,15 @@ bool discovery(PubSubClient& mqtt, const MqttSettings& cfg, const MqttSnapshot& 
     doc["unique_id"] = "touchdeck_" + s_id + "_" + OBJECTS[i];
     doc["name"] = NAMES[i];
     doc["has_entity_name"] = true;
-    doc["availability_topic"] = base + "/status";
+    if (i == MQ_TEMP || i == MQ_HUM) {
+      // Online only while the deck is and the sensor answers.
+      JsonArray avail = doc["availability"].to<JsonArray>();
+      avail.add<JsonObject>()["topic"] = base + "/status";
+      avail.add<JsonObject>()["topic"] = base + "/ths/status";
+      doc["availability_mode"] = "all";
+    } else {
+      doc["availability_topic"] = base + "/status";
+    }
     JsonObject device = doc["device"].to<JsonObject>();
     device["identifiers"].to<JsonArray>().add("touchdeck_" + s_id);
     device["name"] = snap.hostname;
@@ -172,6 +180,7 @@ void task(void*) {
   MqttSnapshot snap;
   String sent[MQ_COUNT];
   uint32_t sentRssi = 0;
+  bool sentThsLive = false;
   uint32_t generation = 0, version = 0, retryAt = 0, backoff = 5000;
   bool replay = true, configs = true, wasConnected = false;
   const String base = "touchdeck/" + s_id;
@@ -300,7 +309,7 @@ void task(void*) {
     if (ok) configs = false;
     for (int i = 0; i < MQ_COUNT && ok; i++) {
       if (i == MQ_MESSAGE || i == MQ_RESTART || (i == MQ_LED && !snap.led) ||
-          ((i == MQ_TEMP || i == MQ_HUM) && !snap.ths)) continue;
+          ((i == MQ_TEMP || i == MQ_HUM) && !snap.thsLive)) continue;
       if (replay || snap.state[i] != sent[i] || (i == MQ_RSSI && snap.rssiSeq != sentRssi)) {
         const String topic = base + "/" + OBJECTS[i] + "/state";
         const String& value = snap.state[i];
@@ -308,8 +317,13 @@ void task(void*) {
         if (ok) ok = mqtt.write((const uint8_t*)value.c_str(), value.length()) == value.length() && mqtt.endPublish();
       }
     }
+    if (ok && snap.ths && (replay || snap.thsLive != sentThsLive)) {
+      const String topic = base + "/ths/status";
+      ok = mqtt.publish(topic.c_str(), snap.thsLive ? "online" : "offline", true);
+    }
     if (ok) {
       for (int i = 0; i < MQ_COUNT; i++) sent[i] = snap.state[i];
+      sentThsLive = snap.thsLive;
       sentRssi = snap.rssiSeq;
       replay = false;
     } else {

@@ -17,7 +17,6 @@
 #include "led.h"
 #include "haptic.h"
 #include "deck_tof.h"
-
 #include "deck_ths.h"
 #include "encoder.h"
 #include "audio.h"
@@ -66,7 +65,6 @@ void setup() {
   initLed();
   initHaptic();
   tofBegin();
-
   thsBegin();
 #if BOARD_HAS_ENCODER
   initEncoders();

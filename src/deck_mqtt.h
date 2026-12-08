@@ -28,7 +28,8 @@ struct MqttSnapshot {
   std::vector<String> pages;
   String hostname, ip;
   bool led = false;
-  bool ths = false;  // optional temperature/humidity sensor enabled (deck_ths)
+  bool ths = false;      // optional temperature/humidity sensor enabled (deck_ths)
+  bool thsLive = false;  // it has a reading and still answers
   uint32_t rssiSeq = 0;
 };
 // UI bridge, called only by mqttTick after the compositor releases LVGL.

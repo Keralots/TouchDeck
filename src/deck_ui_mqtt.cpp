@@ -64,18 +64,12 @@ void mqttUiSnapshot(MqttSnapshot& out) {
   out.state[MQ_TOUCH] = touch && millis() - touch < 60000 ? "ON" : "OFF";
   out.led = ledSettings.enabled && ledPinValid();
   out.state[MQ_LED] = String("{\"state\":\"") + (ledHaLevel() == 0 ? "OFF" : "ON") + "\",\"brightness\":" + ledDayLevel() + "}";
-  // Optional DHT temperature/humidity sensor (deck_ths); empty until the first successful read.
+  // Optional DHT sensor (deck_ths): no reading yet or a dead sensor goes out as unavailable.
   out.ths = tempHumSettings.enabled;
-  // Once a reading exists, or once enough reads have failed even before one did: a deck
-  // that boots onto a dead sensor must not keep the retained value alive forever.
-  if (out.ths && (thsReady() || thsStale())) {
-    if (thsStale()) {  // the sensor stopped answering: HA shows unavailable until a read works again
-      out.state[MQ_TEMP] = "unavailable";
-      out.state[MQ_HUM] = "unavailable";
-    } else {
-      out.state[MQ_TEMP] = String(thsTempC(), 1);   // one decimal, e.g. "23.4"
-      out.state[MQ_HUM] = String(thsHum(), 0);      // integer, e.g. "48"
-    }
+  out.thsLive = out.ths && thsReady() && !thsStale();
+  if (out.thsLive) {
+    out.state[MQ_TEMP] = String(thsTempC(), 1);
+    out.state[MQ_HUM] = String(thsHum(), 0);
   }
 }
 
