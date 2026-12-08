@@ -104,6 +104,7 @@ JpegResult swDecode(uint8_t* file, size_t len, int fullW, int fullH, int minW, i
     // 16-bit pixels whatever the type in JPEGDEC 1.8.5, so it gets 8-bit gray.
     s->gray = s->dec.getBpp() == 8;
     s->dec.setPixelType(s->gray ? EIGHT_BIT_GRAYSCALE : RGB8888);
+    if (s->gray) s->dec.setMaxOutputSize(128);  // 4x4 MCUs at 1/2 scale: 2048 px, the rgb buffer
     s->dec.setUserPointer(s);
     if (!sink.begin(sink.ctx, s->w, s->h, 16)) r = JPEG_NO_MEMORY;
     else if (s->dec.decode(0, 0, div)) r = JPEG_OK;
