@@ -140,6 +140,7 @@ struct FrameTileRun {
 // Tiles leave one after another over the still page background, then the
 // background fades to the picture (reversed when waking).
 constexpr uint32_t FRAME_TILE_MS = 300, FRAME_FADE_MS = 500, FRAME_STEP_MS = 40;
+constexpr int FRAME_CLOCK_MAX_W = 400;
 struct FrameScene {
   Src base, picture, page;
   const FrameRect* rects = nullptr;
@@ -148,10 +149,12 @@ struct FrameScene {
   uint16_t tileMs = FRAME_TILE_MS, stepMs = FRAME_STEP_MS;  // one tile's animation, the most between two
   bool waking = false;
   bool clockFade = true;
-  // Optional ARGB8888 clock patch, captured by the loop before the animation.
+  // Optional ARGB8888 clock patch, captured by the loop before the animation,
+  // over a black scrim: clockKeep per column, 255 = none.
   const uint32_t* clock = nullptr;
   uint16_t clockStride = 0;
-  FrameRect clockRect = {};
+  FrameRect clockRect = {};  // w <= FRAME_CLOCK_MAX_W
+  const uint8_t* clockKeep = nullptr;
 };
 inline uint32_t frameTileStep(int count, uint32_t stepMs = FRAME_STEP_MS) {
   return count > 1 ? (480 / (count - 1) < stepMs ? 480 / (count - 1) : stepMs) : 0;

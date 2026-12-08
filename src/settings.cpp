@@ -386,6 +386,9 @@ void loadSettings() {
   presenceSettings.frameEvery = prefs.getUChar("pfevery", 5);
   if (!validFrameEvery(presenceSettings.frameEvery)) presenceSettings.frameEvery = 5;
   presenceSettings.frameClock = prefs.getBool("pfclock", true);
+  presenceSettings.frameCorner = min<uint8_t>(prefs.getUChar("pfcorner", 0), 3);
+  presenceSettings.frameLarge = prefs.getBool("pflarge", false);
+  presenceSettings.frameWeather = prefs.getBool("pfwx", false);
   presenceSettings.frameAnim = prefs.getBool("pfanim", true);
   presenceSettings.frameSource = min<uint8_t>(prefs.getUChar("pfsrc", 0), 4);
   presenceSettings.wakePage = prefs.getString("pwake", "");
@@ -530,6 +533,9 @@ void saveSettings() {
   prefs.putBool("pframe", presenceSettings.frame);
   prefs.putUChar("pfevery", presenceSettings.frameEvery);
   prefs.putBool("pfclock", presenceSettings.frameClock);
+  prefs.putUChar("pfcorner", presenceSettings.frameCorner);
+  prefs.putBool("pflarge", presenceSettings.frameLarge);
+  prefs.putBool("pfwx", presenceSettings.frameWeather);
   prefs.putBool("pfanim", presenceSettings.frameAnim);
   prefs.putUChar("pfsrc", presenceSettings.frameSource);
   prefs.putString("pwake", presenceSettings.wakePage);

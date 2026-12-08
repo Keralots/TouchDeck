@@ -159,12 +159,6 @@ inline uint16_t wallDither565(int r, int g, int b, int x, int y) {
   return (uint16_t)(r5 << 11 | g6 << 5 | b5);
 }
 
-// Photo frame clock box: a black scrim from FRAME_SCRIM_A at the left edge to 0 at the right.
-constexpr int FRAME_CLOCK_W = 220, FRAME_CLOCK_H = 64, FRAME_SCRIM_A = 160;
-inline uint32_t frameScrimKeep(int col, uint32_t fade256) {
-  return 255 - (uint32_t)(FRAME_SCRIM_A * (FRAME_CLOCK_W - 1 - col)) * fade256 / ((FRAME_CLOCK_W - 1) * 256);
-}
-
 // Box pixel at screen (x, y): photo c (RGB565) kept by keep/255 under the text
 // patch argb at ta/255, dithered like wallDither565 (plain RGB565 shows bands).
 // Sums are in 1/65025 of a level, so keep 255 with no text returns c unchanged.

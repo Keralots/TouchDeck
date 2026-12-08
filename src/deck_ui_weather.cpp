@@ -643,6 +643,40 @@ static void paint(const Ink& k, WxRt& w, const TileDef& def, int wd, int h) {
 
 static bool wxFresh(const WeatherData& d) { return d.valid && millis() - d.fetchedMs < WX_STALE_MS; }
 
+bool wxNowIcon(lv_draw_buf_t* icon, char* temp, size_t n) {
+  WeatherData d;
+  weatherGet(d);
+  if (!wxFresh(d)) return false;
+  const int s = icon->header.w;
+  uint8_t* a8 = (uint8_t*)heap_caps_calloc(WX_LAYERS, s * s, MALLOC_CAP_SPIRAM);
+  if (!a8) return false;
+  Cv c[WX_LAYERS];
+  uint32_t color[WX_LAYERS] = {};
+  for (int l = 0; l < WX_LAYERS; l++) c[l] = {a8 + l * s * s, s, s, s, s, s, -1, -1};
+  const WeatherKind kind = weatherKind(d.code);
+  wxIcon(c, color, kind, d.day, 0, true, false);
+  // Layers in order, "over" with straight alpha.
+  for (int y = 0; y < s; y++) {
+    uint32_t* out = (uint32_t*)(icon->data + y * icon->header.stride);
+    for (int x = 0; x < s; x++) {
+      uint32_t r = 0, g = 0, b = 0, a = 0;
+      for (int l = 0; l < wxLayers(kind); l++) {
+        const uint32_t la = a8[l * s * s + y * s + x];
+        if (!la) continue;
+        const uint32_t keep = a * (255 - la) / 255, na = la + keep;
+        r = ((color[l] >> 16 & 255) * la + r * keep) / na;
+        g = ((color[l] >> 8 & 255) * la + g * keep) / na;
+        b = ((color[l] & 255) * la + b * keep) / na;
+        a = na;
+      }
+      out[x] = a << 24 | r << 16 | g << 8 | b;
+    }
+  }
+  free(a8);
+  nowText(d.temp, true, temp, n);
+  return true;
+}
+
 void makeWeatherContent(TileRt& r, lv_obj_t* t) {
   r.wx = (WxRt*)lv_malloc_zeroed(sizeof(WxRt));
   if (r.wx) {
@@ -780,6 +814,7 @@ void wxSync() {
   bool wanted = false;
   for (const PageDef& p : s_cfg.pages)
     for (const TileDef& t : p.tiles) wanted |= t.type == TILE_WEATHER;
+  wanted |= wxFrameWanted();
   weatherConfigure(wanted, s_cfg.weatherLat, s_cfg.weatherLon, s_cfg.weatherImperial);
 }
 

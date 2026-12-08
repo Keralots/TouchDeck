@@ -1842,6 +1842,11 @@ void deckTick() {
   mediaArtTick();
   playerTick();
   pcVolumeTick();
+  static bool frameWx = false;
+  if (frameWx != wxFrameWanted()) {
+    frameWx = !frameWx;
+    wxSync();
+  }
   weatherTick();
   lap(PP_MEDIA);
   s_animDrewPass = false;

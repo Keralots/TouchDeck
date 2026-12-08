@@ -15,11 +15,19 @@ FrameRect* s_rects = nullptr;
 FrameTileRun* s_runs = nullptr;
 uint16_t s_rectCount = 0;
 int s_width = 0, s_height = 0;
-lv_obj_t *s_root = nullptr, *s_clockBox = nullptr, *s_clockTime = nullptr, *s_clockDate = nullptr;
+lv_obj_t *s_root = nullptr, *s_clockBox = nullptr, *s_clockTime = nullptr, *s_clockAmPm = nullptr,
+         *s_clockDate = nullptr, *s_wxImg = nullptr, *s_wxTemp = nullptr;
 lv_image_dsc_t s_pictureDsc = {}, s_boxDsc = {};
 lv_draw_buf_t s_clockBuf = {};
 uint32_t* s_clockPixels = nullptr;
 uint16_t* s_boxPixels = nullptr;  // the clock box background: picture under the scrim
+constexpr int FRAME_SCRIM_A = 160;  // the scrim's alpha at the screen edge, 0 at the far side
+FrameRect s_box = {};
+uint8_t s_boxKeep[FRAME_CLOCK_MAX_W];  // per column, 255 = the picture as it is
+uint32_t s_boxSig = UINT32_MAX;        // settings the box was laid out for
+lv_draw_buf_t* s_wxIcon = nullptr;
+uint32_t s_wxCheck = 0, s_wxSerial = 0;
+bool s_wxShown = false;
 uint32_t s_changed = 0, s_clockCheck = 0, s_retry = 0, s_epoch = 0, s_galleryCheck = 0, s_wakeWait = 0;
 bool s_bench = false, s_tried = false, s_nextNow = false, s_night = false;
 uint8_t s_source = 0;
@@ -158,49 +166,147 @@ void pollPicture() {
 
 Src source(const uint16_t* pixels) { return {pixels, (uint16_t)s_width, true, (uint16_t)s_height}; }
 
-void updateClock(bool force) {
-  if (!s_clockBox) return;
-  showObj(s_clockBox, presenceSettings.frameClock && !s_pageMode);
-  if (!force && millis() - s_clockCheck < 1000) return;
-  s_clockCheck = millis();
-  const time_t epoch = time(nullptr);
-  char clock[16] = "--:--", date[32] = "";
-  if (epoch >= 1609459200) {
-    struct tm lt;
-    localtime_r(&epoch, &lt);
-    if (netSettings.use24h) snprintf(clock, sizeof(clock), "%02d:%02d", lt.tm_hour, lt.tm_min);
-    else snprintf(clock, sizeof(clock), "%d:%02d %s", (lt.tm_hour + 11) % 12 + 1, lt.tm_min,
-                  lt.tm_hour < 12 ? "AM" : "PM");
-    langFormatDate(date, sizeof(date), lt, false);
-  }
-  setText(s_clockTime, clock);
-  setText(s_clockDate, date);
-}
+// The clock box layout: fonts and rows from the settings, sizes worked out by layoutBox.
+struct BoxLayout {
+  bool large, right, weather;
+  const lv_font_t *time, *small;
+  int pad, timeY, dateY, wxY, icon;
+};
+BoxLayout s_lay = {};
 
-int clockY() { return s_height - 78; }
+int wxIconSize() { return presenceSettings.frameLarge ? 28 : 20; }
+
+// Labels placed from the side the box hugs (right corners: right-aligned).
+void placeBox() {
+  const BoxLayout& L = s_lay;
+  auto at = [&](lv_obj_t* o, int w, int x, int y) { lv_obj_set_pos(o, L.right ? s_box.w - L.pad - w + x : L.pad + x, y); };
+  const int tw = textW(lv_label_get_text(s_clockTime), L.time);
+  const bool ampm = !lv_obj_has_flag(s_clockAmPm, LV_OBJ_FLAG_HIDDEN);
+  const int aw = ampm ? 6 + textW(lv_label_get_text(s_clockAmPm), L.small) : 0;
+  at(s_clockTime, tw + aw, 0, L.timeY);
+  // AM/PM on the digits' baseline.
+  at(s_clockAmPm, tw + aw, tw + 6,
+     L.timeY + (lineH(L.time) - L.time->base_line) - (lineH(L.small) - L.small->base_line));
+  at(s_clockDate, textW(lv_label_get_text(s_clockDate), L.small), 0, L.dateY);
+  if (!L.weather) return;
+  const int sw = L.icon + 6 + textW(lv_label_get_text(s_wxTemp), L.small);
+  const int row = std::max(L.icon, lineH(L.small));
+  at(s_wxImg, sw, 0, L.wxY + (row - L.icon) / 2);
+  at(s_wxTemp, sw, L.icon + 6, L.wxY + (row - lineH(L.small)) / 2);
+}
 
 // The box background baked from the picture: an LVGL gradient over RGB565 shows bands.
 void bakeClockBox() {
-  if (!s_clockBox || !s_picture) return;
-  if (!s_boxPixels) s_boxPixels = (uint16_t*)heap_caps_malloc(FRAME_CLOCK_W * FRAME_CLOCK_H * 2, MALLOC_CAP_SPIRAM);
-  if (!s_boxPixels) return;
-  for (int y = 0; y < FRAME_CLOCK_H; y++) {
-    const int sy = clockY() + y;
-    const uint16_t* src = s_picture + sy * s_width + 12;
-    uint16_t* dst = s_boxPixels + y * FRAME_CLOCK_W;
-    for (int x = 0; x < FRAME_CLOCK_W; x++) dst[x] = frameClockPixel(src[x], frameScrimKeep(x, 256), 0, 0, 12 + x, sy);
+  if (!s_clockBox || !s_picture || !s_boxPixels) return;
+  for (int y = 0; y < s_box.h; y++) {
+    const int sy = s_box.y + y;
+    const uint16_t* src = s_picture + sy * s_width + s_box.x;
+    uint16_t* dst = s_boxPixels + y * s_box.w;
+    for (int x = 0; x < s_box.w; x++) dst[x] = frameClockPixel(src[x], s_boxKeep[x], 0, 0, s_box.x + x, sy);
   }
   lv_image_cache_drop(&s_boxDsc);
   s_boxDsc = {};
   s_boxDsc.header.magic = LV_IMAGE_HEADER_MAGIC;
   s_boxDsc.header.cf = LV_COLOR_FORMAT_RGB565;
-  s_boxDsc.header.w = FRAME_CLOCK_W;
-  s_boxDsc.header.h = FRAME_CLOCK_H;
-  s_boxDsc.header.stride = FRAME_CLOCK_W * 2;
-  s_boxDsc.data_size = FRAME_CLOCK_W * FRAME_CLOCK_H * 2;
+  s_boxDsc.header.w = s_box.w;
+  s_boxDsc.header.h = s_box.h;
+  s_boxDsc.header.stride = s_box.w * 2;
+  s_boxDsc.data_size = s_box.w * s_box.h * 2;
   s_boxDsc.data = (const uint8_t*)s_boxPixels;
   lv_obj_set_style_bg_image_src(s_clockBox, &s_boxDsc, 0);
   lv_obj_invalidate(s_clockBox);
+}
+
+// Box size, place and scrim from the settings; rebakes when any of them changed.
+void layoutBox(bool weather) {
+  const bool large = presenceSettings.frameLarge, ampm = large && !netSettings.use24h;
+  const uint8_t corner = presenceSettings.frameCorner & 3;
+  const uint32_t sig = corner | large << 2 | weather << 3 | ampm << 4;
+  if (sig == s_boxSig) return;
+  s_boxSig = sig;
+  BoxLayout& L = s_lay;
+  L = {large, (corner & 1) != 0, weather, large ? &deck_font_clock_56 : &deck_font_20,
+       large ? &deck_font_20 : &deck_font_14, large ? 14 : 10, large ? 12 : 6, 0, 0, wxIconSize()};
+  L.dateY = L.timeY + lineH(L.time) + (large ? 8 : 6);
+  int h = L.dateY + lineH(L.small);
+  if (weather) {
+    L.wxY = h + (large ? 6 : 4);
+    h = L.wxY + std::max(L.icon, lineH(L.small));
+  }
+  h += large ? 12 : 7;
+  const int w = std::min({large ? 320 : 220, s_width - 24, FRAME_CLOCK_MAX_W});
+  s_box = {(int16_t)((corner & 1) ? s_width - 12 - w : 12), (int16_t)((corner & 2) ? 14 : s_height - 14 - h),
+           (int16_t)w, (int16_t)h};
+  for (int x = 0; x < w; x++) {
+    const int from = L.right ? x : w - 1 - x;  // dark at the screen edge
+    s_boxKeep[x] = (uint8_t)(255 - FRAME_SCRIM_A * from / (w - 1));
+  }
+  setFont(s_clockTime, L.time);
+  setFont(s_clockAmPm, L.small);
+  setFont(s_clockDate, L.small);
+  setFont(s_wxTemp, L.small);
+  showObj(s_clockAmPm, ampm);
+  showObj(s_wxImg, weather);
+  showObj(s_wxTemp, weather);
+  lv_obj_set_pos(s_clockBox, s_box.x, s_box.y);
+  lv_obj_set_size(s_clockBox, s_box.w, s_box.h);
+  lv_image_cache_drop(&s_boxDsc);
+  free(s_boxPixels);
+  s_boxPixels = (uint16_t*)heap_caps_malloc(s_box.w * s_box.h * 2, MALLOC_CAP_SPIRAM);
+  bakeClockBox();
+}
+
+// Weather row: true while it has something to show.
+bool updateWeather() {
+  if (!presenceSettings.frameWeather) return false;
+  const uint32_t serial = weatherSerial();
+  const int size = wxIconSize();
+  const bool resized = s_wxIcon && (int)s_wxIcon->header.w != size;
+  if (!resized && s_wxCheck && serial == s_wxSerial && millis() - s_wxCheck < 60000) return s_wxShown;
+  s_wxCheck = millis() | 1;
+  s_wxSerial = serial;
+  if (resized) {
+    lv_image_set_src(s_wxImg, nullptr);
+    lv_draw_buf_destroy(s_wxIcon);
+    s_wxIcon = nullptr;
+  }
+  if (!s_wxIcon) s_wxIcon = lv_draw_buf_create(size, size, LV_COLOR_FORMAT_ARGB8888, LV_STRIDE_AUTO);
+  char temp[16];
+  s_wxShown = s_wxIcon && wxNowIcon(s_wxIcon, temp, sizeof(temp));
+  if (s_wxShown) {
+    lv_image_cache_drop(s_wxIcon);
+    lv_image_set_src(s_wxImg, s_wxIcon);
+    lv_obj_invalidate(s_wxImg);
+    setText(s_wxTemp, temp);
+  }
+  return s_wxShown;
+}
+
+void updateClock(bool force) {
+  if (!s_clockBox) return;
+  showObj(s_clockBox, presenceSettings.frameClock && !s_pageMode);
+  if (!force && millis() - s_clockCheck < 1000) return;
+  s_clockCheck = millis();
+  const bool large = presenceSettings.frameLarge;
+  const time_t epoch = time(nullptr);
+  // The large digits font has no letters or dash: AM/PM is a label of its own.
+  char clock[16], ampm[4] = "", date[32] = "";
+  strlcpy(clock, large ? ":" : "--:--", sizeof(clock));
+  if (epoch >= 1609459200) {
+    struct tm lt;
+    localtime_r(&epoch, &lt);
+    if (netSettings.use24h) snprintf(clock, sizeof(clock), "%02d:%02d", lt.tm_hour, lt.tm_min);
+    else {
+      strlcpy(ampm, lt.tm_hour < 12 ? "AM" : "PM", sizeof(ampm));
+      snprintf(clock, sizeof(clock), large ? "%d:%02d" : "%d:%02d %s", (lt.tm_hour + 11) % 12 + 1, lt.tm_min, ampm);
+    }
+    langFormatDate(date, sizeof(date), lt, false);
+  }
+  setText(s_clockTime, clock);
+  setText(s_clockAmPm, ampm);
+  setText(s_clockDate, date);
+  layoutBox(updateWeather());
+  placeBox();
 }
 
 void installPicture() {
@@ -228,17 +334,14 @@ void makeScreen() {
   s_clockBox = lv_obj_create(s_root);
   lv_obj_remove_style_all(s_clockBox);
   lv_obj_remove_flag(s_clockBox, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_pos(s_clockBox, 12, clockY());
-  lv_obj_set_size(s_clockBox, FRAME_CLOCK_W, FRAME_CLOCK_H);
-  bakeClockBox();
-  s_clockTime = lv_label_create(s_clockBox);
-  lv_obj_set_pos(s_clockTime, 10, 6);
-  lv_obj_set_style_text_color(s_clockTime, lv_color_white(), 0);
-  lv_obj_set_style_text_font(s_clockTime, &deck_font_20, 0);
-  s_clockDate = lv_label_create(s_clockBox);
-  lv_obj_set_pos(s_clockDate, 10, 38);
-  lv_obj_set_style_text_color(s_clockDate, lv_color_white(), 0);
-  lv_obj_set_style_text_font(s_clockDate, &deck_font_14, 0);
+  for (lv_obj_t** l : {&s_clockTime, &s_clockAmPm, &s_clockDate, &s_wxTemp}) {
+    *l = lv_label_create(s_clockBox);
+    lv_label_set_text(*l, "");
+    lv_obj_set_style_text_color(*l, lv_color_white(), 0);
+  }
+  s_wxImg = lv_image_create(s_clockBox);
+  s_boxSig = UINT32_MAX;
+  s_wxCheck = 0;
   updateClock(true);
 }
 
@@ -299,12 +402,12 @@ void startAnimation(FrameState state) {
   updateClock(true);
   free(s_clockPixels);
   s_clockPixels = presenceSettings.frameClock && !s_pageMode ?
-      (uint32_t*)heap_caps_aligned_alloc(64, FRAME_CLOCK_W * FRAME_CLOCK_H * 4, MALLOC_CAP_SPIRAM) : nullptr;
+      (uint32_t*)heap_caps_aligned_alloc(64, s_box.w * s_box.h * 4, MALLOC_CAP_SPIRAM) : nullptr;
   // The text only: the compositor draws the scrim over the moving picture.
   lv_obj_set_style_bg_image_opa(s_clockBox, LV_OPA_TRANSP, 0);
   if (s_clockPixels &&
-      (lv_draw_buf_init(&s_clockBuf, FRAME_CLOCK_W, FRAME_CLOCK_H, LV_COLOR_FORMAT_ARGB8888, FRAME_CLOCK_W * 4,
-                        s_clockPixels, FRAME_CLOCK_W * FRAME_CLOCK_H * 4) != LV_RESULT_OK ||
+      (lv_draw_buf_init(&s_clockBuf, s_box.w, s_box.h, LV_COLOR_FORMAT_ARGB8888, s_box.w * 4,
+                        s_clockPixels, s_box.w * s_box.h * 4) != LV_RESULT_OK ||
        lv_snapshot_take_to_draw_buf(s_clockBox, LV_COLOR_FORMAT_ARGB8888, &s_clockBuf) != LV_RESULT_OK)) {
     free(s_clockPixels);
     s_clockPixels = nullptr;
@@ -326,7 +429,8 @@ void startAnimation(FrameState state) {
   if (s_clockPixels) {
     scene.clock = s_clockPixels;
     scene.clockStride = s_clockBuf.header.stride / 4;
-    scene.clockRect = {12, (int16_t)clockY(), FRAME_CLOCK_W, FRAME_CLOCK_H};
+    scene.clockRect = s_box;
+    scene.clockKeep = s_boxKeep;
   }
   const uint32_t duration = s_trans ? frameTilesMs(s_rectCount, TRANS_TILE_MS, TRANS_STEP_MS) + TRANS_FADE_MS :
                             state == FRAME_CHANGE ? 1000 : presenceSettings.frameAnim ?
@@ -451,7 +555,9 @@ void release() {
     lv_obj_delete(s_root);
     wallRestartTimer();  // else an overdue Glass change follows the wake
   }
-  s_root = s_clockBox = s_clockTime = s_clockDate = nullptr;
+  s_root = s_clockBox = s_clockTime = s_clockAmPm = s_clockDate = s_wxImg = s_wxTemp = nullptr;
+  if (s_wxIcon) lv_draw_buf_destroy(s_wxIcon);
+  s_wxIcon = nullptr;
   lv_image_cache_drop(&s_pictureDsc);
   lv_image_cache_drop(&s_boxDsc);
   free(s_clockPixels);

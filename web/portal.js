@@ -231,6 +231,11 @@
     $("nightHourFields").classList.toggle("hidden", !on || $("nightBy").value !== "1");
   }
   $("nightWall").addEventListener("change", updateNightWallFields);
+  function updateFrameClockFields() {
+    const off = !$("frameClock").checked;
+    ["frameCorner", "frameSize", "frameWeather"].forEach((id) => ($(id).disabled = off));
+  }
+  $("frameClock").addEventListener("change", updateFrameClockFields);
   $("nightBy").addEventListener("change", updateNightWallFields);
   function updateNightFields() {
     $("nightScheduleFields").classList.toggle("hidden", !$("nightEnabled").checked);
@@ -820,6 +825,10 @@
     setVal("frameEvery", p.frameEvery || 5);
     setVal("frameSource", p.frameSource || 0);
     setCheck("frameClock", p.frameClock !== false);
+    setVal("frameCorner", p.frameCorner || 0);
+    setVal("frameSize", p.frameLarge ? 1 : 0);
+    setCheck("frameWeather", !!p.frameWeather);
+    updateFrameClockFields();
     setCheck("frameAnim", p.frameAnim !== false);
     setVal("sleepDim", p.dim || 10);
     setCheck("sleepPageDim", !p.frame && p.page && p.dim > 0);

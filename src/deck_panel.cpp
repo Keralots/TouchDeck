@@ -255,7 +255,7 @@ inline void shadeAny(uint16_t* d, int step, const uint16_t* s, int n, bool swap,
 struct FramePrep {
   uint32_t photo5, clock8;
   int count;
-  uint8_t clockKeep[FRAME_CLOCK_W];
+  uint8_t clockKeep[FRAME_CLOCK_MAX_W];
 };
 FramePrep s_fp;
 
@@ -270,7 +270,8 @@ void prepFrame(const Frame& f) {
   const uint32_t photo = sc.waking ? 256 - progress : progress;
   s_fp.photo5 = (photo + 4) >> 3;
   s_fp.clock8 = sc.clockFade ? photo : 256;
-  for (int i = 0; i < FRAME_CLOCK_W; i++) s_fp.clockKeep[i] = (uint8_t)frameScrimKeep(i, s_fp.clock8);
+  for (int i = 0; sc.clock && i < sc.clockRect.w; i++)
+    s_fp.clockKeep[i] = (uint8_t)(255 - ((255 - sc.clockKeep[i]) * s_fp.clock8 >> 8));
   s_fp.count = 0;
   for (int i = 0; i < sc.count && sc.runs; i++) {
     const FrameRect& r = sc.rects[i];

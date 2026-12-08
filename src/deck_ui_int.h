@@ -635,6 +635,10 @@ void wxTick();
 // deck_ui_live.cpp
 void liveTick();
 void wxSync();
+// The weather now as a still icon (ARGB8888, square) and its temperature; false without fresh data.
+bool wxNowIcon(lv_draw_buf_t* icon, char* temp, size_t n);
+// The photo frame shows the weather; the loop calls wxSync when this flips.
+inline bool wxFrameWanted() { return presenceSettings.frame && presenceSettings.frameClock && presenceSettings.frameWeather; }
 
 // deck_ui_printer.cpp
 void readPrinters();

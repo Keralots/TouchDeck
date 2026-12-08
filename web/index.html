@@ -954,6 +954,39 @@
                         ><input type="checkbox" id="frameClock" name="frameClock" checked /><span class="check-box"></span
                         ><span class="check-text"><strong>Show clock and date</strong></span></label
                       >
+                      <div class="grid-2" id="frameClockFields">
+                        <div class="field">
+                          <label class="field-label" for="frameCorner">Clock position</label>
+                          <div class="select-wrap">
+                            <select id="frameCorner" name="frameCorner">
+                              <option value="0">Bottom left</option>
+                              <option value="1">Bottom right</option>
+                              <option value="2">Top left</option>
+                              <option value="3">Top right</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div class="field">
+                          <label class="field-label" for="frameSize">Clock size</label>
+                          <div class="select-wrap">
+                            <select id="frameSize" name="frameSize">
+                              <option value="0">Normal</option>
+                              <option value="1">Large</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <label class="check-row standalone"
+                        ><input type="checkbox" id="frameWeather" name="frameWeather" /><span class="check-box"></span
+                        ><span class="check-text"
+                          ><strong>Show weather under the date</strong
+                          ><span class="ct-hint" data-tip
+                            >The weather now, for the deck's weather place: set it in
+                            <a href="#" data-page="deck">Pages &amp; tiles</a> on any Weather tile, under More
+                            options, Place and look. Nothing shows until a place is set.</span
+                          ></span
+                        ></label
+                      >
                       <label class="check-row standalone"
                         ><input type="checkbox" id="frameAnim" name="frameAnim" checked /><span class="check-box"></span
                         ><span class="check-text"><strong>Animate tiles</strong></span></label

@@ -80,6 +80,9 @@ struct PresenceSettings {
   uint8_t frameEvery = 5;
   uint8_t frameSource = 0;  // 0 = as the wallpaper, else wallSource + 1
   bool frameClock = true;
+  uint8_t frameCorner = 0;  // the clock box: 0 bottom left, 1 bottom right, 2 top left, 3 top right
+  bool frameLarge = false;
+  bool frameWeather = false;  // weather now under the date
   bool frameAnim = true;
   bool page = false;  // asleep: a page instead (#23); frame wins when both are set
   String pageId;      // that page

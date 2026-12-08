@@ -178,6 +178,9 @@ static void presenceJson(JsonObject out) {
   out["frame"] = presenceSettings.frame;
   out["frameEvery"] = presenceSettings.frameEvery;
   out["frameClock"] = presenceSettings.frameClock;
+  out["frameCorner"] = presenceSettings.frameCorner;
+  out["frameLarge"] = presenceSettings.frameLarge;
+  out["frameWeather"] = presenceSettings.frameWeather;
   out["frameAnim"] = presenceSettings.frameAnim;
   out["frameSource"] = presenceSettings.frameSource;
   out["page"] = presenceSettings.page;
@@ -1191,6 +1194,9 @@ static void handleConfigImport() {
     if (!presence["printing"].isNull()) READ_BOOL(presence, "printing", nextPresence.printing);
     if (!presence["frame"].isNull()) READ_BOOL(presence, "frame", nextPresence.frame);
     if (!presence["frameClock"].isNull()) READ_BOOL(presence, "frameClock", nextPresence.frameClock);
+    if (!presence["frameCorner"].isNull()) READ_INT(presence, "frameCorner", 0, 3, nextPresence.frameCorner, uint8_t);
+    if (!presence["frameLarge"].isNull()) READ_BOOL(presence, "frameLarge", nextPresence.frameLarge);
+    if (!presence["frameWeather"].isNull()) READ_BOOL(presence, "frameWeather", nextPresence.frameWeather);
     if (!presence["frameAnim"].isNull()) READ_BOOL(presence, "frameAnim", nextPresence.frameAnim);
     if (!presence["frameSource"].isNull()) READ_INT(presence, "frameSource", 0, 4, nextPresence.frameSource, uint8_t);
     if (!presence["page"].isNull()) READ_BOOL(presence, "page", nextPresence.page);
@@ -1320,6 +1326,9 @@ static void handleSaveLight() {
   // The photo frame's own settings are on the Wallpapers page.
   nextPresence.frameEvery = presenceSettings.frameEvery;
   nextPresence.frameClock = presenceSettings.frameClock;
+  nextPresence.frameCorner = presenceSettings.frameCorner;
+  nextPresence.frameLarge = presenceSettings.frameLarge;
+  nextPresence.frameWeather = presenceSettings.frameWeather;
   nextPresence.frameAnim = presenceSettings.frameAnim;
   nextPresence.frameSource = presenceSettings.frameSource;
   nextPresence.wakePage = server.arg("sleepWakePage");
@@ -2068,6 +2077,10 @@ static void handleSaveWallpapers() {
     }
     presenceSettings.frameEvery = frameEvery;
     presenceSettings.frameClock = server.hasArg("frameClock");
+    if (server.hasArg("frameCorner")) presenceSettings.frameCorner = (uint8_t)clampedArg("frameCorner", 0, 0, 3);
+    if (server.hasArg("frameSize")) presenceSettings.frameLarge = server.arg("frameSize") == "1";
+    // Disabled with the clock off, so not sent: keep it then.
+    if (presenceSettings.frameClock) presenceSettings.frameWeather = server.hasArg("frameWeather");
     presenceSettings.frameAnim = server.hasArg("frameAnim");
     if (server.hasArg("frameSource")) presenceSettings.frameSource = (uint8_t)clampedArg("frameSource", 0, 0, 4);
   }
