@@ -1334,23 +1334,24 @@
     const w = deck.weather || {};
     return grp(
       "Place and look",
-      '<div class="dk-row"><input type="text" id="dkWxCity" placeholder="City name" value="' +
+      /* Every field its own grid cell: Units follows Longitude and wraps only when there is no room. */
+      '<div class="field"><label class="field-label" for="dkWxCity">Place</label><div class="dk-row" style="flex-wrap:nowrap"><input type="text" id="dkWxCity" placeholder="City name" value="' +
         esc(w.name || "") +
-        '" style="flex:1"><button type="button" class="btn" id="dkWxFind">Find</button></div>' +
-        '<div class="grid-2"><div class="field"><label class="field-label" for="dkWxLat">Latitude</label><input type="number" id="dkWxLat" step="0.0001" min="-90" max="90" value="' +
+        '" style="flex:1;min-width:0"><button type="button" class="btn" id="dkWxFind">Find</button></div></div>' +
+        '<div class="field"><label class="field-label" for="dkWxLat">Latitude</label><input type="number" id="dkWxLat" step="0.0001" min="-90" max="90" value="' +
         (w.lat || "") +
         '"></div><div class="field"><label class="field-label" for="dkWxLon">Longitude</label><input type="number" id="dkWxLon" step="0.0001" min="-180" max="180" value="' +
         (w.lon || "") +
         '"></div><div class="field"><label class="field-label" for="dkWxUnits">Units</label><select id="dkWxUnits">' +
         opt("metric", "\u00B0C, km/h", w.units !== "imperial") +
         opt("imperial", "\u00B0F, mph", w.units === "imperial") +
-        "</select></div></div>" +
+        "</select></div>" +
         '<p class="field-hint wide" id="dkWxMsg">One place for every weather tile. Forecast by Open-Meteo, no account needed.</p>' +
-        '<label class="check-row standalone"><input type="checkbox" id="dkWxAnim"' +
+        '<label class="check-row standalone" title="The icons move: sun rays, drifting clouds, falling rain and snow."><input type="checkbox" id="dkWxAnim"' +
         (t.animate === false ? "" : " checked") +
-        '><span class="check-box"></span><span class="check-text"><strong>Animated icons</strong><span class="ct-hint">The icons move: sun rays, drifting clouds, falling rain and snow.</span></span></label>' +
+        '><span class="check-box"></span><span class="check-text"><strong>Animated icons</strong></span></label>' +
         skyChecks(t, i) +
-        '<div class="grid-2"><div class="field">' +
+        '<div class="field">' +
         lbl("Forecast days", "How many of the next days the forecast shows. Fewer days get larger text and icons.") +
         '<select id="dkWxDays">' +
         opt("", "As many as fit", !t.days) +
@@ -1368,7 +1369,10 @@
           .filter(Boolean)
           .map((s) => opt("e" + s, "Turn every " + s + " s", t.flipEvery === s))
           .join("") +
-        "</select></div></div>",
+        "</select></div>" +
+        '<label class="check-row standalone" title="The day\'s high and low on one line (5\u00B0/0\u00B0) under each day, so the icons get the freed line. Columns too narrow for it keep them one under the other."><input type="checkbox" id="dkWxHiLo"' +
+        (t.hiLo === "inline" ? " checked" : "") +
+        '><span class="check-box"></span><span class="check-text"><strong>High / low on one line</strong></span></label>',
       true,
     );
   }
@@ -4515,6 +4519,11 @@
       $("dkWxAnim").onchange = () => {
         if ($("dkWxAnim").checked) delete t.animate;
         else t.animate = false;
+        setDirty(true);
+      };
+      $("dkWxHiLo").onchange = () => {
+        if ($("dkWxHiLo").checked) t.hiLo = "inline";
+        else delete t.hiLo;
         setDirty(true);
       };
       $("dkWxDays").onchange = () => {

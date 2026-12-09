@@ -573,6 +573,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           t.wxDays = days >= 2 ? (uint8_t)std::min(days, 6) : 0;
           t.wxBack = (uint16_t)constrain(tv["flipBack"] | 0, 0, 3600);
           t.wxCycle = (uint16_t)constrain(tv["flipEvery"] | 0, 0, 3600);
+          t.wxHiLo = !strcmp(tv["hiLo"] | "", "inline");
           t.sun = tv["sun"] | false;
           t.moon = tv["moon"] | false;
         }

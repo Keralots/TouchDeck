@@ -24,6 +24,7 @@ struct WxRt {
   uint32_t rain;      // colour of the rain chance
   uint8_t forecast;   // 0 days, 1 hours, 2 none; a tap flips days and hours
   uint8_t days;       // forecast days asked for, 0 = as many as fit
+  bool hiLo;          // a day's high and low on one line in columns
   uint32_t flipMs;    // the last flip, by a tap or the timer
   bool flips;         // a forecast is on the tile, so a tap has something to flip
   bool animate;
@@ -424,8 +425,17 @@ static void columns(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
   const lv_font_t* lf = wide ? &deck_font_20 : big ? &deck_font_14 : &deck_font_12;
   const lv_font_t* tf = wide ? &deck_font_20 : &deck_font_14;
   const int lh = lineH(lf), th = lineH(tf), sh = lineH(&deck_font_12);
-  const bool second = h >= lh + 20 + th + sh + 4;  // low, or the rain chance of an hour
-  const int cap = wide ? std::min(64, wd / n * 3 / 5) : big ? 44 : 34;
+  // "hiLo": "inline" (#30): "5°/0°" where every column holds it; the icon takes the freed line.
+  bool inl = w.hiLo && !s[0].hour;
+  for (int i = 0; inl && i < n; i++) {
+    char hi[12], lo[12];
+    degText(s[i].hi, hi, sizeof(hi));
+    degText(s[i].lo, lo, sizeof(lo));
+    inl = textW(hi, tf) + textW("/", tf) + textW(lo, tf) <= wd * (i + 1) / n - wd * i / n - 2;
+  }
+  const bool second = !inl && h >= lh + 20 + th + sh + 4;  // low, or the rain chance of an hour
+  const int cap0 = wide ? std::min(64, wd / n * 3 / 5) : big ? 44 : 34;
+  const int cap = inl ? std::max(cap0, std::min(64, wd / n * 4 / 5)) : cap0;
   const int icon = constrain(h - lh - th - (second ? sh : 0) - 4, 12, cap);
   const int used = lh + icon + th + (second ? sh : 0);
   const int top = y + std::max(0, (h - used) / 2), gap = std::max(0, (h - used) / 8);
@@ -438,6 +448,14 @@ static void columns(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
     yy += icon + gap;
     char t[12];
     degText(s[i].hi, t, sizeof(t));
+    if (inl) {  // the high bright, "/low" dimmed after it, centred as one
+      char lo[14] = "/";
+      degText(s[i].lo, lo + 1, sizeof(lo) - 1);
+      const int hw = textW(t, tf), lw = textW(lo, tf), tx0 = cx + (cw - hw - lw) / 2;
+      say(k, t, tf, tx0, yy, hw + 1, LV_TEXT_ALIGN_LEFT);
+      say(k, lo, tf, tx0 + hw, yy, lw + 1, LV_TEXT_ALIGN_LEFT, LV_OPA_60);
+      continue;
+    }
     say(k, t, tf, cx, yy, cw, LV_TEXT_ALIGN_CENTER);
     yy += th;
     if (!second) continue;
@@ -700,6 +718,7 @@ void makeWeatherContent(TileRt& r, lv_obj_t* t) {
   if (r.wx) {
     r.wx->forecast = r.def->wxForecast;
     r.wx->days = r.def->wxDays;
+    r.wx->hiLo = r.def->wxHiLo;
     r.wx->flipMs = millis();
     r.wx->animate = !r.def->wxStill;
     r.wx->rain = r.def->hasColor ? r.def->color : C_RAIN;
