@@ -301,9 +301,51 @@ static bool fitButtonBare(TileRt& r, int cw, int ch) {
   return true;
 }
 
+// "iconStyle": "text" (#28): no icon, the name centred in the largest font it fits,
+// the state small under it where there is room.
+static bool fitButtonText(TileRt& r, int cw, int ch) {
+  const TileDef& d = *r.def;
+  if (!d.nameCenter || tileNameless(d) || isClimateTile(r)) return false;
+  setText(r.name, tileNameText(r));
+  const char* text = tileNameText(r);
+  const lv_font_t* sf = ch >= 70 ? &deck_font_14 : &deck_font_12;
+  const bool state = d.type != TILE_ACTION || d.sub.length();
+  const int subLines = d.climateTemps == CLIMATE_TEMPS_STACKED ? 2 : 1;
+  const int subH = state && ch >= (subLines + 1) * lineH(&deck_font_12) + 4 ? subLines * lineH(sf) : 0;
+  const int tw = cw - 8;  // the label is inside the tile border, up to 4 px a side
+  const lv_font_t* f = &deck_font_12;
+  int lines = 1;
+  for (const lv_font_t* c : {&deck_font_28, &deck_font_20, &deck_font_14, &deck_font_12}) {
+    f = c;
+    lines = LV_MAX(1, linesIn(c, ch - subH));
+    if (nameFits(text, c, tw, lines) && lineH(c) <= ch - subH) break;
+  }
+  fitName(r.name, f, lines);
+  lv_obj_set_style_pad_left(r.name, 0, 0);
+  lv_obj_set_style_text_align(r.name, LV_TEXT_ALIGN_CENTER, 0);
+  lv_point_t s;
+  lv_text_get_size(&s, text, f, 0, NAME_LINE_SP, tw, LV_TEXT_FLAG_NONE);
+  const int nh = LV_MIN((int)s.y, textH(f, lines)), y = LV_MAX(0, (ch - nh - subH) / 2);
+  lv_obj_align(r.name, LV_ALIGN_TOP_MID, 0, y);
+  showObj(r.chip, false);
+  showObj(r.name, true);
+  if (subH) {
+    setFont(r.sub, sf);
+    lv_obj_set_size(r.sub, lv_pct(100), subH);
+    lv_obj_set_style_pad_left(r.sub, 0, 0);
+    lv_obj_set_style_text_align(r.sub, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(r.sub, LV_ALIGN_TOP_MID, 0, y + nh);
+  }
+  showObj(r.sub, subH > 0);
+  r.nameFont = nullptr;  // a new name refits the whole tile (setTileName)
+  r.largeFit = true;
+  return true;
+}
+
 // Action, toggle and slider: icon top left, state top right, name at the
 // bottom; a one-line row on short wide tiles; the icon alone on tiny ones.
 void fitButton(TileRt& r, int cw, int ch) {
+  if (fitButtonText(r, cw, ch)) return;
   if (fitButtonBare(r, cw, ch)) return;
   if (fitButtonLarge(r, cw, ch)) return;
   r.largeFit = false;

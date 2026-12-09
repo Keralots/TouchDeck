@@ -823,6 +823,11 @@
       : "";
   /* Icon: style and the on icon (buttons, switches, sliders, sensors). */
   function iconFields(t, i) {
+    const textOk =
+      ["action", "toggle", "slider"].includes(t.type) &&
+      t.temps !== "stacked" &&
+      !(t.presets && t.presets.length) &&
+      !(t.climate && t.climate.big && domainOf(t.entity) === "climate");
     const large =
       (t.type === "sensor" && t.style !== "chart" && !t.rows && !(isHttpSensor(t) && t.detail)) ||
       (["action", "toggle", "slider"].includes(t.type) && !(t.presets && t.presets.length) && t.temps !== "stacked");
@@ -831,6 +836,7 @@
       lbl(
         "Icon style",
         "Without a circle the icon fills its place. No icon leaves its corner empty." +
+          (textOk ? " Name only, centred puts the name in the middle of the tile, as large as it fits, with the state under it." : "") +
           (large
             ? " Large puts a big icon left of the name and the reading or state where the tile has room; on a smaller tile a button, switch or slider keeps the big icon in its corner, a sensor the normal layout."
             : ""),
@@ -841,7 +847,8 @@
       opt("", "In a circle", t.icon !== "none" && t.iconStyle !== "plain" && t.iconStyle !== "large") +
       opt("plain", "No circle", t.icon !== "none" && t.iconStyle === "plain") +
       (large || t.iconStyle === "large" ? opt("large", "Large", t.icon !== "none" && t.iconStyle === "large") : "") +
-      opt("noicon", "No icon", t.icon === "none") +
+      opt("noicon", "No icon", t.icon === "none" && t.iconStyle !== "text") +
+      (textOk || t.iconStyle === "text" ? opt("text", "Name only, centred", t.iconStyle === "text") : "") +
       "</select></div>";
     if (t.type === "toggle") {
       const cp = iconCp(t.onIcon);
@@ -2061,7 +2068,7 @@
       "</strong></span></label>";
     return grp(
       "Climate",
-      ck("big", "Big setpoint", "On a tile of about 2x2 or more: the setpoint big, with the mode, room temperature and humidity under it.") +
+      ck("big", "Big setpoint", "On a tile of about 2x2 or more: the setpoint big, with the mode, room temperature and humidity under it. A smaller tile shows the setpoint alone, large, with the mode under it where it fits.") +
         ck("tint", "Tint by mode", "With Big setpoint, on any tile size: warm for heat, blue for cool and dry, green for auto, fan and heat/cool.") +
         ck("keys", "- / + keys", "With Big setpoint: keys beside the number; taps in a row are sent as one change.") +
         ck("modes", "Mode chips", "With Big setpoint: a row of modes along the bottom of tiles of about 3x2 or more.") +
@@ -2660,7 +2667,7 @@
       (k === sel ? " sel" : "") +
       (msel.has(t) ? " msel" : "") +
       (a && a.h < 2 ? " row" : "") +
-      (a && a.h < 2 && a.w < 2 ? " ic" : "") +
+      (a && a.h < 2 && a.w < 2 && t.iconStyle !== "text" ? " ic" : "") +
       '" data-g="' +
       k +
       '"' +
@@ -4163,9 +4170,9 @@
         (x.onchange = (e) => {
           const t = p.tiles[+x.dataset.is],
             v = e.target.value;
-          if (v === "noicon") t.icon = "none";
+          if (v === "noicon" || v === "text") t.icon = "none";
           else if (t.icon === "none") delete t.icon;
-          if (v === "plain" || v === "large") t.iconStyle = v;
+          if (v === "plain" || v === "large" || v === "text") t.iconStyle = v;
           else delete t.iconStyle;
           setDirty(true);
           renderPage();
@@ -5570,6 +5577,7 @@
     const t = pages()[cur].tiles[icFor];
     if (v) t[icKey] = v;
     else delete t[icKey];
+    if (icKey === "icon" && v && v !== "none" && t.iconStyle === "text") delete t.iconStyle;
     setDirty(true);
     $("dkIcPick").classList.remove("show");
     renderPage();

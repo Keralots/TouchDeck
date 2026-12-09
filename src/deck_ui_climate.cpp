@@ -285,6 +285,7 @@ struct ClimBox {
   int avail = 0;        // height left for header / hero / secondary once the chips take theirs
   int bh = 0, chipH = 0;
   bool hero = false, pads = false, chips = false;
+  bool compact = false;  // below the hero size: the number alone, no header, keys or chips (#28)
 };
 
 static ClimBox climateBox(const TileRt& r, int nModes, bool chipRow) {
@@ -295,7 +296,11 @@ static ClimBox climateBox(const TileRt& r, int nModes, bool chipRow) {
   b.cw = w - 2 * pad;
   b.ch = h - 2 * pad;
   b.hero = b.ch >= 104 && b.cw >= 104;
-  if (!b.hero) return b;
+  if (!b.hero) {
+    b.compact = b.cw >= 56;  // the number's font decides below
+    b.avail = b.ch;
+    return b;
+  }
   const bool keysOn = r.def->climOpts & CLIM_OPT_KEYS, modesOn = r.def->climOpts & CLIM_OPT_CHIPS;
   auto padsFit = [&](int ch) {
     const int bh = constrain(ch * 2 / 5, 36, 52);  // the tall-tile pad size from fitCover
@@ -323,7 +328,10 @@ static ClimBox climateBox(const TileRt& r, int nModes, bool chipRow) {
 }
 
 // Today's rendering: the bind path's "Heat 21.5°" in sub, no hero; the mode tint stays (#28).
-static void climatePlain(TileRt& r, int cw, int ch, uint32_t tint) {
+static void climatePlain(TileRt& r, int cw, int ch, uint32_t tint, const HaEntity* e) {
+  // From the hero: sub held its mode word, the plain state text comes back.
+  if (e && !r.def->sub.length() && r.climHero && !lv_obj_has_flag(r.climHero, LV_OBJ_FLAG_HIDDEN))
+    lv_label_set_text(r.sub, climateTileText(*e, r.def->climateTemps).c_str());
   if (r.climHero) showObj(r.climHero, false);
   if (r.climDeg) showObj(r.climDeg, false);
   for (lv_obj_t* b : r.climBtns) showObj(b, false);
@@ -378,24 +386,24 @@ static void climateRender(TileRt& r, const HaEntity* given) {
 
   // Too small, a fixed "sub" line of its own, no setpoint or nothing to show big, or the
   // tile's "temps" says no temperatures at all (#18): the plain tile.
-  if (!b.hero || r.def->sub.length() || !e ||
+  if (!(b.hero || b.compact) || r.def->sub.length() || !e ||
       !(climateHasSetpoint(*e) || (climOff && isfinite(e->current))) ||
       r.def->climateTemps == CLIMATE_TEMPS_NONE) {
-    climatePlain(r, b.cw, b.ch, e && (r.def->climOpts & CLIM_OPT_TINT) ? climateTint(*e) : 0);
+    climatePlain(r, b.cw, b.ch, e && (r.def->climOpts & CLIM_OPT_TINT) ? climateTint(*e) : 0, e);
     return;
   }
 
   climateSetTint(r, (r.def->climOpts & CLIM_OPT_TINT) ? climateTint(*e) : 0);
 
-  // The name and icon on a header line, the hero number centred under it.
-  const lv_font_t* nf = &deck_font_14;
-  const int hh = LV_MAX(lineH(nf), 22);
-  const bool icon = r.def->icon != "none";
+  // The name and icon on a header line, the hero number centred under it; compact has no header.
+  const lv_font_t* nf = b.compact && b.ch < 80 ? &deck_font_12 : &deck_font_14;
+  const int hh = b.compact ? 0 : LV_MAX(lineH(nf), 22);
+  const bool icon = r.def->icon != "none" && !b.compact;
   fitName(r.name, nf, 1);
   lv_obj_set_width(r.name, icon ? b.cw - 26 : b.cw);
 
   lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, 0, 0);
-  showObj(r.name, true);
+  showObj(r.name, !b.compact);
   showObj(r.chip, icon);
   if (icon) {
     fitChip(r, 22, 0);
@@ -446,6 +454,7 @@ static void climateRender(TileRt& r, const HaEntity* given) {
                        r.def->climateTemps == CLIMATE_TEMPS_BOTH ||
                        r.def->climateTemps == CLIMATE_TEMPS_STACKED;
   bool showCur = wantCur && !climOff && isfinite(e->current), showMode = modeTxt.length() > 0;
+  if (b.compact) showHum = showCur = false;  // compact: the mode alone under the number
   char gTh[5], gDr[5];
   iconUtf8(CLIM_CP_THERMO, gTh);
   iconUtf8(CLIM_CP_DROP, gDr);
@@ -487,6 +496,21 @@ static void climateRender(TileRt& r, const HaEntity* given) {
   const int dw = textW("\xC2\xB0", &deck_font_28);
   const int roomW = b.pads ? b.cw - 2 * (b.bh + CLIM_GAP) : b.cw;
   const lv_font_t* hf = climHeroFont(num, roomW - dw, b.avail - hh - secH);
+  if (b.compact) {  // the number first: the line under it goes when both do not fit
+    const bool digitFont = hf == &deck_font_clock_56 || hf == &deck_font_clock_72;
+    if (!digitFont && (textW(num, hf) + dw > roomW || lineH(hf) > b.avail)) {
+      hf = &deck_font_20;
+      if (textW(num, hf) + textW("\xC2\xB0", hf) > roomW || lineH(hf) > b.avail) {
+        climatePlain(r, b.cw, b.ch, (r.def->climOpts & CLIM_OPT_TINT) ? climateTint(*e) : 0, e);
+        return;
+      }
+    }
+    if (lineH(hf) + secH > b.avail) {
+      nSeg = 0;
+      showMode = false;
+      secH = 0;
+    }
+  }
   // Clock fonts hold digits only, so the degree rides its own label at the top-right
   // like weather bigTemp; any other hero font carries it inline, as weather does too.
   const bool clock = hf == &deck_font_clock_56 || hf == &deck_font_clock_72;

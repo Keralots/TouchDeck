@@ -431,6 +431,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         const char* style = tv["iconStyle"] | "";
         t.iconLarge = t.type != TILE_COVER && !strcmp(style, "large");
         t.iconPlain = t.iconLarge || !strcmp(style, "plain");
+        t.nameCenter = t.type != TILE_SENSOR && t.type != TILE_COVER && !strcmp(style, "text");
         t.onIcon = (const char*)(tv["onIcon"] | "");
         t.lightIcon = tv["lightIcon"] | false;
       }

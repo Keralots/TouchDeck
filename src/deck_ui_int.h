@@ -538,6 +538,7 @@ void coverCardClose();
 std::vector<String> climateModeList(const TileDef& d, const HaEntity& e);
 bool climateModeRow(const TileDef& d, const std::vector<String>& modes);
 bool isClimateTile(const TileRt& r);  // a toggle tile bound to a climate entity
+String climateTileText(const HaEntity& e, uint8_t temps);
 void makeClimateButtons(TileRt& r, size_t idx);
 void fitClimate(TileRt& r, int cw, int ch);
 void applyClimate(TileRt& r, const HaEntity& e);

@@ -97,7 +97,8 @@
 // "color"; a plain icon while on: the text colour), "onIcon" (toggle) and
 // "lightIcon": true (the light's own colour). "iconStyle": "large" (not cover)
 // puts a big plain icon left of the name and the reading or state where the
-// tile has room. A sensor also takes "iconLevel": true (the icon takes the
+// tile has room. "iconStyle": "text" (action, toggle, slider; saved with "icon":
+// "none") centres the name in the largest font it fits, the state under it. A sensor also takes "iconLevel": true (the icon takes the
 // warn / crit colour), "iconFromHa": true (the icon takes the entity's
 // "icon_color" attribute while it has one) and "okColor" (the reading, and a
 // level icon, while thresholds are set and none is reached).
@@ -251,6 +252,7 @@ struct TileDef {
   bool noName = false;  // "label": "" (or blank): show no name instead of HA's
   bool iconPlain = false;   // "iconStyle": "plain" or "large": no circle
   bool iconLarge = false;   // "iconStyle": "large"
+  bool nameCenter = false;  // "iconStyle": "text": action, toggle, slider: no icon, the name centred
   bool iconLevel = false;   // sensor: the icon follows warn / crit
   bool iconFromHa = false;  // sensor: the icon takes the entity's "icon_color"
   bool hasOkColor = false;
