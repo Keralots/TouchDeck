@@ -2480,7 +2480,7 @@
   }
   const sizeSel = (t, i) => {
     const s = tileSize(t),
-      o = ["1x1", "1.5x1", "2x1", "3x1", "1x1.5", "1.5x1.5", "1x2", "2x2"];
+      o = ["0.5x0.5", "1x0.5", "2x0.5", "0.5x1", "1x1", "1.5x1", "2x1", "3x1", "1x1.5", "1.5x1.5", "1x2", "2x2"];
     if (!o.includes(s)) o.push(s);
     return (
       '<select data-s="' +
