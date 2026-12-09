@@ -56,19 +56,19 @@ jobs:
           sed -i -E "s/(#define[[:space:]]+FW_VERSION[[:space:]]+)\"[^\"]+\"/\1\"$VERSION\"/" include/config.h
           grep -q "\"$VERSION\"" include/config.h
 
+      # One board at a time: the next build may wipe .pio/build, and the ELFs
+      # are kept for crash decoding (builds are not reproducible).
       - name: Build both boards
-        run: python create_firmware.py "v$VERSION"
+        run: |
+          mkdir elf
+          python create_firmware.py "v$VERSION" --board s3
+          cp .pio/build/jc3248w535/firmware.elf "elf/v$VERSION-jc3248w535.elf"
+          python create_firmware.py "v$VERSION" --board p4-7b
+          cp .pio/build/ws_p4_7b/firmware.elf "elf/v$VERSION-ws_p4_7b.elf"
 
       - name: Checksums
         working-directory: release/v${{ inputs.version }}
         run: sha256sum TouchDeck-*.bin > SHA256SUMS.txt && cat SHA256SUMS.txt
-
-      # Builds are not reproducible, so the ELFs are kept for crash decoding.
-      - name: Keep the ELFs
-        run: |
-          mkdir elf
-          cp .pio/build/jc3248w535/firmware.elf "elf/v$VERSION-jc3248w535.elf"
-          cp .pio/build/ws_p4_7b/firmware.elf "elf/v$VERSION-ws_p4_7b.elf"
       - uses: actions/upload-artifact@v4
         with:
           name: elf-v${{ inputs.version }}
