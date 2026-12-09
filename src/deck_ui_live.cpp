@@ -40,6 +40,7 @@ struct Live {
   ArtLive art = {};
   std::vector<uint32_t> key;
   std::vector<lv_area_t> rects;  // page-relative areas the wallpaper may not change
+  lv_area_t head[3] = {};        // title, clock and WiFi as the mask has them
   uint8_t* mask = nullptr;       // one bit a pixel: covered
   int stride = 0;
   std::vector<Star> stars;
@@ -95,9 +96,25 @@ void addRect(lv_obj_t* o, const lv_area_t& rc) {
   if (clip(a)) L.rects.push_back(a);
 }
 
+// The top bar's labels: the clock widens over a day and the WiFi mark follows it (#28).
+void headAreas(Page& p, lv_area_t* out) {
+  lv_obj_t* objs[3] = {p.title, p.clock, p.wifi};
+  for (int i = 0; i < 3; i++) {
+    out[i] = {};
+    if (objs[i] && !lv_obj_has_flag(objs[i], LV_OBJ_FLAG_HIDDEN)) lv_obj_get_coords(objs[i], &out[i]);
+  }
+}
+
+bool headMoved(Page& p) {
+  lv_area_t now[3];
+  headAreas(p, now);
+  return memcmp(now, L.head, sizeof(now)) != 0;
+}
+
 // Tiles, frames and the top bar: everything drawn over the picture.
 bool buildMask(Page& p) {
   L.rects.clear();
+  headAreas(p, L.head);
   lv_area_t rc;
   lv_obj_get_coords(p.root, &rc);
   for (uint32_t i = 0; i < lv_obj_get_child_count(p.grid); i++) addRect(lv_obj_get_child(p.grid, i), rc);
@@ -1246,7 +1263,7 @@ void liveTick() {
   const bool photoChanged = scene == SCENE_PHOTO && PH.cfg != wallPhotoFx();
   if (L.page >= 0 && (L.page != sh.active || !stillOurs() || L.scene != scene || !ready || photoChanged)) stop();
   if (!ready) return;
-  if (L.page >= 0 && L.key != p.glassKey) {
+  if (L.page >= 0 && (L.key != p.glassKey || headMoved(p))) {
     // Tiles came or went: back to the plain picture on the new layout, then start over.
     if (!buildMask(p)) return;
     restoreAll();

@@ -360,6 +360,14 @@ void goToPage(const String& id) {
 }
 
 // Shows or hides a tiles page's top bar; the grid takes the freed height.
+// The WiFi mark sits left of the clock, which is wider in 12-hour time (#28).
+void placeWifi(Page& p) {
+  const char* t = lv_label_get_text(p.clock);
+  const int w = t && t[0] ? textW(t, lv_obj_get_style_text_font(p.clock, LV_PART_MAIN)) : 38;  // no time yet: the old place
+  lv_obj_align(p.wifi, LV_ALIGN_TOP_RIGHT, -(12 + w + 12), 8);
+  s_zonesDirty = true;
+}
+
 void layoutHeader(Page& p) {
   if (!p.grid) return;
   s_zonesDirty = true;
@@ -436,7 +444,7 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
   p.wifi = lv_label_create(p.root);
   lv_label_set_text(p.wifi, LV_SYMBOL_WIFI);
   lv_obj_set_style_text_color(p.wifi, lv_color_hex(C_DIM), 0);
-  lv_obj_align(p.wifi, LV_ALIGN_TOP_RIGHT, -62, 8);
+  placeWifi(p);
 
   // Two tracks per cell: tiles sit and span in half cells. Static descriptor
   // arrays per page (LVGL keeps the pointers).
@@ -1153,6 +1161,7 @@ void updateHeaders() {
   for (int i = 0; i < s_built; i++) {
     if (!s_pages[i].clock) continue;
     lv_label_set_text(s_pages[i].clock, buf);
+    placeWifi(s_pages[i]);
     s_pages[i].stale = true;
   }
   for (TileRt& r : s_tiles)
