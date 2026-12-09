@@ -23,6 +23,8 @@ struct WxRt {
   uint32_t serial;
   uint32_t rain;      // colour of the rain chance
   uint8_t forecast;   // 0 days, 1 hours, 2 none; a tap flips days and hours
+  uint8_t days;       // forecast days asked for, 0 = as many as fit
+  uint32_t flipMs;    // the last flip, by a tap or the timer
   bool flips;         // a forecast is on the tile, so a tap has something to flip
   bool animate;
   bool shown;         // d is fresh enough to show
@@ -385,6 +387,7 @@ static int slots(const WxRt& w, Slot* out, int room, bool minutes = false) {
     }
     return n;
   }
+  if (w.days) room = std::min(room, (int)w.days);
   for (int i = 1; i < d.nDays && n < room; i++) {
     const WeatherDay& y = d.days[i];
     Slot& s = out[n++];
@@ -410,16 +413,20 @@ static void rainText(const Ink& k, const WxRt& w, const Slot& s, const lv_font_t
 
 // Forecast as columns: label, icon, temperatures.
 static void columns(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
-  const bool big = h >= 104 && wd >= 5 * 58;
-  const lv_font_t* lf = big ? &deck_font_14 : &deck_font_12;
-  const lv_font_t* tf = &deck_font_14;
+  const bool asked = w.forecast == 0 && w.days;
+  const bool big = h >= 104 && wd >= (asked ? w.days : 5) * 58;
   const int minW = big ? 58 : 44;
   Slot s[WEATHER_HOURS];
   const int n = slots(w, s, std::min(wd / minW, (int)WEATHER_HOURS));
   if (n <= 0) return;
+  // A set day count gives the columns room for larger text and icons (#30).
+  const bool wide = asked && big && wd / n >= 80 && h >= 2 * lineH(&deck_font_20) + 40;
+  const lv_font_t* lf = wide ? &deck_font_20 : big ? &deck_font_14 : &deck_font_12;
+  const lv_font_t* tf = wide ? &deck_font_20 : &deck_font_14;
   const int lh = lineH(lf), th = lineH(tf), sh = lineH(&deck_font_12);
   const bool second = h >= lh + 20 + th + sh + 4;  // low, or the rain chance of an hour
-  const int icon = constrain(h - lh - th - (second ? sh : 0) - 4, 12, big ? 44 : 34);
+  const int cap = wide ? std::min(64, wd / n * 3 / 5) : big ? 44 : 34;
+  const int icon = constrain(h - lh - th - (second ? sh : 0) - 4, 12, cap);
   const int used = lh + icon + th + (second ? sh : 0);
   const int top = y + std::max(0, (h - used) / 2), gap = std::max(0, (h - used) / 8);
   for (int i = 0; i < n; i++) {
@@ -448,10 +455,21 @@ static void rows(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
   Slot s[WEATHER_HOURS];
   const int n = slots(w, s, std::min(h / 22, (int)WEATHER_HOURS), true);
   if (n <= 0) return;
-  const int rh = std::min(h / n, 52);
+  const bool asked = w.forecast == 0 && w.days;
+  const int rh = std::min(h / n, asked ? 72 : 52);
   const bool large = rh >= 44 && wd >= 300;
   const lv_font_t* f = large ? &deck_font_20 : rh >= 28 && wd >= 150 ? &deck_font_14 : &deck_font_12;
-  const int fh = lineH(f), lw = labelW(s[0].hour, f) + 4, icon = std::min(rh - 2, large ? 38 : 26), tw = textW("-00\xC2\xB0", f) + 2;
+  int icon = std::min(rh - 2, large ? 38 : 26);
+  if (asked) {  // a set day count: the largest text a row holds, the low on it included (#30)
+    for (const lv_font_t* c : {&deck_font_28, &deck_font_20, &deck_font_14, &deck_font_12}) {
+      const int ic = std::min(rh - 4, lineH(c) * 2);
+      if (lineH(c) + 4 > rh || labelW(false, c) + 4 + ic + 2 * (textW("-00\xC2\xB0", c) + 2) + 6 > wd) continue;
+      f = c;
+      icon = ic;
+      break;
+    }
+  }
+  const int fh = lineH(f), lw = labelW(s[0].hour, f) + 4, tw = textW("-00\xC2\xB0", f) + 2;
   const bool bar = wd >= lw + icon + 2 * tw + 60 && !s[0].hour;
   float lo = s[0].lo, hi = s[0].hi;
   for (int i = 1; i < n; i++) {
@@ -681,6 +699,8 @@ void makeWeatherContent(TileRt& r, lv_obj_t* t) {
   r.wx = (WxRt*)lv_malloc_zeroed(sizeof(WxRt));
   if (r.wx) {
     r.wx->forecast = r.def->wxForecast;
+    r.wx->days = r.def->wxDays;
+    r.wx->flipMs = millis();
     r.wx->animate = !r.def->wxStill;
     r.wx->rain = r.def->hasColor ? r.def->color : C_RAIN;
     weatherGet(r.wx->d);
@@ -753,16 +773,40 @@ void wxDrawEvent(lv_event_t* e) {
   paint(k, w, *r.def, lv_area_get_width(&a), lv_area_get_height(&a));
 }
 
+static void wxFlip(TileRt& r, uint8_t to) {
+  r.wx->forecast = to;
+  r.wx->flipMs = millis();
+  wxMeasure(r, lv_obj_get_width(r.viz), lv_obj_get_height(r.viz));
+  lv_obj_invalidate(r.viz);
+  markPageStale(r.page);
+}
+
 // A tap flips the forecast between days and hours.
 void wxTap(lv_event_t* e) {
   const size_t idx = (size_t)(uintptr_t)lv_event_get_user_data(e);
   if (idx >= s_tiles.size() || !s_tiles[idx].wx || s_ed.root) return;
   TileRt& r = s_tiles[idx];
   if (!r.wx->flips || !r.wx->shown) return;
-  r.wx->forecast = r.wx->forecast == 1 ? 0 : 1;
-  wxMeasure(r, lv_obj_get_width(r.viz), lv_obj_get_height(r.viz));
-  lv_obj_invalidate(r.viz);
-  markPageStale(r.page);
+  wxFlip(r, r.wx->forecast == 1 ? 0 : 1);
+}
+
+// The view timer (#30): back to the tile's own view a while after a tap, or days and
+// hours in turn, counted only while the tile is on screen.
+static void wxTimer(TileRt& r, bool visible) {
+  WxRt& w = *r.wx;
+  const TileDef& d = *r.def;
+  const uint32_t now = millis();
+  if (!w.flips || !w.shown || d.wxForecast == 2 || touchIsDown()) return;
+  if (s_ed.root) {  // the editor pauses both timers
+    w.flipMs = now;
+    return;
+  }
+  if (d.wxCycle) {
+    if (!visible || w.d.nDays < 2 || w.d.nHours < 2) w.flipMs = now;
+    else if (now - w.flipMs >= d.wxCycle * 1000UL) wxFlip(r, w.forecast == 1 ? 0 : 1);
+  } else if (d.wxBack && w.forecast != d.wxForecast && now - w.flipMs >= d.wxBack * 1000UL) {
+    wxFlip(r, d.wxForecast);
+  }
 }
 
 void wxTick() {
@@ -788,6 +832,7 @@ void wxTick() {
       markPageStale(r.page);
       continue;
     }
+    wxTimer(r, showing && r.page == sh.active);
     if (!showing || r.page != sh.active || !w->animate || !w->shown) continue;
     lv_area_t a;
     lv_obj_get_coords(r.viz, &a);

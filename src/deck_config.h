@@ -71,7 +71,8 @@
 //
 // "type": "weather": now, and the next days or hours when the tile has room,
 // from Open-Meteo (no key). { "type": "weather", "forecast": "days" | "hours" |
-//   "none", "animate": false, "color": "#4FA3FF" (rain chance) }.
+//   "none", "animate": false, "color": "#4FA3FF" (rain chance), "days": 2..6,
+//   "flipBack": s, "flipEvery": s }.
 // A tap flips days and hours. The place is one for the deck:
 // "weather": { "lat": 52.23, "lon": 21.01, "name": "Warsaw",
 //   "units": "metric" | "imperial" }.
@@ -297,6 +298,9 @@ struct TileDef {
   bool clockTick = false;  // TILE_CLOCK orbit: "ring": "tick"
   uint8_t wxForecast = 0;  // TILE_WEATHER: "forecast": 0 days, 1 hours, 2 none
   bool wxStill = false;    // TILE_WEATHER: "animate": false (icons at rest)
+  uint8_t wxDays = 0;      // TILE_WEATHER: "days": 2..6 forecast days, 0 = as many as fit
+  uint16_t wxBack = 0;     // TILE_WEATHER: "flipBack": s after a tap until its own view is back, 0 = stays
+  uint16_t wxCycle = 0;    // TILE_WEATHER: "flipEvery": s between days and hours, 0 = on a tap only
   bool sun = false;        // TILE_CLOCK, TILE_WEATHER: "sun": true, sunrise and sunset where there is room
   bool moon = false;       // TILE_CLOCK, TILE_WEATHER: "moon": true, the moon's phase where there is room
   std::vector<LightPreset> presets;  // toggle / slider light tiles
