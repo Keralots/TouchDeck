@@ -322,15 +322,15 @@ static ClimBox climateBox(const TileRt& r, int nModes, bool chipRow) {
   return b;
 }
 
-// Today's rendering: the bind path's "Heat 21.5°" in sub, no hero, no tint.
-static void climatePlain(TileRt& r, int cw, int ch) {
+// Today's rendering: the bind path's "Heat 21.5°" in sub, no hero; the mode tint stays (#28).
+static void climatePlain(TileRt& r, int cw, int ch, uint32_t tint) {
   if (r.climHero) showObj(r.climHero, false);
   if (r.climDeg) showObj(r.climDeg, false);
   for (lv_obj_t* b : r.climBtns) showObj(b, false);
   for (lv_obj_t* l : r.climSec) showObj(l, false);
   for (lv_obj_t* b : r.climModeBtns) showObj(b, false);
   lv_obj_set_style_text_align(r.sub, LV_TEXT_ALIGN_RIGHT, 0);
-  climateSetTint(r, 0);
+  climateSetTint(r, tint);
   fitButton(r, cw, ch);
 }
 
@@ -381,7 +381,7 @@ static void climateRender(TileRt& r, const HaEntity* given) {
   if (!b.hero || r.def->sub.length() || !e ||
       !(climateHasSetpoint(*e) || (climOff && isfinite(e->current))) ||
       r.def->climateTemps == CLIMATE_TEMPS_NONE) {
-    climatePlain(r, b.cw, b.ch);
+    climatePlain(r, b.cw, b.ch, e && (r.def->climOpts & CLIM_OPT_TINT) ? climateTint(*e) : 0);
     return;
   }
 

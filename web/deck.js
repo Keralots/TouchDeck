@@ -1342,7 +1342,26 @@
         '<label class="check-row standalone"><input type="checkbox" id="dkWxAnim"' +
         (t.animate === false ? "" : " checked") +
         '><span class="check-box"></span><span class="check-text"><strong>Animated icons</strong><span class="ct-hint">The icons move: sun rays, drifting clouds, falling rain and snow.</span></span></label>' +
-        skyChecks(t, i),
+        skyChecks(t, i) +
+        '<div class="grid-2"><div class="field">' +
+        lbl("Forecast days", "How many of the next days the forecast shows. Fewer days get larger text and icons.") +
+        '<select id="dkWxDays">' +
+        opt("", "As many as fit", !t.days) +
+        [2, 3, 4, 5, 6].map((n) => opt(String(n), n + " days", t.days === n)).join("") +
+        '</select></div><div class="field">' +
+        lbl("Days and hours", "A tap on the tile flips between the next days and the next hours. It can flip back to this tile's view after a while, or keep turning by itself.") +
+        '<select id="dkWxFlip">' +
+        opt("", "Flip on a tap", !t.flipBack && !t.flipEvery) +
+        /* A hand-set time joins the list, so the select shows what the tile does. */
+        [...new Set([10, 30, 60, t.flipEvery ? 0 : t.flipBack || 0])]
+          .filter(Boolean)
+          .map((s) => opt("b" + s, "Back after " + s + " s", !t.flipEvery && t.flipBack === s))
+          .join("") +
+        [...new Set([10, 30, 60, t.flipEvery || 0])]
+          .filter(Boolean)
+          .map((s) => opt("e" + s, "Turn every " + s + " s", t.flipEvery === s))
+          .join("") +
+        "</select></div></div>",
       true,
     );
   }
@@ -2043,7 +2062,7 @@
     return grp(
       "Climate",
       ck("big", "Big setpoint", "On a tile of about 2x2 or more: the setpoint big, with the mode, room temperature and humidity under it.") +
-        ck("tint", "Tint by mode", "With Big setpoint: warm for heat, blue for cool and dry, green for auto, fan and heat/cool.") +
+        ck("tint", "Tint by mode", "With Big setpoint, on any tile size: warm for heat, blue for cool and dry, green for auto, fan and heat/cool.") +
         ck("keys", "- / + keys", "With Big setpoint: keys beside the number; taps in a row are sent as one change.") +
         ck("modes", "Mode chips", "With Big setpoint: a row of modes along the bottom of tiles of about 3x2 or more.") +
         ck("modeIcons", "Chips as icons", "Mode chips as icons (power, fire, snowflake, fan) instead of words."),
@@ -4489,6 +4508,19 @@
       $("dkWxAnim").onchange = () => {
         if ($("dkWxAnim").checked) delete t.animate;
         else t.animate = false;
+        setDirty(true);
+      };
+      $("dkWxDays").onchange = () => {
+        const n = +$("dkWxDays").value;
+        if (n) t.days = n;
+        else delete t.days;
+        setDirty(true);
+      };
+      $("dkWxFlip").onchange = () => {
+        const v = $("dkWxFlip").value;
+        delete t.flipBack;
+        delete t.flipEvery;
+        if (v) t[v[0] === "b" ? "flipBack" : "flipEvery"] = +v.slice(1);
         setDirty(true);
       };
       /* The browser asks Open-Meteo's geocoder; the deck itself only needs the coordinates. */
