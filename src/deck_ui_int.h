@@ -759,6 +759,7 @@ void notifyClosed();
 void notifyTeardown();
 void notifyHideBanner(bool hide);
 bool notifyBannerShown();
+bool notifyFullOpen();
 // deck_ui_printer.cpp: a print follow holds this page (the home timeout leaves it alone).
 bool printerFollowHolds(const String& pageId);
 // deck_ui_mqtt.cpp: text the deck fonts can draw, at most 200 bytes.

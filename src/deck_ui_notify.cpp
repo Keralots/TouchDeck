@@ -402,6 +402,8 @@ void notifyHideBanner(bool hide) {
 
 bool notifyBannerShown() { return s_banner || s_bannerOut; }
 
+bool notifyFullOpen() { return s_full != nullptr; }
+
 // From closeModal, whoever closed it.
 void notifyClosed() {
   if (!s_full) return;

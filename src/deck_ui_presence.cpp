@@ -65,8 +65,9 @@ void presenceTick() {
     s_sleepNowMs = now | 1;
   }
   if (s_sleepNowMs && touch && (int32_t)(touch - s_sleepNowMs) > 0) s_sleepNowMs = 0;
-  // An open player card is a now-playing screen: it holds the sleep timer.
-  if (playerCardOpen()) s_activeMs = now;
+  // An open player card is a now-playing screen: it holds the sleep timer. So does a full
+  // notification on a lit screen (#29); one shown asleep with "wake": false stays asleep.
+  if (playerCardOpen() || (notifyFullOpen() && !idleSleepActive())) s_activeMs = now;
   const bool sleep = getScreenState() == SCREEN_DECK &&
                      (s_sleepNowMs || (p.sleepMin && now - s_activeMs >= p.sleepMin * 60000UL));
   if (!frameSleep(sleep)) setIdleSleep(sleep, sleepDimLevel(), sleepNightLevel());
