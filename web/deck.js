@@ -1354,6 +1354,22 @@
         (t.animate === false ? "" : " checked") +
         '><span class="check-box"></span><span class="check-text"><strong>Animated icons</strong></span></label>' +
         skyChecks(t, i) +
+        [
+          ["feels", "Feels like"],
+          ["humidity", "Humidity"],
+          ["wind", "Wind"],
+        ]
+          .map(
+            ([k, label]) =>
+              '<label class="check-row standalone" title="Shown beside the temperature where there is room. When not every line fits, sunrise and sunset, the moon, feels like and wind are kept first."><input type="checkbox" data-wxe="' +
+              k +
+              '"' +
+              (t[k] === false ? "" : " checked") +
+              '><span class="check-box"></span><span class="check-text"><strong>' +
+              label +
+              "</strong></span></label>",
+          )
+          .join("") +
         '<div class="field">' +
         lbl("Forecast days", "How many of the next days the forecast shows. Fewer days get larger text and icons.") +
         '<select id="dkWxDays">' +
@@ -4548,6 +4564,14 @@
         else t.animate = false;
         setDirty(true);
       };
+      el.querySelectorAll("[data-wxe]").forEach(
+        (x) =>
+          (x.onchange = () => {
+            if (x.checked) delete t[x.dataset.wxe];
+            else t[x.dataset.wxe] = false;
+            setDirty(true);
+          }),
+      );
       $("dkWxHiLo").onchange = () => {
         if ($("dkWxHiLo").checked) t.hiLo = "inline";
         else delete t.hiLo;

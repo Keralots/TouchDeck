@@ -576,6 +576,8 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           t.wxHiLo = !strcmp(tv["hiLo"] | "", "inline");
           const char* lay = tv["layout"] | "";
           t.wxLayout = !strcmp(lay, "rows") ? 1 : !strcmp(lay, "columns") ? 2 : 0;
+          t.wxExtras = ((tv["feels"] | true) ? WX_FEELS : 0) | ((tv["humidity"] | true) ? WX_HUMIDITY : 0) |
+                       ((tv["wind"] | true) ? WX_WIND : 0);
           t.sun = tv["sun"] | false;
           t.moon = tv["moon"] | false;
         }

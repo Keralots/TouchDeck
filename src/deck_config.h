@@ -72,7 +72,8 @@
 // "type": "weather": now, and the next days or hours when the tile has room,
 // from Open-Meteo (no key). { "type": "weather", "forecast": "days" | "hours" |
 //   "none", "animate": false, "color": "#4FA3FF" (rain chance), "days": 2..6,
-//   "flipBack": s, "flipEvery": s, "hiLo": "inline", "layout": "rows" | "columns" }.
+//   "flipBack": s, "flipEvery": s, "hiLo": "inline", "layout": "rows" | "columns",
+//   "feels": false, "humidity": false, "wind": false }.
 // A tap flips days and hours. The place is one for the deck:
 // "weather": { "lat": 52.23, "lon": 21.01, "name": "Warsaw",
 //   "units": "metric" | "imperial" }.
@@ -194,6 +195,8 @@ enum ClimateTemps : uint8_t {
 };
 // Climate tile "climate" options; tint, keys and chips need the big setpoint.
 constexpr uint8_t CLIM_OPT_TINT = 1, CLIM_OPT_KEYS = 2, CLIM_OPT_CHIPS = 4, CLIM_OPT_ICONS = 8, CLIM_OPT_BIG = 16;
+// Weather tile extras beside the temperature; "feels", "humidity", "wind": false turns one off.
+constexpr uint8_t WX_FEELS = 1, WX_HUMIDITY = 2, WX_WIND = 4;
 enum ConfirmMode : uint8_t { CONFIRM_NONE = 0, CONFIRM_OFF, CONFIRM_ALWAYS, CONFIRM_PIN };
 enum WhenKind : uint8_t {
   WHEN_ALWAYS = 0, WHEN_PC_ON, WHEN_PC_OFF, WHEN_ENTITY, WHEN_SOUND_ON, WHEN_SOUND_OFF, WHEN_PRINTER,
@@ -305,6 +308,7 @@ struct TileDef {
   uint16_t wxCycle = 0;    // TILE_WEATHER: "flipEvery": s between days and hours, 0 = on a tap only
   bool wxHiLo = false;     // TILE_WEATHER: "hiLo": "inline": a day's high and low on one line in columns
   uint8_t wxLayout = 0;    // TILE_WEATHER: "layout": 0 auto, 1 "rows", 2 "columns" for the forecast
+  uint8_t wxExtras = WX_FEELS | WX_HUMIDITY | WX_WIND;  // TILE_WEATHER: WX_* shown where there is room
   bool sun = false;        // TILE_CLOCK, TILE_WEATHER: "sun": true, sunrise and sunset where there is room
   bool moon = false;       // TILE_CLOCK, TILE_WEATHER: "moon": true, the moon's phase where there is room
   std::vector<LightPreset> presets;  // toggle / slider light tiles

@@ -32,6 +32,8 @@ struct WxRt {
   bool shown;         // d is fresh enough to show
   uint32_t lastMs;    // animation clock of the last animated frame, 0 = none yet
   uint32_t lag;       // time the tile spent hidden: its icons pause there, not jump
+  uint8_t headPct;    // the wide header's plan from the layout pass: icon scale, extras font
+  const lv_font_t* headEf;
   uint8_t nSpots;
   uint8_t at;         // the next spot while painting
   Spot spots[WX_SPOTS];
@@ -547,6 +549,177 @@ static void rows(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
 }
 
 // Now: the icon with the temperature, and what else fits beside or under it.
+static void hiLoText(const WeatherData& d, char* hi, char* lo, size_t n) {
+  degText(d.nDays ? d.days[0].hi : d.temp, hi, n);
+  degText(d.nDays ? d.days[0].lo : d.temp, lo, n);
+}
+
+// Wide header (#30): the icon over the condition; place, temperature and range beside it; extras on
+// the right, by priority where not all fit. pct scales the icon. dry: draws and books nothing.
+// Returns what was left out, weighted by priority: 0 = nothing.
+static int wideHeader(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int wd, int h, int pct,
+                      const lv_font_t* ef, bool dry) {
+  const WeatherData& d = w.d;
+  const char* cond = weatherText(d.code);
+  const lv_font_t* cf = h >= 92 ? &deck_font_14 : &deck_font_12;
+  const int ch = lineH(cf);
+  const int cap = std::min({h, wd * 2 / 5, 124}) * pct / 100;
+  // The condition under the icon: one line, then two split at a space; the smaller font before two lines.
+  const lv_font_t* uf = nullptr;
+  int un = 0, s = constrain(cap, 28, 124), cut = -1, uw = 0;
+  const lv_font_t* ufs[2] = {cf, &deck_font_12};
+  for (int n = 1; n <= 2 && !uf; n++)
+    for (int i = 0; i < (cf == &deck_font_12 ? 1 : 2) && !uf; i++) {
+      const lv_font_t* f = ufs[i];
+      const int si = std::min(cap, h - n * lineH(f) - 2);
+      if (si < 40) continue;
+      const int cw = si + si / 4;  // a quarter wider than the icon at most
+      int at = -1, need = textW(cond, f);
+      if (n == 2) {
+        need = INT_MAX;
+        for (int c = 0; cond[c]; c++) {
+          if (cond[c] != ' ') continue;
+          char a[48];
+          strlcpy(a, cond, std::min<size_t>(c + 1, sizeof(a)));
+          const int ww = std::max(textW(a, f), textW(cond + c + 1, f));
+          if (ww < need) need = ww, at = c;
+        }
+      }
+      if (need <= cw) uf = f, un = n, s = si, cut = at, uw = need;
+    }
+  // The left column is as wide as the icon or the condition, the icon centred over it.
+  const int lw = std::max(s, uw), gap = std::max(12, s / 6), ul = uf ? lineH(uf) : 0;
+  const int iy = y + (h - s - un * ul) / 2;
+  if (!dry) spot(k, w, weatherKind(d.code), d.day, x + (lw - s) / 2, iy, s);
+  if (uf && k.layer) {
+    char a[48];
+    strlcpy(a, cond, std::min<size_t>(cut >= 0 ? cut + 1 : sizeof(a), sizeof(a)));
+    const char* b = cut >= 0 ? cond + cut + 1 : nullptr;
+    say(k, a, uf, x, iy + s, lw, LV_TEXT_ALIGN_CENTER);
+    if (b) say(k, b, uf, x, iy + s + ul, lw, LV_TEXT_ALIGN_CENTER);
+  }
+  // Text column: the place, the temperature, the condition when not under the icon, the range.
+  const int tx = x + lw + gap, room = x + wd - tx;
+  const lv_font_t* f = h >= 124 && room >= 150 ? &deck_font_clock_72
+                       : h >= 78 && room >= 110 ? &deck_font_clock_56 : &deck_font_28;
+  // The clock fonts hold digits only: nothing hangs under the baseline.
+  const int th = f == &deck_font_28 ? lineH(f) : lineH(f) - f->base_line + 3;
+  char hl[24], hi[10], lo[10];
+  hiLoText(d, hi, lo, sizeof(hi));
+  snprintf(hl, sizeof(hl), "%s / %s", hi, lo);
+  const String& name = def.noName ? def.label : def.label.length() ? def.label : s_cfg.weatherName;
+  const lv_font_t* hcf = textW(cond, cf) <= room ? cf : &deck_font_12;  // the condition in the text column
+  const bool condHere = !uf && h >= th + lineH(hcf) && textW(cond, hcf) <= room;
+  int left = h - th - (condHere ? lineH(hcf) : 0);
+  const bool range = left >= ch;
+  if (range) left -= ch;
+  // The name's gap keeps its descenders off the digits; spare height lifts it further.
+  const bool place = name.length() > 0 && left >= ch + ch / 4 && textW(name.c_str(), cf) <= room;
+  if (place) left -= ch + ch / 4;
+  const int h20 = lineH(&deck_font_20);
+  const lv_font_t* hf = range && left >= h20 - ch && textW(hl, &deck_font_20) <= room ? &deck_font_20 : cf;
+  if (hf != cf) left -= h20 - ch;
+  const lv_font_t* nf =
+      place && left >= h20 - ch && textW(name.c_str(), &deck_font_20) <= room ? &deck_font_20 : cf;
+  if (nf != cf) left -= h20 - ch;
+  const int nh = lineH(nf), nameGap = place ? std::min(ch / 4 + std::max(left, 0), nh / 2) : 0;
+  const int used = th + (condHere ? lineH(hcf) : 0) + (range ? lineH(hf) : 0) + (place ? nh + nameGap : 0);
+  struct Seg { int y1, y2, x2; } seg[4];  // the text column's lines, for the extras beside them
+  int nseg = 0;
+  auto mark = [&](int y1, int lh, int lw2) { seg[nseg++] = {y1, y1 + lh, tx + lw2}; };
+  int yy = y + (h - used) / 2;
+  if (place) {
+    say(k, name.c_str(), nf, tx, yy, room, LV_TEXT_ALIGN_LEFT, LV_OPA_70);
+    mark(yy, nh, textW(name.c_str(), nf));
+    yy += nh + nameGap;
+  }
+  const bool unit = bigTemp(k, d.temp, f, tx, yy, true, true) <= room;
+  mark(yy, th, bigTemp(k, d.temp, f, tx, yy, unit, !k.layer));
+  yy += th;
+  if (condHere) {
+    say(k, cond, hcf, tx, yy, room, LV_TEXT_ALIGN_LEFT);
+    mark(yy, lineH(hcf), textW(cond, hcf));
+    yy += lineH(hcf);
+  }
+  if (range) {  // the high bright, " / low" dimmed
+    char rest[16];
+    snprintf(rest, sizeof(rest), " / %s", lo);
+    const int hw = textW(hi, hf);
+    say(k, hi, hf, tx, yy, room, LV_TEXT_ALIGN_LEFT);
+    say(k, rest, hf, tx + hw, yy, room - hw, LV_TEXT_ALIGN_LEFT, LV_OPA_70);
+    mark(yy, lineH(hf), textW(hl, hf));
+  }
+  // Extras: sunrise and sunset ("sun"), the moon, feels like, humidity, wind, in that order down.
+  const int eh = lineH(ef), right = x + wd - 2;
+  char e[3][32];
+  char deg[10];
+  degText(d.feels, deg, sizeof(deg));
+  snprintf(e[0], sizeof(e[0]), "%s %s", ::tx(L_WX_FEELS), deg);
+  snprintf(e[1], sizeof(e[1]), "%s %d%%", ::tx(L_WX_HUMIDITY), d.humidity);
+  snprintf(e[2], sizeof(e[2]), "%s %ld %s", ::tx(L_WX_WIND), lroundf(d.wind), s_cfg.weatherImperial ? "mph" : "km/h");
+  char rise[8], set[8], pc[6];
+  const bool sun = def.sun && sunToday(rise, set), moon = def.moon && moonToday(pc);
+  // 0 sun (two lines), 1 moon, 2 feels, 3 humidity, 4 wind; kept in this priority when not all fit.
+  const bool want[5] = {sun, moon, (def.wxExtras & WX_FEELS) != 0, (def.wxExtras & WX_HUMIDITY) != 0,
+                        (def.wxExtras & WX_WIND) != 0};
+  const int wide[5] = {sun ? std::max(sunMarkW(ef, rise), sunMarkW(ef, set)) : 0, moon ? moonMarkW(ef, pc) : 0,
+                       textW(e[0], ef), textW(e[1], ef), textW(e[2], ef)};
+  bool on[5] = {};
+  int n = 0, sw = 0, ew = 0, step = eh, ey = y;
+  // Lays out the rows that are on; false when they overrun the header or come within 12 px of a
+  // text line beside them. Spare height spreads the rows a little apart.
+  auto fits = [&]() {
+    n = sw = ew = 0;
+    for (int i = 0; i < 5; i++)
+      if (on[i]) {
+        n += i ? 1 : 2;
+        (i < 2 ? sw : ew) = std::max(i < 2 ? sw : ew, wide[i]);
+      }
+    if (n * eh > h) return false;
+    step = n > 1 ? std::min(eh + 4, (h - eh) / (n - 1)) : eh;
+    ey = y + (h - (n - 1) * step - eh) / 2;
+    int r = 0;
+    for (int i = 0; i < 5; i++) {
+      if (!on[i]) continue;
+      const int xl = i < 2 ? right - sw : x + wd - wide[i];
+      for (int l = 0; l < (i ? 1 : 2); l++, r++) {
+        const int ry = ey + r * step;
+        for (int j = 0; j < nseg; j++)
+          if (seg[j].y1 < ry + eh && seg[j].y2 > ry && seg[j].x2 + 12 > xl) return false;
+      }
+    }
+    return true;
+  };
+  static const uint8_t kPrio[5] = {0, 1, 2, 4, 3};
+  int lost = uf || condHere ? 0 : 32;  // a lost condition outweighs every extra
+  for (int p = 0; p < 5; p++) {
+    const int i = kPrio[p];
+    if (!want[i]) continue;
+    on[i] = true;
+    if (!fits()) {
+      on[i] = false;
+      lost += 16 >> p;  // a higher priority weighs more than all below it
+    }
+  }
+  if (!fits() || !k.layer || !n) return lost;
+  const int sx = k.x0 + right - sw;  // the sky marks share a left edge, their icons over each other
+  if (on[0]) {
+    drawSunMark(k.layer, ef, sx, k.y0 + ey, true, rise, k.text, LV_OPA_70);
+    drawSunMark(k.layer, ef, sx, k.y0 + ey + step, false, set, k.text, LV_OPA_70);
+    ey += 2 * step;
+  }
+  if (on[1]) {
+    drawMoonMark(k.layer, ef, sx, k.y0 + ey, true, k.text, LV_OPA_70);
+    ey += step;
+  }
+  for (int i = 2; i < 5; i++) {
+    if (!on[i]) continue;
+    say(k, e[i - 2], ef, x + wd - ew - 2, ey, ew + 2, LV_TEXT_ALIGN_RIGHT, LV_OPA_70);
+    ey += step;
+  }
+  return lost;
+}
+
 static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int wd, int h) {
   const WeatherData& d = w.d;
   char t[24];
@@ -557,12 +730,10 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
     say(k, t, f, x, y + (h - lineH(f)) / 2, wd, LV_TEXT_ALIGN_CENTER);
     return;
   }
-  char hl[24], hi[10], lo[10];
-  degText(d.nDays ? d.days[0].hi : d.temp, hi, sizeof(hi));
-  degText(d.nDays ? d.days[0].lo : d.temp, lo, sizeof(lo));
-  snprintf(hl, sizeof(hl), "%s / %s", hi, lo);
-  const char* cond = weatherText(d.code);
   if (wd < 132) {  // narrow: icon over the temperature
+    char hl[24], hi[10], lo[10];
+    hiLoText(d, hi, lo, sizeof(hi));
+    snprintf(hl, sizeof(hl), "%s / %s", hi, lo);
     const lv_font_t* f = wd >= 84 && h >= 96 ? &deck_font_28 : &deck_font_20;
     const int th = lineH(f), sh = lineH(&deck_font_12);
     const bool range = h >= 44 + th + sh;
@@ -575,85 +746,26 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
     if (range) say(k, hl, &deck_font_12, x, top + s + th, wd, LV_TEXT_ALIGN_CENTER, LV_OPA_70);
     return;
   }
-  // Wide: icon, then temperature over condition and range, then the extras.
-  const int s = constrain(std::min(h, wd * 2 / 5), 28, 124);
-  spot(k, w, weatherKind(d.code), d.day, x, y + (h - s) / 2, s);
-  const int tx = x + s + std::max(6, s / 8), room = x + wd - tx;
-  const lv_font_t* f = h >= 124 && room >= 150 ? &deck_font_clock_72
-                       : h >= 78 && room >= 110 ? &deck_font_clock_56 : &deck_font_28;
-  const lv_font_t* cf = h >= 92 ? &deck_font_14 : &deck_font_12;
-  // The clock fonts hold digits only: nothing hangs under the baseline.
-  const int th = f == &deck_font_28 ? lineH(f) : lineH(f) - f->base_line + 3, ch = lineH(cf);
-  const String& name = def.noName ? def.label : def.label.length() ? def.label : s_cfg.weatherName;
-  const int nameGap = ch / 4;  // keeps the name's descenders off the digits
-  const bool place = name.length() > 0 && h >= th + 3 * ch + nameGap && textW(name.c_str(), cf) <= room;
-  const bool two = h >= th + 2 * ch + (place ? ch + nameGap : 0);  // condition and range on their own lines
-  const bool one = h >= th + ch;
-  const int used = th + (two ? 2 * ch : one ? ch : 0) + (place ? ch + nameGap : 0);
-  int yy = y + (h - used) / 2;
-  struct Line { int y1, y2, x2; } lines[4];  // what the text column drew, for the sun's corner
-  int nl = 0;
-  auto line = [&](const char* s, int ly, lv_opa_t opa) {
-    say(k, s, cf, tx, ly, room, LV_TEXT_ALIGN_LEFT, opa);
-    lines[nl++] = {ly, ly + ch, tx + textW(s, cf)};
-  };
-  if (place) {
-    line(name.c_str(), yy, LV_OPA_70);
-    yy += ch + nameGap;
-  }
-  const bool unit = bigTemp(k, d.temp, f, tx, yy, true, true) <= room;
-  const int tw = bigTemp(k, d.temp, f, tx, yy, unit, !k.layer);
-  lines[nl++] = {yy, yy + th, tx + tw};
-  yy += th;
-  if (two) {
-    if (textW(cond, cf) <= room) line(cond, yy, LV_OPA_COVER);
-    line(hl, yy + ch, LV_OPA_70);
-  } else if (one) {
-    const bool fits = textW(cond, cf) <= room;
-    line(fits ? cond : hl, yy, fits ? LV_OPA_COVER : LV_OPA_70);
-  }
-  // Extras on the right: sunrise and sunset ("sun"), feels like, humidity, wind.
-  const lv_font_t* ef = h >= 92 ? &deck_font_14 : &deck_font_12;
-  const int eh = lineH(ef);
-  char e[3][32];
-  char deg[10];
-  degText(d.feels, deg, sizeof(deg));
-  snprintf(e[0], sizeof(e[0]), "%s %s", ::tx(L_WX_FEELS), deg);
-  snprintf(e[1], sizeof(e[1]), "%s %d%%", ::tx(L_WX_HUMIDITY), d.humidity);
-  snprintf(e[2], sizeof(e[2]), "%s %ld %s", ::tx(L_WX_WIND), lroundf(d.wind), s_cfg.weatherImperial ? "mph" : "km/h");
-  int ew = 0;
-  for (int i = 0; i < 3; i++) ew = std::max(ew, textW(e[i], ef));
-  char rise[8], set[8], pct[6];
-  const bool sun = def.sun && sunToday(rise, set), moon = def.moon && moonToday(pct);
-  const int ns = (sun ? 2 : 0) + (moon ? 1 : 0), right = x + wd - 2;
-  int sw = sun ? std::max(sunMarkW(ef, rise), sunMarkW(ef, set)) : 0;
-  if (moon) sw = std::max(sw, moonMarkW(ef, pct));
-  // Sunrise, sunset and the moon in one column, the icons over each other.
-  auto skyLines = [&](int sy) {
-    if (!k.layer) return;
-    const int sx = k.x0 + right - sw;
-    if (sun) {
-      drawSunMark(k.layer, ef, sx, k.y0 + sy, true, rise, k.text, LV_OPA_70);
-      drawSunMark(k.layer, ef, sx, k.y0 + sy + eh, false, set, k.text, LV_OPA_70);
-      sy += 2 * eh;
-    }
-    if (moon) drawMoonMark(k.layer, ef, sx, k.y0 + sy, true, k.text, LV_OPA_70);
-  };
-  const int n = ns + 3, cy = y + (h - n * eh) / 2;
-  bool clear = h >= n * eh;  // no text line beside the column, the place name included
-  for (int i = 0; i < nl; i++)
-    if (lines[i].y1 < cy + n * eh && lines[i].y2 > cy && lines[i].x2 > x + wd - std::max(ew, sw) - 14) clear = false;
-  if (clear) {
-    const int ey = cy + ns * eh;
-    skyLines(ey - ns * eh);
-    for (int i = 0; i < 3; i++) say(k, e[i], ef, x + wd - ew - 2, ey + i * eh, ew + 2, LV_TEXT_ALIGN_RIGHT, LV_OPA_70);
+  // Wide: the first plan that loses least wins, a smaller icon before a smaller extras font.
+  // Planned in the layout pass only, so painting keeps the icon square it booked.
+  if (k.layer && w.headEf) {
+    wideHeader(k, w, def, x, y, wd, h, w.headPct, w.headEf, false);
     return;
   }
-  // No room for all of them: the sky lines alone in the top corner, clear of the lines beside them.
-  if (!ns || h < ns * eh) return;
-  for (int i = 0; i < nl; i++)
-    if (lines[i].y1 < y + ns * eh && lines[i].y2 > y && lines[i].x2 > x + wd - sw - 14) return;
-  skyLines(y);
+  const Ink dry = {nullptr, k.text, k.x0, k.y0};
+  const lv_font_t* efs[2] = {h >= 92 ? &deck_font_14 : &deck_font_12, &deck_font_12};
+  const int nf = efs[0] == efs[1] ? 1 : 2;
+  static const uint8_t kPct[] = {100, 85, 70};
+  int best = INT_MAX, bp = 100;
+  const lv_font_t* bf = efs[0];
+  for (int i = 0; i < nf && best; i++)
+    for (int p = 0; p < 3 && best; p++) {
+      const int lost = wideHeader(dry, w, def, x, y, wd, h, kPct[p], efs[i], true);
+      if (lost < best) best = lost, bp = kPct[p], bf = efs[i];
+    }
+  w.headPct = (uint8_t)bp;
+  w.headEf = bf;
+  wideHeader(k, w, def, x, y, wd, h, bp, bf, false);
 }
 
 // Everything on the tile. Without a layer it only works out the layout (icon places, tap).
@@ -855,6 +967,7 @@ void wxTick() {
     if (!w || r.off) continue;
     if ((r.def->sun || r.def->moon) && w->shown && sunKey() != r.sunKey) {  // a new day or phase
       r.sunKey = sunKey();
+      wxMeasure(r, lv_obj_get_width(r.viz), lv_obj_get_height(r.viz));  // the header's plan may change
       lv_obj_invalidate(r.viz);
       markPageStale(r.page);
     }
