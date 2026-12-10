@@ -420,19 +420,31 @@ static void columns(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
   Slot s[WEATHER_HOURS];
   const int n = slots(w, s, std::min(wd / minW, (int)WEATHER_HOURS));
   if (n <= 0) return;
-  // A set day count gives the columns room for larger text and icons (#30).
-  const bool wide = asked && big && wd / n >= 80 && h >= 2 * lineH(&deck_font_20) + 40;
-  const lv_font_t* lf = wide ? &deck_font_20 : big ? &deck_font_14 : &deck_font_12;
-  const lv_font_t* tf = wide ? &deck_font_20 : &deck_font_14;
-  const int lh = lineH(lf), th = lineH(tf), sh = lineH(&deck_font_12);
+  const int sh = lineH(&deck_font_12);
   // "hiLo": "inline" (#30): "5°/0°" where every column holds it; the icon takes the freed line.
-  bool inl = w.hiLo && !s[0].hour;
-  for (int i = 0; inl && i < n; i++) {
-    char hi[12], lo[12];
-    degText(s[i].hi, hi, sizeof(hi));
-    degText(s[i].lo, lo, sizeof(lo));
-    inl = textW(hi, tf) + textW("/", tf) + textW(lo, tf) <= wd * (i + 1) / n - wd * i / n - 2;
+  auto inlineFits = [&](const lv_font_t* f) {
+    for (int i = 0; i < n; i++) {
+      char hi[12], lo[12];
+      degText(s[i].hi, hi, sizeof(hi));
+      degText(s[i].lo, lo, sizeof(lo));
+      if (textW(hi, f) + textW("/", f) + textW(lo, f) > wd * (i + 1) / n - wd * i / n - 2) return false;
+    }
+    return w.hiLo && !s[0].hour;
+  };
+  const lv_font_t* lf = big ? &deck_font_14 : &deck_font_12;
+  const lv_font_t* tf = &deck_font_14;
+  bool inl = inlineFits(tf);
+  // A set day count takes larger text wherever the icon keeps 1.5 lines of it (#30).
+  const lv_font_t* lg = &deck_font_20;
+  const bool lgInl = asked && inlineFits(lg);
+  const bool wide = asked && labelW(false, lg) <= wd / n - 4 &&
+                    (lgInl || textW("-00\xC2\xB0", lg) <= wd / n - 2) &&
+                    h - 2 * lineH(lg) - (lgInl ? 0 : sh) - 4 >= lineH(lg) * 3 / 2;
+  if (wide) {
+    lf = tf = lg;
+    inl = lgInl;
   }
+  const int lh = lineH(lf), th = lineH(tf);
   const bool second = !inl && h >= lh + 20 + th + sh + 4;  // low, or the rain chance of an hour
   const int cap0 = wide ? std::min(64, wd / n * 3 / 5) : big ? 44 : 34;
   const int cap = inl ? std::max(cap0, std::min(64, wd / n * 4 / 5)) : cap0;
