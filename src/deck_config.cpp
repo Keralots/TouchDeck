@@ -574,6 +574,8 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           t.wxBack = (uint16_t)constrain(tv["flipBack"] | 0, 0, 3600);
           t.wxCycle = (uint16_t)constrain(tv["flipEvery"] | 0, 0, 3600);
           t.wxHiLo = !strcmp(tv["hiLo"] | "", "inline");
+          const char* lay = tv["layout"] | "";
+          t.wxLayout = !strcmp(lay, "rows") ? 1 : !strcmp(lay, "columns") ? 2 : 0;
           t.sun = tv["sun"] | false;
           t.moon = tv["moon"] | false;
         }

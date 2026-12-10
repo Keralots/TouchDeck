@@ -1369,6 +1369,12 @@
           .filter(Boolean)
           .map((s) => opt("e" + s, "Turn every " + s + " s", t.flipEvery === s))
           .join("") +
+        '</select></div><div class="field">' +
+        lbl("Forecast layout", "Rows put each day on its own line, with a bar from its low to its high where there is room. Columns put the days side by side. Auto picks rows on narrow or very tall tiles and columns on the rest.") +
+        '<select id="dkWxLayout">' +
+        opt("", "Auto", !t.layout) +
+        opt("rows", "Rows", t.layout === "rows") +
+        opt("columns", "Columns", t.layout === "columns") +
         "</select></div>" +
         '<label class="check-row standalone" title="The day\'s high and low on one line (5\u00B0/0\u00B0) under each day, so the icons get the freed line. Columns too narrow for it keep them one under the other."><input type="checkbox" id="dkWxHiLo"' +
         (t.hiLo === "inline" ? " checked" : "") +
@@ -4524,6 +4530,12 @@
       $("dkWxHiLo").onchange = () => {
         if ($("dkWxHiLo").checked) t.hiLo = "inline";
         else delete t.hiLo;
+        setDirty(true);
+      };
+      $("dkWxLayout").onchange = () => {
+        const v = $("dkWxLayout").value;
+        if (v) t.layout = v;
+        else delete t.layout;
         setDirty(true);
       };
       $("dkWxDays").onchange = () => {

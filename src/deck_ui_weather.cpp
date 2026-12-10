@@ -25,6 +25,7 @@ struct WxRt {
   uint8_t forecast;   // 0 days, 1 hours, 2 none; a tap flips days and hours
   uint8_t days;       // forecast days asked for, 0 = as many as fit
   bool hiLo;          // a day's high and low on one line in columns
+  uint8_t layout;     // forecast as 0 auto, 1 rows, 2 columns
   uint32_t flipMs;    // the last flip, by a tap or the timer
   bool flips;         // a forecast is on the tile, so a tap has something to flip
   bool animate;
@@ -423,13 +424,14 @@ static void columns(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
   const int sh = lineH(&deck_font_12);
   // "hiLo": "inline" (#30): "5°/0°" where every column holds it; the icon takes the freed line.
   auto inlineFits = [&](const lv_font_t* f) {
+    if (!w.hiLo || s[0].hour) return false;
     for (int i = 0; i < n; i++) {
       char hi[12], lo[12];
       degText(s[i].hi, hi, sizeof(hi));
       degText(s[i].lo, lo, sizeof(lo));
       if (textW(hi, f) + textW("/", f) + textW(lo, f) > wd * (i + 1) / n - wd * i / n - 2) return false;
     }
-    return w.hiLo && !s[0].hour;
+    return true;
   };
   const lv_font_t* lf = big ? &deck_font_14 : &deck_font_12;
   const lv_font_t* tf = &deck_font_14;
@@ -437,9 +439,9 @@ static void columns(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
   // A set day count takes larger text wherever the icon keeps 1.5 lines of it (#30).
   const lv_font_t* lg = &deck_font_20;
   const bool lgInl = asked && inlineFits(lg);
+  const int lgIcon = std::min(h - 2 * lineH(lg) - (lgInl ? 0 : sh) - 4, std::min(64, wd / n * (lgInl ? 4 : 3) / 5));
   const bool wide = asked && labelW(false, lg) <= wd / n - 4 &&
-                    (lgInl || textW("-00\xC2\xB0", lg) <= wd / n - 2) &&
-                    h - 2 * lineH(lg) - (lgInl ? 0 : sh) - 4 >= lineH(lg) * 3 / 2;
+                    (lgInl || textW("-00\xC2\xB0", lg) <= wd / n - 2) && lgIcon >= lineH(lg) * 3 / 2;
   if (wide) {
     lf = tf = lg;
     inl = lgInl;
@@ -668,8 +670,8 @@ static void paint(const Ink& k, WxRt& w, const TileDef& def, int wd, int h) {
   }
   const bool want = w.forecast != 2;
   if (want && h >= 150 && wd >= 84) {  // forecast under now
-    // Rows when the tile is narrow, or tall enough to give every day a line.
-    const bool asRows = wd < 250 || h >= 330;
+    // Auto: rows when the tile is narrow, or tall enough to give every day a line.
+    const bool asRows = w.layout ? w.layout == 1 : wd < 250 || h >= 330;
     const int hh = asRows ? constrain(h * 2 / 5, 70, 190) : constrain(h / 2, 74, h - 78);
     header(k, w, def, 0, 0, wd, hh);
     box(k, 0, hh + 3, wd, 1, k.text, LV_OPA_20);
@@ -680,7 +682,8 @@ static void paint(const Ink& k, WxRt& w, const TileDef& def, int wd, int h) {
     const int hw = constrain(wd * 2 / 5, 132, 260);
     header(k, w, def, 0, 0, hw, h);
     box(k, hw + 5, 4, 1, h - 8, k.text, LV_OPA_20);
-    columns(k, w, hw + 12, 0, wd - hw - 12, h);
+    if (w.layout == 1) rows(k, w, hw + 12, 0, wd - hw - 12, h);
+    else columns(k, w, hw + 12, 0, wd - hw - 12, h);
     w.flips = true;
   } else {
     header(k, w, def, 0, 0, wd, h);
@@ -731,6 +734,7 @@ void makeWeatherContent(TileRt& r, lv_obj_t* t) {
     r.wx->forecast = r.def->wxForecast;
     r.wx->days = r.def->wxDays;
     r.wx->hiLo = r.def->wxHiLo;
+    r.wx->layout = r.def->wxLayout;
     r.wx->flipMs = millis();
     r.wx->animate = !r.def->wxStill;
     r.wx->rain = r.def->hasColor ? r.def->color : C_RAIN;
