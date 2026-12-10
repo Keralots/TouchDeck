@@ -572,6 +572,12 @@ void onModalPrimary(lv_event_t*) {
     openConfirm(s_modalTile, false);  // replaces this card
     return;
   }
+  // An open card makes the screensaver fall back to a dark screen (#31).
+  if (a.kind == ACT_SCREENSAVER) {
+    closeModal();
+    runAction(r, a);
+    return;
+  }
   runAction(r, a);
   refreshModal();
 }
