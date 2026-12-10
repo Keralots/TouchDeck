@@ -170,7 +170,10 @@
     pcm = [],
     ori = null,
     sel = -1,
-    more = -1;
+    more = -1,
+    /* The frame a tap selected while "More options" was open: the next tap on one of its tiles opens it again (#32). */
+    moreFrame = null,
+    selPage = null;
   /* Tiles selected together on the current page (the group bar), kept as objects so a reorder keeps them. */
   const msel = new Set();
   /* The tile picked in the preview: while it is the selected one, its row stands first, apart from the list
@@ -2788,15 +2791,19 @@
       else msel.add(t);
       sel = -1;
       more = -1;
+      moreFrame = null;
       renderPage();
       return;
     }
     /* A framed tile selects its frame first, a second tap the tile alone. */
     const fm = frameMates(p, t),
-      grab = fm.length > 1 && !isSel(fm);
+      grab = fm.length > 1 && !isSel(fm),
+      keep = more >= 0 || (moreFrame && isSel(moreFrame));
+    moreFrame = null;
     msel.clear();
     if (grab) {
       fm.forEach((x) => msel.add(x));
+      if (keep) moreFrame = fm;
       sel = -1;
       more = -1;
       renderPage();
@@ -2804,6 +2811,7 @@
     }
     sel = k;
     picked = t;
+    if (keep) more = k;
     renderPage();
     scrollToRow(".dk-tile.sel");
   }
@@ -2936,6 +2944,8 @@
         msel.clear();
         fm.forEach((x) => msel.add(x));
         sel = -1;
+        if (more >= 0) moreFrame = fm;
+        more = -1;
         fresh = true;
       }
     }
@@ -3024,6 +3034,7 @@
         setPos(p.tiles[k], cell(tgt.x, tgt.y, tgt.w, tgt.h));
         sel = k;
         picked = p.tiles[k];
+        if (more >= 0) more = k;
         setDirty(true);
       }
       renderPage();
@@ -3411,6 +3422,12 @@
       return;
     }
     const p = ps[cur];
+    /* sel and more are indexes into one page: drop them when another page shows. */
+    if (p !== selPage) {
+      selPage = p;
+      sel = more = -1;
+      moreFrame = null;
+    }
     for (const t of msel) if (!p.tiles.includes(t) || hidT(t)) msel.delete(t);
     const top = msel.size ? -1 : p.tiles.indexOf(picked);
     if (top < 0 || top !== sel || hidT(picked)) picked = null;
@@ -3653,6 +3670,7 @@
           msel.clear();
           sel = k;
           picked = null;
+          if (more >= 0) more = k;
           /* The block above goes away: scroll so the clicked row stays where it was. */
           const y = row.getBoundingClientRect().top;
           renderPage();
