@@ -696,7 +696,9 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.tap.pc = t.pc;
         t.tap.cmd = "volume_mute";
       }
-      if (tv["hold"].isNull() && !t.http.enabled && !t.pcVolume && t.type != TILE_AGENT) t.hold.kind = ACT_MORE_INFO;
+      // A button without an entity has no card worth holding for (#31).
+      if (tv["hold"].isNull() && !t.http.enabled && !t.pcVolume && t.type != TILE_AGENT)
+        t.hold.kind = t.type == TILE_ACTION && !t.entity.length() ? ACT_NOTHING : ACT_MORE_INFO;
       p.tiles.push_back(t);
     }
     cfg.pages.push_back(p);

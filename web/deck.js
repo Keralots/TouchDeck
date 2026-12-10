@@ -1682,7 +1682,9 @@
   function actField(t, i, key, def) {
     const a = t[key] || {},
       v = t[key] ? a.action || "" : "",
-      list = HA_ACTS.filter((x) => !(x[0] === "toggle" && t.type === "sensor")),
+      list = HA_ACTS.filter(
+        (x) => !(x[0] === "toggle" && t.type === "sensor") && (t.entity || (x[0] !== "toggle" && x[0] !== "more-info")),
+      ),
       known = !t[key] || list.some((x) => x[0] === v);
     return (
       '<div class="field">' +
@@ -1913,7 +1915,8 @@
     } else if (!isHttpSensor(t)) {
       h += actField(t, i, "tap", tapDefault(t));
     }
-    if (t.entity && !isHttpSensor(t)) h += actField(t, i, "hold", "Open its card");
+    if ((t.entity || t.type === "action") && !isHttpSensor(t))
+      h += actField(t, i, "hold", t.entity ? "Open its card" : "Nothing");
     const cf = t.confirm || "";
     h +=
       '<div class="field">' +
