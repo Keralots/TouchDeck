@@ -82,6 +82,10 @@ static const LangEntry kEn[] = {
   {L_WX_SNOW_SHOWERS, "Snow showers"},
   {L_WX_THUNDERSTORM, "Thunderstorm"},
   {L_WX_HAIL_STORM, "Storm with hail"},
+  {L_WX_SLEET, "Sleet"},
+  {L_WX_HAIL, "Hail"},
+  {L_WX_WINDY, "Windy"},
+  {L_WX_EXCEPTIONAL, "Extreme weather"},
 
   // Buttons
   {L_CLOSE, "Close"},

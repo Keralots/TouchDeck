@@ -80,6 +80,10 @@ static const LangEntry kPl[] = {
   {L_WX_SNOW_SHOWERS, "Przelotny śnieg"},
   {L_WX_THUNDERSTORM, "Burza"},
   {L_WX_HAIL_STORM, "Burza z gradem"},
+  {L_WX_SLEET, "Deszcz ze śniegiem"},
+  {L_WX_HAIL, "Grad"},
+  {L_WX_WINDY, "Wietrznie"},
+  {L_WX_EXCEPTIONAL, "Groźne zjawiska"},
 
   // Buttons
   {L_CLOSE, "Zamknij"},

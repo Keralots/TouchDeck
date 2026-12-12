@@ -26,6 +26,7 @@
 #include "deck_bambu_ha.h"
 #include "deck_config.h"
 #include "deck_ha.h"
+#include <HTTPClient.h>
 #include "deck_http.h"
 #include "deck_mqtt.h"
 #include "deck_weather.h"
@@ -2538,6 +2539,56 @@ static void handleHaForget() {
   sendJsonMessage(200, true, "Removed");
 }
 
+// GET /api/ha/home - Home Assistant's home zone, for the weather place: {"lat","lon","name"}.
+static void handleHaHome() {
+  HTTPClient http;
+  String err;
+  if (!deck::haOpenRest(http, "/api/states/zone.home", err)) {
+    sendJsonMessage(503, false, err.c_str());
+    return;
+  }
+  http.setTimeout(3000);  // the loop waits for it
+  http.setConnectTimeout(3000);
+  const int code = http.GET();
+  JsonDocument filter, doc;
+  filter["attributes"]["latitude"] = true;
+  filter["attributes"]["longitude"] = true;
+  filter["attributes"]["friendly_name"] = true;
+  const bool parsed = code == 200 && !deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  http.end();
+  JsonVariantConst a = doc["attributes"];
+  const float lat = a["latitude"] | NAN, lon = a["longitude"] | NAN;
+  if (!parsed || !(fabsf(lat) <= 90) || !(fabsf(lon) <= 180)) {
+    sendJsonMessage(502, false, code == 200 ? "Home Assistant has no home location" : "Home Assistant did not answer");
+    return;
+  }
+  JsonDocument out;
+  out["lat"] = lat;
+  out["lon"] = lon;
+  out["name"] = a["friendly_name"] | "";
+  String body;
+  serializeJson(out, body);
+  server.send(200, "application/json", body);
+}
+
+// GET /api/deck/weather - where the weather comes from and how the last fetch went.
+static void handleWeatherStatus() {
+  char entity[deck::HA_RAW_ID], err[96];
+  deck::weatherEntity(entity, sizeof(entity));
+  deck::weatherError(err, sizeof(err));
+  deck::WeatherData d;
+  deck::weatherGet(d);
+  JsonDocument doc;
+  doc["source"] = entity[0] ? "ha" : "open-meteo";
+  doc["entity"] = entity;
+  doc["ok"] = d.valid && !err[0];
+  doc["age"] = d.valid ? (int32_t)((millis() - d.fetchedMs) / 1000) : -1;
+  doc["error"] = err;
+  String out;
+  serializeJson(doc, out);
+  server.send(200, "application/json", out);
+}
+
 // GET /api/ha/entities[?refresh=1] - picker list, cached on flash.
 static void handleHaEntities() {
   String err;
@@ -3699,6 +3750,7 @@ void initWebServer() {
   server.on("/api/debug/anim", HTTP_GET, handleDebugAnimGet);
   server.on("/api/debug/anim", HTTP_POST, handleDebugAnimPost);
   server.on("/api/deck/weather-preview", HTTP_POST, handleWeatherPreview);
+  server.on("/api/deck/weather", HTTP_GET, handleWeatherStatus);
   server.on("/api/deck/frame", HTTP_GET, handleFrameGet);
   server.on("/api/deck/frame", HTTP_POST, handleFramePost);
   server.on("/api/deck/prefs", HTTP_POST, handleDeckPrefs);
@@ -3712,6 +3764,7 @@ void initWebServer() {
   server.on("/api/printers/secret", HTTP_POST, handlePrinterSecret);
   server.on("/api/ha/config", HTTP_POST, handleHaConfig);
   server.on("/api/ha/forget", HTTP_POST, handleHaForget);
+  server.on("/api/ha/home", HTTP_GET, handleHaHome);
   server.on("/api/ha/entities", HTTP_GET, handleHaEntities);
   server.on("/ota/upload", HTTP_POST, handleOtaFinish, portalAuthUpload(handleOtaUpload));
 

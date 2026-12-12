@@ -80,6 +80,10 @@ static const LangEntry kDe[] = {
   {L_WX_SNOW_SHOWERS, "Schneeschauer"},
   {L_WX_THUNDERSTORM, "Gewitter"},
   {L_WX_HAIL_STORM, "Gewitter mit Hagel"},
+  {L_WX_SLEET, "Schneeregen"},
+  {L_WX_HAIL, "Hagel"},
+  {L_WX_WINDY, "Windig"},
+  {L_WX_EXCEPTIONAL, "Unwetter"},
 
   // Buttons
   {L_CLOSE, "Schließen"},

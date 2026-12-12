@@ -307,7 +307,7 @@ static void spot(const Ink& k, WxRt& w, WeatherKind kind, bool day, int x, int y
 }
 
 static void degText(float v, char* out, size_t n) {
-  const long r = lroundf(v);
+  const long r = isfinite(v) ? lroundf(v) : 0;
   snprintf(out, n, "%ld\xC2\xB0", r);
 }
 
@@ -549,9 +549,11 @@ static void rows(const Ink& k, WxRt& w, int x, int y, int wd, int h) {
 }
 
 // Now: the icon with the temperature, and what else fits beside or under it.
-static void hiLoText(const WeatherData& d, char* hi, char* lo, size_t n) {
+// False without a daily forecast (an HA entity with hours only): no range to show.
+static bool hiLoText(const WeatherData& d, char* hi, char* lo, size_t n) {
   degText(d.nDays ? d.days[0].hi : d.temp, hi, n);
   degText(d.nDays ? d.days[0].lo : d.temp, lo, n);
+  return d.nDays > 0;
 }
 
 // Wide header (#30): the icon over the condition; place, temperature and range beside it; extras on
@@ -605,13 +607,13 @@ static int wideHeader(const Ink& k, WxRt& w, const TileDef& def, int x, int y, i
   // The clock fonts hold digits only: nothing hangs under the baseline.
   const int th = f == &deck_font_28 ? lineH(f) : lineH(f) - f->base_line + 3;
   char hl[24], hi[10], lo[10];
-  hiLoText(d, hi, lo, sizeof(hi));
+  const bool hasRange = hiLoText(d, hi, lo, sizeof(hi));
   snprintf(hl, sizeof(hl), "%s / %s", hi, lo);
   const String& name = def.noName ? def.label : def.label.length() ? def.label : s_cfg.weatherName;
   const lv_font_t* hcf = textW(cond, cf) <= room ? cf : &deck_font_12;  // the condition in the text column
   const bool condHere = !uf && h >= th + lineH(hcf) && textW(cond, hcf) <= room;
   int left = h - th - (condHere ? lineH(hcf) : 0);
-  const bool range = left >= ch;
+  const bool range = hasRange && left >= ch;
   if (range) left -= ch;
   // The name's gap keeps its descenders off the digits; spare height lifts it further.
   const bool place = name.length() > 0 && left >= ch + ch / 4 && textW(name.c_str(), cf) <= room;
@@ -656,12 +658,14 @@ static int wideHeader(const Ink& k, WxRt& w, const TileDef& def, int x, int y, i
   degText(d.feels, deg, sizeof(deg));
   snprintf(e[0], sizeof(e[0]), "%s %s", ::tx(L_WX_FEELS), deg);
   snprintf(e[1], sizeof(e[1]), "%s %d%%", ::tx(L_WX_HUMIDITY), d.humidity);
-  snprintf(e[2], sizeof(e[2]), "%s %ld %s", ::tx(L_WX_WIND), lroundf(d.wind), s_cfg.weatherImperial ? "mph" : "km/h");
+  snprintf(e[2], sizeof(e[2]), "%s %ld %s", ::tx(L_WX_WIND), isfinite(d.wind) ? lroundf(d.wind) : 0L,
+           s_cfg.weatherImperial ? "mph" : "km/h");
   char rise[8], set[8], pc[6];
   const bool sun = def.sun && sunToday(rise, set), moon = def.moon && moonToday(pc);
   // 0 sun (two lines), 1 moon, 2 feels, 3 humidity, 4 wind; kept in this priority when not all fit.
-  const bool want[5] = {sun, moon, (def.wxExtras & WX_FEELS) != 0, (def.wxExtras & WX_HUMIDITY) != 0,
-                        (def.wxExtras & WX_WIND) != 0};
+  // A value the source does not give (Home Assistant integrations) is left out.
+  const bool want[5] = {sun, moon, (def.wxExtras & WX_FEELS) && isfinite(d.feels),
+                        (def.wxExtras & WX_HUMIDITY) && d.humidity <= 100, (def.wxExtras & WX_WIND) && isfinite(d.wind)};
   const int wide[5] = {sun ? std::max(sunMarkW(ef, rise), sunMarkW(ef, set)) : 0, moon ? moonMarkW(ef, pc) : 0,
                        textW(e[0], ef), textW(e[1], ef), textW(e[2], ef)};
   bool on[5] = {};
@@ -732,11 +736,11 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
   }
   if (wd < 132) {  // narrow: icon over the temperature
     char hl[24], hi[10], lo[10];
-    hiLoText(d, hi, lo, sizeof(hi));
+    const bool hasRange = hiLoText(d, hi, lo, sizeof(hi));
     snprintf(hl, sizeof(hl), "%s / %s", hi, lo);
     const lv_font_t* f = wd >= 84 && h >= 96 ? &deck_font_28 : &deck_font_20;
     const int th = lineH(f), sh = lineH(&deck_font_12);
-    const bool range = h >= 44 + th + sh;
+    const bool range = hasRange && h >= 44 + th + sh;
     const int s = constrain(std::min(wd - 8, h - th - (range ? sh : 0) - 2), 20, 96);
     const int used = s + th + (range ? sh : 0), top = y + (h - used) / 2;
     spot(k, w, weatherKind(d.code), d.day, x + (wd - s) / 2, top, s);
@@ -772,7 +776,7 @@ static void header(const Ink& k, WxRt& w, const TileDef& def, int x, int y, int 
 static void paint(const Ink& k, WxRt& w, const TileDef& def, int wd, int h) {
   w.flips = false;
   if (!w.shown) {
-    const char* text = tx(!weatherPlaceSet() ? L_WX_SET_PLACE : L_WX_NO_DATA);
+    const char* text = tx(!weatherFromHa() && !weatherPlaceSet() ? L_WX_SET_PLACE : L_WX_NO_DATA);
     const lv_font_t* f = wd >= 110 ? &deck_font_14 : &deck_font_12;
     const int s = constrain(std::min(wd, h - lineH(f)) * 3 / 5, 0, 64);
     const int top = (h - s - lineH(f)) / 2;
@@ -780,7 +784,11 @@ static void paint(const Ink& k, WxRt& w, const TileDef& def, int wd, int h) {
     if (textW(text, f) <= wd) say(k, text, f, 0, top + s, wd, LV_TEXT_ALIGN_CENTER, LV_OPA_70);
     return;
   }
-  const bool want = w.forecast != 2;
+  // A forecast kind the source does not give (an HA entity with days only) gives way to the other.
+  const bool hasDays = w.d.nDays > 1, hasHours = w.d.nHours > 1;
+  if (w.forecast == 1 && !hasHours && hasDays) w.forecast = 0;
+  else if (w.forecast == 0 && !hasDays && hasHours) w.forecast = 1;
+  const bool want = w.forecast != 2 && (hasDays || hasHours), both = hasDays && hasHours;
   if (want && h >= 150 && wd >= 84) {  // forecast under now
     // Auto: rows when the tile is narrow, or tall enough to give every day a line.
     const bool asRows = w.layout ? w.layout == 1 : wd < 250 || h >= 330;
@@ -789,14 +797,14 @@ static void paint(const Ink& k, WxRt& w, const TileDef& def, int wd, int h) {
     box(k, 0, hh + 3, wd, 1, k.text, LV_OPA_20);
     if (asRows) rows(k, w, 0, hh + 8, wd, h - hh - 8);
     else columns(k, w, 0, hh + 8, wd, h - hh - 8);
-    w.flips = true;
+    w.flips = both;
   } else if (want && wd >= 300 && h >= 56) {  // forecast beside now
     const int hw = constrain(wd * 2 / 5, 132, 260);
     header(k, w, def, 0, 0, hw, h);
     box(k, hw + 5, 4, 1, h - 8, k.text, LV_OPA_20);
     if (w.layout == 1) rows(k, w, hw + 12, 0, wd - hw - 12, h);
     else columns(k, w, hw + 12, 0, wd - hw - 12, h);
-    w.flips = true;
+    w.flips = both;
   } else {
     header(k, w, def, 0, 0, wd, h);
   }
@@ -1008,7 +1016,7 @@ void wxSync() {
   for (const PageDef& p : s_cfg.pages)
     for (const TileDef& t : p.tiles) wanted |= t.type == TILE_WEATHER;
   wanted |= wxFrameWanted();
-  weatherConfigure(wanted, s_cfg.weatherLat, s_cfg.weatherLon, s_cfg.weatherImperial);
+  weatherConfigure(wanted, s_cfg.weatherLat, s_cfg.weatherLon, s_cfg.weatherImperial, s_cfg.weatherEntity.c_str());
 }
 
 }  // namespace deckui

@@ -1,6 +1,7 @@
 // Guition deck configuration loader. See deck_config.h for the schema.
 #include "deck_config.h"
 #include "deck_bambu.h"
+#include "deck_ha.h"
 #include "config.h"
 #include "settings.h"
 #include "psram_json.h"
@@ -291,6 +292,21 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
   }
   cfg.weatherImperial = !strcmp(doc["weather"]["units"] | "metric", "imperial");
   cfg.weatherName = (const char*)(doc["weather"]["name"] | "");
+  JsonVariantConst wxEntity = doc["weather"]["entity"];
+  cfg.weatherEntity = (const char*)(wxEntity | "");
+  bool wxOk = wxEntity.isNull() || wxEntity.is<const char*>();
+  if (wxOk && cfg.weatherEntity.length()) {
+    wxOk = cfg.weatherEntity.startsWith("weather.") && cfg.weatherEntity.length() > 8 &&
+           cfg.weatherEntity.length() < HA_RAW_ID;
+    for (size_t i = 8; wxOk && i < cfg.weatherEntity.length(); i++) {
+      const char ch = cfg.weatherEntity[i];
+      wxOk = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_';
+    }
+  }
+  if (!wxOk) {
+    if (err) *err = "weather entity must be a weather.* entity";
+    return false;
+  }
   auto printerKnown = [&](const String& id) {
     for (const PrinterDef& d : cfg.printers)
       if (d.id == id) return true;
