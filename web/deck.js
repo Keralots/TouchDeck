@@ -4601,11 +4601,12 @@
       const src = (deck.weather || {}).entity;
       if ($("dkWxHome"))
         $("dkWxHome").onclick = async () => {
+          const btn = $("dkWxHome");
           msg.textContent = "Asking Home Assistant...";
           try {
             const r = await api("/api/ha/home");
-            /* The answer is late: the source changed or the panel closed meanwhile. */
-            if ((deck.weather || {}).entity !== src || !$("dkWxHome")) return;
+            /* The answer is late: the panel was rebuilt (source changed, closed or reopened). */
+            if ($("dkWxHome") !== btn) return;
             $("dkWxLat").value = (+r.lat).toFixed(4);
             $("dkWxLon").value = (+r.lon).toFixed(4);
             /* The name only when there is none yet. */
