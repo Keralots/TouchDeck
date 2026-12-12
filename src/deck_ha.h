@@ -18,6 +18,8 @@
 #include <ArduinoJson.h>
 #include <vector>
 
+class HTTPClient;
+
 namespace deck {
 
 enum HaLink : uint8_t {
@@ -116,6 +118,12 @@ bool haRegistryLookup(const String& tmpl, uint32_t tag, HaRegDone done);
 String haBaseUrl();
 // Host, port and token for a separate connection (the AI agent).
 bool haEndpoint(String& host, uint16_t& port, String& token, String& err);
+// Opens a REST request to Home Assistant (Bearer token, HTTP/1.0, 8 s timeout). Any task.
+bool haOpenRest(HTTPClient& http, const char* path, String& err);
+// Bumps whenever the address or token changes: work that spans requests checks it.
+uint32_t haCredGeneration();
+// ISO 8601 time with "Z" or an offset, as Home Assistant writes it.
+bool haParseTime(const char* iso, time_t& epoch);
 // Renders a template through /api/template. Blocking, loop task only.
 bool haRenderTemplate(const String& tmpl, String& out, String& err);
 // Copy of one entity. False when the id is not in the subscribed set.

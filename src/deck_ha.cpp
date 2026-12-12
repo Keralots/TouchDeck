@@ -1821,6 +1821,23 @@ String haBaseUrl() {
   return "http://" + host + ":" + String(port);
 }
 
+bool haOpenRest(HTTPClient& http, const char* path, String& err) {
+  String token;
+  if (!s_lock) {
+    err = "Home Assistant is not set up";
+    return false;
+  }
+  return openHa(http, path, token, err);
+}
+
+uint32_t haCredGeneration() {
+  if (!s_lock) return 0;
+  Lock g;
+  return s_credGen;
+}
+
+bool haParseTime(const char* iso, time_t& epoch) { return iso && historyEpoch(iso, epoch); }
+
 bool haEndpoint(String& host, uint16_t& port, String& token, String& err) {
   String url;
   if (s_lock) {

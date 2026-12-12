@@ -1327,20 +1327,42 @@
       )
     );
   }
-  /* Weather from Open-Meteo: one place for the deck (deck.weather), the rest per tile. */
+  /* Weather from Open-Meteo or an HA weather entity: one place and source for the deck
+     (deck.weather), the rest per tile. */
   function wxPlace() {
     const w = deck.weather;
+    if (w && w.entity) return "Home Assistant: " + ((entMap[w.entity] || {}).name || w.entity);
     if (!w || (!w.lat && !w.lon)) return "No place set yet: open More options";
     return (w.name ? w.name + " " : "") + "(" + (+w.lat).toFixed(2) + ", " + (+w.lon).toFixed(2) + ")";
+  }
+  function wxSources(w) {
+    const ids = (ents || []).filter((e) => e.id.startsWith("weather.")).map((e) => e.id);
+    if (w.entity && !ids.includes(w.entity)) ids.unshift(w.entity);
+    return (
+      opt("", "Open-Meteo", !w.entity) +
+      ids.map((id) => opt(id, "Home Assistant: " + ((entMap[id] || {}).name || id), w.entity === id)).join("")
+    );
   }
   function wxField(t, i) {
     const w = deck.weather || {};
     return grp(
       "Place and look",
-      /* Every field its own grid cell: Units follows Longitude and wraps only when there is no room. */
-      '<div class="field"><label class="field-label" for="dkWxCity">Place</label><div class="dk-row" style="flex-wrap:nowrap"><input type="text" id="dkWxCity" placeholder="City name" value="' +
+      '<div class="field">' +
+        lbl(
+          "Source",
+          "Where every weather tile gets its weather. Open-Meteo needs only the place. A Home Assistant weather entity shows the same forecast as your dashboard, refreshed every 10 minutes; the place then only sets sunrise, sunset, the moon and the sky. Values the entity does not give are left out. The button updates the list of entities.",
+        ) +
+        '<div class="dk-row" style="flex-wrap:nowrap"><select id="dkWxSrc" style="flex:1;min-width:0">' +
+        wxSources(w) +
+        '</select><button type="button" class="btn" id="dkWxEnts" title="Update the entity list from Home Assistant">&#8635;</button></div></div>' +
+        /* Every field its own grid cell: Units follows Longitude and wraps only when there is no room. */
+        '<div class="field"><label class="field-label" for="dkWxCity">Place</label><div class="dk-row" style="flex-wrap:nowrap"><input type="text" id="dkWxCity" placeholder="City name" value="' +
         esc(w.name || "") +
-        '" style="flex:1;min-width:0"><button type="button" class="btn" id="dkWxFind">Find</button></div></div>' +
+        '" style="flex:1;min-width:0"><button type="button" class="btn" id="dkWxFind">Find</button>' +
+        (w.entity
+          ? '<button type="button" class="btn" id="dkWxHome" title="Take the place from Home Assistant\'s home zone">Home</button>'
+          : "") +
+        "</div></div>" +
         '<div class="field"><label class="field-label" for="dkWxLat">Latitude</label><input type="number" id="dkWxLat" step="0.0001" min="-90" max="90" value="' +
         (w.lat || "") +
         '"></div><div class="field"><label class="field-label" for="dkWxLon">Longitude</label><input type="number" id="dkWxLon" step="0.0001" min="-180" max="180" value="' +
@@ -1349,7 +1371,11 @@
         opt("metric", "\u00B0C, km/h", w.units !== "imperial") +
         opt("imperial", "\u00B0F, mph", w.units === "imperial") +
         "</select></div>" +
-        '<p class="field-hint wide" id="dkWxMsg">One place for every weather tile. Forecast by Open-Meteo, no account needed.</p>' +
+        '<p class="field-hint wide" id="dkWxMsg">' +
+        (w.entity
+          ? "Forecast from Home Assistant. The place sets sunrise, sunset, the moon and the sky."
+          : "One place for every weather tile. Forecast by Open-Meteo, no account needed.") +
+        "</p>" +
         '<label class="check-row standalone" title="The icons move: sun rays, drifting clouds, falling rain and snow."><input type="checkbox" id="dkWxAnim"' +
         (t.animate === false ? "" : " checked") +
         '><span class="check-box"></span><span class="check-text"><strong>Animated icons</strong></span></label>' +
@@ -4542,14 +4568,67 @@
         const lat = parseFloat($("dkWxLat").value),
           lon = parseFloat($("dkWxLon").value);
         if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return;
-        const w = { lat: +lat.toFixed(4), lon: +lon.toFixed(4) };
+        /* Keeps the units and the source. */
+        const w = Object.assign({}, deck.weather, { lat: +lat.toFixed(4), lon: +lon.toFixed(4) });
         if (name) w.name = name;
-        if ($("dkWxUnits").value === "imperial") w.units = "imperial";
+        else delete w.name;
         deck.weather = w;
         setDirty(true);
       };
       ["dkWxLat", "dkWxLon"].forEach((id) => ($(id).onchange = () => place($("dkWxCity").value.trim())));
-      $("dkWxUnits").onchange = () => place();
+      $("dkWxUnits").onchange = () => {
+        const w = Object.assign({}, deck.weather);
+        if ($("dkWxUnits").value === "imperial") w.units = "imperial";
+        else delete w.units;
+        deck.weather = w;
+        setDirty(true);
+      };
+      $("dkWxSrc").onchange = () => {
+        const w = Object.assign({}, deck.weather),
+          v = $("dkWxSrc").value;
+        if (v) w.entity = v;
+        else delete w.entity;
+        deck.weather = w;
+        setDirty(true);
+        renderPage();
+      };
+      /* loadEnts re-renders the page itself once the list is in. */
+      $("dkWxEnts").onclick = () =>
+        loadEnts(true).catch((e) => {
+          if ($("dkWxMsg")) $("dkWxMsg").textContent = e.message;
+        });
+      if (!ents && !entsBusy && !entsErr) loadEnts().catch(() => {});
+      const src = (deck.weather || {}).entity;
+      if ($("dkWxHome"))
+        $("dkWxHome").onclick = async () => {
+          const btn = $("dkWxHome");
+          msg.textContent = "Asking Home Assistant...";
+          try {
+            const r = await api("/api/ha/home");
+            /* The answer is late: the panel was rebuilt (source changed, closed or reopened). */
+            if ($("dkWxHome") !== btn) return;
+            $("dkWxLat").value = (+r.lat).toFixed(4);
+            $("dkWxLon").value = (+r.lon).toFixed(4);
+            /* The name only when there is none yet. */
+            const name = (deck.weather || {}).name || r.name || "";
+            $("dkWxCity").value = name;
+            place(name);
+            msg.textContent = "Home Assistant home" + (r.name ? " (" + r.name + ")" : "") + ". Save to apply.";
+          } catch (e) {
+            msg.textContent = e.message;
+          }
+        };
+      /* How the deck's last fetch went, for the source it runs now. */
+      if (src)
+        api("/api/deck/weather").then(
+          (s) => {
+            if (!s || s.entity !== (deck.weather || {}).entity || !$("dkWxMsg")) return;
+            if (s.error) $("dkWxMsg").textContent = s.error;
+            else if (s.age >= 0)
+              $("dkWxMsg").textContent = "Forecast from Home Assistant, updated " + Math.round(s.age / 60) + " min ago.";
+          },
+          () => {},
+        );
       $("dkWxCity").oninput = () => {
         const q = $("dkWxCity").value.trim();
         if (q && q !== (deck.weather || {}).name) msg.textContent = "Press Find (or Enter) to look up " + q + ".";

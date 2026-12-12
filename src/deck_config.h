@@ -70,13 +70,15 @@
 // Takes "when" like other tiles; touches are built in, with no tap/hold actions.
 //
 // "type": "weather": now, and the next days or hours when the tile has room,
-// from Open-Meteo (no key). { "type": "weather", "forecast": "days" | "hours" |
+// from Open-Meteo (no key) or a Home Assistant weather entity.
+// { "type": "weather", "forecast": "days" | "hours" |
 //   "none", "animate": false, "color": "#4FA3FF" (rain chance), "days": 2..6,
 //   "flipBack": s, "flipEvery": s, "hiLo": "inline", "layout": "rows" | "columns",
 //   "feels": false, "humidity": false, "wind": false }.
 // A tap flips days and hours. The place is one for the deck:
 // "weather": { "lat": 52.23, "lon": 21.01, "name": "Warsaw",
-//   "units": "metric" | "imperial" }.
+//   "units": "metric" | "imperial", "entity": "weather.home" }; with "entity"
+// the data comes from Home Assistant and the place only serves sun, moon and sky.
 //
 // "textColor": "#RRGGBB" (optional) colours the tile's text; for a metric
 // tile "chartColor" colours the chart or bar line apart from "color" (the name).
@@ -369,6 +371,7 @@ struct DeckConfig {
   float weatherLat = 0, weatherLon = 0;  // "weather": the place of the weather tiles, 0,0 = not set
   bool weatherImperial = false;
   String weatherName;  // shown on big weather tiles without a label of their own
+  String weatherEntity;  // HA weather.* entity, empty = Open-Meteo
   std::vector<PrinterDef> printers;
   std::vector<PageDef> pages;
 };
