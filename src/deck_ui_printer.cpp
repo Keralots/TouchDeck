@@ -611,7 +611,24 @@ void fitPrinter(TileRt& r, int cw, int ch) {
       if (row) lv_obj_add_flag(r.viz, LV_OBJ_FLAG_FLOATING);
       else lv_obj_remove_flag(r.viz, LV_OBJ_FLAG_FLOATING);
       if (row) lv_obj_align(r.viz, LV_ALIGN_BOTTOM_MID, 0, 0);
-      setFont(r.sub, ch >= 70 && cw >= 86 ? &deck_font_28 : row && ch < 24 ? &deck_font_14 : &deck_font_20);
+      // 40 px reading when the widest one ("888°" + "/888") fits the tile.
+      auto width = [](const char* s, const lv_font_t* f) {
+        lv_point_t p;
+        lv_text_get_size(&p, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        return (int)p.x;
+      };
+      const bool big = !row && ch >= 100 &&
+                       width("888\xC2\xB0", &lv_font_montserrat_40) + 3 + width("/888", &deck_font_20) <= cw;
+      const lv_font_t* vf = big ? &lv_font_montserrat_40
+                            : ch >= 70 && cw >= 86 ? &deck_font_28 : row && ch < 24 ? &deck_font_14 : &deck_font_20;
+      const lv_font_t* uf = big ? &deck_font_20 : &deck_font_14;
+      setFont(r.sub, vf);
+      setFont(r.unit, uf);
+      lv_obj_set_style_pad_bottom(r.unit, big ? vf->base_line - uf->base_line : 4, 0);
+      setFont(r.name, big ? &deck_font_20 : &deck_font_12);
+      lv_obj_set_height(r.viz, big ? 6 : 3);
+      lv_obj_set_style_radius(r.viz, big ? 3 : 1, LV_PART_MAIN);
+      lv_obj_set_style_radius(r.viz, big ? 3 : 1, LV_PART_INDICATOR);
       showObj(r.unit, row ? cw >= 140 : cw >= 86);
       prnOneLine(r.name);
       if (row != r.besideName) {  // "Left" / "Left nozzle"
@@ -1150,7 +1167,8 @@ void applyPrinterToTile(TileRt& r) {
       if (heating) snprintf(b, sizeof(b), "/%.0f", target);
       else b[0] = 0;
       lv_label_set_text(r.unit, b);
-      const uint32_t c = heating ? C_PRN_HEAT : C_TEXT;
+      const bool warm = heating && !(isfinite(now) && now > target + 2);
+      const uint32_t c = warm ? C_PRN_HEAT : C_TEXT;
       const float scale = heating ? target : d.show == PS_NOZZLE ? 300 : d.show == PS_BED ? 110 : 65;
       if (r.pfx) {
         prnTempSet(r, online && isfinite(now) ? now : NAN, heating ? target : NAN, scale, c);

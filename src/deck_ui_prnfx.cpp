@@ -232,7 +232,7 @@ void prnTempSet(TileRt& r, float now, float target, float scale, uint32_t color)
     const float floor = r.def->show == PS_BED ? 35 : 50;
     st = heating && now < target - 2   ? TS_HEAT
          : heating && now <= target + 2 ? TS_HOLD
-         : now > floor                  ? TS_COOL
+         : heating || now > floor       ? TS_COOL
                                         : TS_IDLE;
   }
   if (f->state == TS_HEAT && st == TS_HOLD) {
