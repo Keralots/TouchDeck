@@ -1187,24 +1187,12 @@
     el.querySelectorAll("[data-prs]").forEach(
       (b) =>
         (b.onclick = async () => {
-          const i = +b.dataset.prs,
-            d = ps[i],
-            q = new URLSearchParams();
-          q.set("id", d.id);
-          q.set("serial", $("dkPrS" + i).value.trim());
-          q.set("code", $("dkPrC" + i).value.trim());
-          if (
-            dirty &&
-            !confirm(
-              "Save the deck first, or the device will not know this printer yet. Store the serial and code anyway?",
-            )
-          )
-            return;
+          if (dirty) {
+            /* The device must know the printer before its serial and code apply. */
+            if (!(await saveDeck())) return;
+          }
           try {
-            await api("/api/printers/secret", { method: "POST", body: q });
-            $("dkPrS" + i).value = "";
-            $("dkPrC" + i).value = "";
-            printersStatus();
+            await storeSecrets();
           } catch (e) {
             alert(e.message);
           }
@@ -5878,7 +5866,7 @@
     );
 
   /* save; the Printers page has its own button for the same deck */
-  $("dkSave").onclick = $("dkPrnSave").onclick = async () => {
+  async function saveDeck() {
     try {
       await api("/api/deck", {
         method: "POST",
@@ -5887,10 +5875,55 @@
       });
       setDirty(false);
       pagesSync();
+      return true;
     } catch (e) {
       alert("Not saved: " + e.message);
+      return false;
+    }
+  }
+  /* Serial and code typed on the Printers page are stored by any of its save buttons:
+   they are easy to type and then save with the wrong one. Empty fields keep what is stored. */
+  async function storeSecrets() {
+    const ps = deck.printers || [];
+    let n = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const s = $("dkPrS" + i),
+        c = $("dkPrC" + i);
+      if (!s || !c || (!s.value.trim() && !c.value.trim())) continue;
+      const q = new URLSearchParams();
+      q.set("id", ps[i].id);
+      q.set("serial", s.value.trim());
+      q.set("code", c.value.trim());
+      await api("/api/printers/secret", { method: "POST", body: q });
+      s.value = "";
+      c.value = "";
+      n++;
+    }
+    if (n) printersStatus();
+    return n;
+  }
+  $("dkSave").onclick = saveDeck;
+  $("dkPrnSave").onclick = async () => {
+    if (!dirty || (await saveDeck())) {
+      try {
+        await storeSecrets();
+      } catch (e) {
+        alert("Serial and code not saved: " + e.message);
+      }
     }
   };
+  /* The page's own save bar ("Save printer settings") stores typed secrets too. */
+  const saveBar = document.getElementById("saveBtn");
+  if (saveBar)
+    saveBar.addEventListener("click", async () => {
+      const page = document.querySelector(".page.active");
+      if (!page || page.dataset.page !== "printers") return;
+      try {
+        await storeSecrets();
+      } catch (e) {
+        alert("Serial and code not saved: " + e.message);
+      }
+    });
   window.addEventListener("beforeunload", (e) => {
     if (dirty) {
       e.preventDefault();
