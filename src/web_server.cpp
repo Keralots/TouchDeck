@@ -1697,9 +1697,11 @@ static void handleSaveAdvanced() {
     return;
   }
   deckSetPrinters(server.hasArg("printers"));
-  advSettings.featHa = server.hasArg("featHa");
-  advSettings.featPc = server.hasArg("featPc");
-  advSettings.featAgent = server.hasArg("featAgent");
+  if (server.hasArg("featForm")) {
+    advSettings.featHa = server.hasArg("featHa");
+    advSettings.featPc = server.hasArg("featPc");
+    advSettings.featAgent = server.hasArg("featAgent");
+  }
   // headerWas: the value the portal loaded; untouched, it must not undo a quick panel switch.
   const bool header = server.hasArg("header");
   if (!server.hasArg("headerWas") || header != (server.arg("headerWas") == "1")) deckSetHeader(header);
