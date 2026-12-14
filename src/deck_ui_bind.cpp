@@ -1119,7 +1119,9 @@ void runAction(TileRt& r, const TileAction& a) {
       else agentToggle();
       break;
     case ACT_MORE_INFO:
-      openModal((int)(&r - &s_tiles[0]));
+      // A camera opens its live card, not the generic one (#24).
+      if (domain == "camera") openCameraCard(r);
+      else openModal((int)(&r - &s_tiles[0]));
       break;
     case ACT_HTTP:
       if (!httpSend(a, tileLabel(*r.def))) deckToastShow(tx(L_T_BUSY), 1500);
