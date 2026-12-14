@@ -606,17 +606,26 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           if (err) *err = where + ": unknown printer '" + t.printer + "'";
           return false;
         }
-        static const char* const kShow[] = {"hero", "nozzle", "bed", "chamber", "filament", "layer", "light", "ams", "slots", "summary"};
+        static const char* const kShow[] = {"hero", "nozzle", "bed", "chamber", "filament", "layer",
+                                            "light", "ams", "slots", "summary", "fan", "ams_climate"};
+        constexpr int nShow = sizeof(kShow) / sizeof(kShow[0]);
         const char* sh = tv["show"] | "hero";
         int k = 0;
-        while (k < 10 && strcmp(sh, kShow[k])) k++;
-        if (k == 10) {
+        while (k < nShow && strcmp(sh, kShow[k])) k++;
+        if (k == nShow) {
           if (err) *err = where + ": unknown show '" + sh + "'";
           return false;
         }
         t.show = (PrinterShow)k;
         t.nozzle = !strcmp(tv["nozzle"] | "right", "left") ? 1 : 0;
         t.amsUnit = constrain(tv["unit"] | 1, 1, PRN_AMS_UNITS);
+        static const char* const kFan[] = {"part", "aux", "chamber", "heatbreak", "exhaust", "aux_right"};
+        const char* fan = tv["fan"] | "part";
+        for (uint8_t f = 0; f < PRN_FANS; f++)
+          if (!strcmp(fan, kFan[f])) t.fan = f;
+        const char* view = tv["view"] | "humidity";
+        t.amsView = !strcmp(view, "temp") ? AMS_VIEW_TEMP : !strcmp(view, "drying") ? AMS_VIEW_DRYING : AMS_VIEW_HUMIDITY;
+        t.dryView = tv["drying"] | true;
         p.tiles.push_back(t);
         continue;  // built-in taps: light toggles, summary opens the printer page
       }

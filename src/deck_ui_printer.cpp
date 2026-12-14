@@ -335,15 +335,25 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
     }
     case PS_NOZZLE:
     case PS_BED:
-    case PS_CHAMBER: {
+    case PS_CHAMBER:
+    case PS_FAN:
+    case PS_AMS_CLIMATE: {
+      // Fan and AMS climate share the temperature layout; the fan picture (prnfx)
+      // or the climate icon go before the name, "Drying" after it.
       lv_obj_t* top = prnBox(t, LV_FLEX_FLOW_ROW);
       lv_obj_set_size(top, lv_pct(100), LV_SIZE_CONTENT);
       lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
       lv_obj_set_flex_grow(top, 1);
       lv_obj_set_flex_align(t, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+      if (d.show == PS_FAN || d.show == PS_AMS_CLIMATE) lv_obj_set_style_pad_column(top, 5, 0);
+      if (d.show == PS_AMS_CLIMATE) r.icon = prnLabel(top, &deck_font_14, LV_OPA_70);
       r.name = prnLabel(top, &deck_font_12, LV_OPA_70);
       lv_label_set_long_mode(r.name, LV_LABEL_LONG_MODE_DOTS);
       lv_obj_set_flex_grow(r.name, 1);
+      if (d.show == PS_AMS_CLIMATE) {
+        r.px[1] = prnLabel(top, &deck_font_12, LV_OPA_COVER);
+        lv_obj_set_style_text_color(r.px[1], lv_color_hex(C_PRN_HEAT), 0);
+      }
       // The nozzle that is printing (dual nozzle printers).
       r.px[0] = lv_obj_create(top);
       lv_obj_remove_style_all(r.px[0]);
@@ -599,7 +609,9 @@ void fitPrinter(TileRt& r, int cw, int ch) {
     }
     case PS_NOZZLE:
     case PS_BED:
-    case PS_CHAMBER: {
+    case PS_CHAMBER:
+    case PS_FAN:
+    case PS_AMS_CLIMATE: {
       // Half-height tiles: name and reading share one row, the bar hugs the bottom edge.
       const bool row = ch < 48;
       lv_obj_t* top = lv_obj_get_parent(r.name);
@@ -617,11 +629,31 @@ void fitPrinter(TileRt& r, int cw, int ch) {
         lv_text_get_size(&p, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         return (int)p.x;
       };
-      const bool big = !row && ch >= 100 &&
-                       width("888\xC2\xB0", &lv_font_montserrat_40) + 3 + width("/888", &deck_font_20) <= cw;
+      bool big = !row && ch >= 100 &&
+                 width("888\xC2\xB0", &lv_font_montserrat_40) + 3 + width("/888", &deck_font_20) <= cw;
       const lv_font_t* vf = big ? &lv_font_montserrat_40
                             : ch >= 70 && cw >= 86 ? &deck_font_28 : row && ch < 24 ? &deck_font_14 : &deck_font_20;
       const lv_font_t* uf = big ? &deck_font_20 : &deck_font_14;
+      bool unitFits = true;
+      if (d.show == PS_AMS_CLIMATE) {
+        // Its texts vary ("38%", "3h 20m", "Not drying"): the largest font they fit,
+        // else without the second reading.
+        const char* v = lv_label_get_text(r.sub);
+        const char* u = lv_label_get_text(r.unit);
+        const int name = row ? width(lv_label_get_text(r.name), &deck_font_12) + 6 : 0;
+        const lv_font_t* fonts[] = {&lv_font_montserrat_40, &deck_font_28, &deck_font_20, &deck_font_14};
+        const bool allowed[] = {!row && ch >= 100, !row && ch >= 70, !row || ch >= 24, true};
+        bool fit = false;
+        for (int pass = 0; pass < 2 && !fit; pass++) {
+          unitFits = pass == 0 && *u;
+          for (int i = 0; i < 4 && !fit; i++) {
+            vf = fonts[i];
+            uf = i == 0 ? &deck_font_20 : &deck_font_14;
+            fit = allowed[i] && name + width(v, vf) + (unitFits ? 3 + width(u, uf) : 0) <= cw;
+          }
+        }
+        big = vf == &lv_font_montserrat_40;
+      }
       setFont(r.sub, vf);
       setFont(r.unit, uf);
       lv_obj_set_style_pad_bottom(r.unit, big ? vf->base_line - uf->base_line : 4, 0);
@@ -629,8 +661,14 @@ void fitPrinter(TileRt& r, int cw, int ch) {
       lv_obj_set_height(r.viz, big ? 6 : 3);
       lv_obj_set_style_radius(r.viz, big ? 3 : 1, LV_PART_MAIN);
       lv_obj_set_style_radius(r.viz, big ? 3 : 1, LV_PART_INDICATOR);
-      showObj(r.unit, row ? cw >= 140 : cw >= 86);
+      showObj(r.unit, unitFits && (row ? cw >= 140 : cw >= 86));
       prnOneLine(r.name);
+      if (d.show == PS_FAN) prnFanFit(r, row ? LV_MIN(22, ch - 4) : big ? 32 : 22);
+      if (r.icon && d.show == PS_AMS_CLIMATE) {
+        if (const lv_font_t* f = iconFont(big ? 20 : 14)) setFont(r.icon, f);
+        if (r.px[1]) setFont(r.px[1], big ? &deck_font_14 : &deck_font_12);
+        showObj(r.px[1], cw >= 120 && *lv_label_get_text(r.px[1]));
+      }
       if (row != r.besideName) {  // "Left" / "Left nozzle"
         r.besideName = row;
         r.prnKey = 0;
@@ -879,6 +917,28 @@ uint32_t prnTileKey(const TileRt& r, const PrinterState* s, bool online) {
     case PS_LIGHT:
       k.add((int32_t)s->light);
       break;
+    case PS_FAN:
+      k.add((int32_t)s->fan[d.fan < PRN_FANS ? d.fan : 0]);
+      k.add((int32_t)(s->fan[FAN_AUX_RIGHT] != PRN_FAN_NONE));  // "Aux" becomes "Left aux"
+      break;
+    case PS_AMS_CLIMATE: {
+      const int u = d.amsUnit - 1;
+      k.add((int32_t)s->amsCount);
+      if (u >= 0 && u < s->amsCount && u < PRN_AMS_UNITS) {
+        const PrinterAmsUnit& a = s->ams[u];
+        k.add((int32_t)a.present);
+        k.add((int32_t)a.id);
+        k.add((int32_t)a.humidity);
+        k.add(a.temp);
+        k.add((int32_t)(a.dryRemainMin > 0));  // the "Drying" label
+        if (d.dryView || d.amsView == AMS_VIEW_DRYING) {
+          k.add((int32_t)a.dryRemainMin);
+          k.add((int32_t)a.dryTotalMin);
+          k.add((int32_t)a.dryTemp);
+        }
+      }
+      break;
+    }
     case PS_AMS:
     case PS_SLOTS:
     case PS_FILAMENT:
@@ -1185,6 +1245,85 @@ void applyPrinterToTile(TileRt& r) {
       lv_bar_set_value(r.viz, online && isfinite(now) ? (int32_t)constrain(now * 100 / scale, 0.0f, 100.0f) : 0, LV_ANIM_OFF);
       break;
     }
+    case PS_FAN: {
+      static const LangKey kName[] = {L_PRN_FAN_PART, L_PRN_FAN_AUX, L_PRN_FAN_CHAMBER,
+                                      L_PRN_FAN_HEATBREAK, L_PRN_FAN_EXHAUST, L_PRN_FAN_AUX_RIGHT};
+      const uint8_t f = d.fan < PRN_FANS ? d.fan : 0;
+      const uint8_t v = s ? s->fan[f] : PRN_FAN_NONE;
+      const bool known = online && v <= 100;
+      const bool twoAux = s && f == FAN_AUX && s->fan[FAN_AUX_RIGHT] != PRN_FAN_NONE;
+      lv_label_set_text(r.name, tx(twoAux ? L_PRN_FAN_AUX_LEFT : kName[f]));
+      showObj(r.px[0], false);
+      lv_label_set_text(r.unit, "");
+      if (known) snprintf(b, sizeof(b), "%u%%", v);
+      else strcpy(b, "--");
+      lv_label_set_text(r.sub, b);
+      lv_obj_set_style_text_color(r.sub, lv_color_hex(C_TEXT), 0);
+      lv_obj_set_style_bg_color(r.viz, lv_color_hex(C_PRN_BLUE), LV_PART_INDICATOR);
+      lv_bar_set_value(r.viz, known ? v : 0, LV_ANIM_OFF);
+      const bool turning = known && v > 0;
+      prnFanSet(r, known ? v : 0, turning ? C_PRN_BLUE : C_TEXT, turning ? LV_OPA_COVER : LV_OPA_60);
+      if (!known) opa = LV_OPA_50;
+      break;
+    }
+    case PS_AMS_CLIMATE: {
+      const int u = d.amsUnit - 1;
+      const PrinterAmsUnit* ams = online && u < s->amsCount && s->ams[u].present ? &s->ams[u] : nullptr;
+      const bool missing = !ams && online && u >= s->amsCount;
+      if (missing) snprintf(b, sizeof(b), tx(L_PRN_NO_AMS), (unsigned)d.amsUnit);
+      lv_label_set_text(r.name, ams ? prnUnitName(ams->id).c_str() : missing ? b : "AMS");
+      showObj(r.px[0], false);
+      const bool drying = ams && ams->dryRemainMin > 0;
+      const AmsView view = drying && d.dryView ? AMS_VIEW_DRYING : d.amsView;
+      char hum[8] = "--", temp[8] = "--";
+      if (ams && ams->humidity <= 100) snprintf(hum, sizeof(hum), "%u%%", ams->humidity);
+      if (ams && isfinite(ams->temp)) snprintf(temp, sizeof(temp), "%.0f\xC2\xB0", ams->temp);
+      const bool damp = ams && ams->humidity <= 100 && ams->humidity >= 40;  // as the AMS tile
+      const char* icon = view == AMS_VIEW_TEMP ? "mdi:thermometer" : view == AMS_VIEW_DRYING ? "mdi:heat-wave" : "mdi:water-percent";
+      const uint32_t cp = iconCodepoint(icon);
+      const bool bigIcon = lv_obj_get_style_text_font(r.name, LV_PART_MAIN) == &deck_font_20;
+      const lv_font_t* iconF = cp ? iconFont(bigIcon ? 20 : 14) : nullptr;
+      if (iconF) {
+        char g[5];
+        iconUtf8(cp, g);
+        setFont(r.icon, iconF);
+        lv_label_set_text(r.icon, g);
+      }
+      showObj(r.icon, iconF);
+      lv_label_set_text(r.px[1], drying ? tx(L_PRN_DRYING) : "");
+      uint32_t ink = C_TEXT, bar = C_PRN_BLUE;
+      int level = -1;  // bar %, -1 = no bar
+      if (!ams) {
+        lv_label_set_text(r.sub, missing ? "" : "--");
+        lv_label_set_text(r.unit, "");
+        opa = LV_OPA_50;
+      } else if (view == AMS_VIEW_DRYING && !drying) {
+        lv_label_set_text(r.sub, tx(L_PRN_NOT_DRYING));
+        lv_label_set_text(r.unit, hum);
+        opa = LV_OPA_50;
+      } else if (view == AMS_VIEW_DRYING) {
+        lv_label_set_text(r.sub, prnDuration(ams->dryRemainMin).c_str());
+        if (ams->dryTemp) snprintf(b, sizeof(b), "%u\xC2\xB0", ams->dryTemp);
+        lv_label_set_text(r.unit, ams->dryTemp ? b : temp);
+        ink = bar = C_PRN_HEAT;
+        const uint16_t total = ams->dryTotalMin;
+        if (total >= ams->dryRemainMin && total) level = (total - ams->dryRemainMin) * 100 / total;
+      } else if (view == AMS_VIEW_TEMP) {
+        lv_label_set_text(r.sub, temp);
+        lv_label_set_text(r.unit, hum);
+      } else {
+        lv_label_set_text(r.sub, hum);
+        lv_label_set_text(r.unit, temp);
+        if (damp) ink = bar = C_PRN_HEAT;
+        if (ams->humidity <= 100) level = ams->humidity;
+      }
+      lv_obj_set_style_text_color(r.sub, lv_color_hex(ink), 0);
+      lv_obj_set_style_text_color(r.icon, lv_color_hex(ink), 0);
+      lv_obj_set_style_bg_color(r.viz, lv_color_hex(bar), LV_PART_INDICATOR);
+      showObj(r.viz, level >= 0);
+      lv_bar_set_value(r.viz, level > 0 ? level : 0, LV_ANIM_OFF);
+      break;
+    }
     case PS_FILAMENT: {
       const PrinterTray* t = online ? prnTray(*s, s->activeUnit, s->activeSlot) : nullptr;
       if (t) {
@@ -1258,7 +1397,7 @@ void applyPrinterToTile(TileRt& r) {
       break;
     }
   }
-  if (d.show == PS_AMS || d.show == PS_SLOTS || d.show == PS_SUMMARY)
+  if (d.show == PS_AMS || d.show == PS_SLOTS || d.show == PS_SUMMARY || d.show == PS_AMS_CLIMATE)
     fitPrinter(r, lv_obj_get_content_width(r.obj), lv_obj_get_content_height(r.obj));
   lv_obj_set_style_opa(r.obj, opa, 0);
   markPageStale(r.page);

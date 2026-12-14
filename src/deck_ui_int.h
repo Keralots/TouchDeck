@@ -660,6 +660,9 @@ void heroTick();
 void prnFxMake(TileRt& r, lv_obj_t* t);
 void prnFxFree(PrnFx* f);
 void prnFxFit(TileRt& r, int size);
+// Fan tile: the picture's size, and its speed (0..100 %) and colour.
+void prnFanFit(TileRt& r, int size);
+void prnFanSet(TileRt& r, uint8_t pct, uint32_t rgb, lv_opa_t opa);
 void prnTempSet(TileRt& r, float now, float target, float scale, uint32_t color);
 void prnFilamentSet(TileRt& r, bool has, uint32_t rgb, bool clear, bool feeding, bool printing,
                     const char* name);

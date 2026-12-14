@@ -885,6 +885,21 @@
     ["ams", "AMS unit"],
     ["slots", "All slots"],
     ["summary", "Summary"],
+    ["fan", "Fan"],
+    ["ams_climate", "AMS climate"],
+  ];
+  const PFAN = [
+    ["part", "Part"],
+    ["aux", "Aux (left)"],
+    ["chamber", "Chamber"],
+    ["heatbreak", "Heatbreak"],
+    ["exhaust", "Exhaust (LAN)"],
+    ["aux_right", "Right aux (LAN)"],
+  ];
+  const PVIEW = [
+    ["humidity", "Humidity"],
+    ["temp", "Temperature"],
+    ["drying", "Drying"],
   ];
   let prnStat = {};
   let haPrn = null; /* printers in HA's Bambu Lab integration, null = not asked yet */
@@ -912,8 +927,15 @@
   };
   function prnTileName(t) {
     const s = PSHOW.find((x) => x[0] === (t.show || "hero"));
+    const fan = t.show === "fan" ? PFAN.find((x) => x[0] === (t.fan || "part")) : null;
+    const view = t.show === "ams_climate" ? PVIEW.find((x) => x[0] === (t.view || "humidity")) : null;
     return (
-      prnName(t.printer) + " " + (s ? s[1] : "") + (t.show === "nozzle" && t.nozzle === "left" ? " L" : "")
+      prnName(t.printer) +
+      " " +
+      (s ? s[1] : "") +
+      (t.show === "nozzle" && t.nozzle === "left" ? " L" : "") +
+      (fan ? " " + fan[1] : "") +
+      (view ? " " + (t.unit || 1) + " " + view[1] : "")
     );
   }
   function printerRow(t, i) {
@@ -938,11 +960,25 @@
           opt("left", "Left", t.nozzle === "left") +
           "</select>"
         : "") +
-      (t.show === "ams"
+      (t.show === "ams" || t.show === "ams_climate"
         ? '<select data-pau="' +
           i +
           '">' +
           [1, 2, 3, 4, 5, 6].map((n) => opt(n, "Unit " + n, (t.unit || 1) === n)).join("") +
+          "</select>"
+        : "") +
+      (t.show === "ams_climate"
+        ? '<select data-pav="' +
+          i +
+          '">' +
+          PVIEW.map(([v, l]) => opt(v, l, (t.view || "humidity") === v)).join("") +
+          "</select>"
+        : "") +
+      (t.show === "fan"
+        ? '<select data-pfan="' +
+          i +
+          '" title="Exhaust and right aux come from printers over LAN only (H2C, X2D, H3C); Home Assistant does not report them.">' +
+          PFAN.map(([v, l]) => opt(v, l, (t.fan || "part") === v)).join("") +
           "</select>"
         : "") +
       "</div></div>" +
@@ -957,7 +993,18 @@
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
       '" title="Remove">&#215;</button></div>' +
-      (i === more ? '<div class="dk-more">' + whenField(t, i) + "</div>" : "") +
+      (i === more
+        ? '<div class="dk-more">' +
+          (t.show === "ams_climate" && t.view !== "drying"
+            ? '<label class="check-row standalone" title="While the unit dries, the tile shows the drying time left and its progress instead."><input type="checkbox" data-pdry="' +
+              i +
+              '"' +
+              (t.drying !== false ? " checked" : "") +
+              '><span class="check-box"></span><span class="check-text"><strong>Show drying while it dries</strong></span></label>'
+            : "") +
+          whenField(t, i) +
+          "</div>"
+        : "") +
       "</div>"
     );
   }
@@ -3814,8 +3861,13 @@
           const t = p.tiles[+x.dataset.psh];
           t.show = x.value;
           if (x.value !== "nozzle") delete t.nozzle;
-          if (x.value === "ams") t.unit = t.unit || 1;
+          if (x.value === "ams" || x.value === "ams_climate") t.unit = t.unit || 1;
           else delete t.unit;
+          if (x.value !== "fan") delete t.fan;
+          if (x.value !== "ams_climate") {
+            delete t.view;
+            delete t.drying;
+          }
           setDirty(true);
           renderPage();
         }),
@@ -3834,6 +3886,37 @@
       (x) =>
         (x.onchange = () => {
           p.tiles[+x.dataset.pau].unit = +x.value;
+          setDirty(true);
+          renderPage();
+        }),
+    );
+    el.querySelectorAll("[data-pfan]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          const t = p.tiles[+x.dataset.pfan];
+          if (x.value === "part") delete t.fan;
+          else t.fan = x.value;
+          setDirty(true);
+          renderPage();
+        }),
+    );
+    el.querySelectorAll("[data-pav]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          const t = p.tiles[+x.dataset.pav];
+          if (x.value === "humidity") delete t.view;
+          else t.view = x.value;
+          if (x.value === "drying") delete t.drying;
+          setDirty(true);
+          renderPage();
+        }),
+    );
+    el.querySelectorAll("[data-pdry]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          const t = p.tiles[+x.dataset.pdry];
+          if (x.checked) delete t.drying;
+          else t.drying = false;
           setDirty(true);
           renderPage();
         }),
