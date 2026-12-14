@@ -1262,14 +1262,23 @@ void printerWatch() {
 
 String s_autoFrom;  // the page shown before an "auto" page took over
 String s_autoTo;    // an "auto" page that appeared and is not shown yet
-uint32_t s_autoUntil = 0;
+uint32_t s_autoQueued = 0;
+bool s_autoRotation = false;
 constexpr uint32_t AUTO_WAIT_MS = 3000;
+
+bool autoNavPending() { return s_autoTo.length() != 0; }
 
 // The slide to an "auto" page needs its image: wait for it, then jump when it
 // is late. Dropped if the user is busy with the screen all that time.
 void autoNavTick() {
   if (!s_autoTo.length()) return;
-  const bool late = (int32_t)(millis() - s_autoUntil) > 0;
+  const uint32_t touch = s_autoRotation ? touchLastActivity() : 0;
+  const uint32_t now = millis();
+  if (s_autoRotation && now - touch < now - s_autoQueued) {
+    s_autoTo = "";
+    return;
+  }
+  const bool late = now - s_autoQueued > AUTO_WAIT_MS;
   if (!canRebuild() || compMode() != COMP_NONE) {
     if (late) s_autoTo = "";
     return;
@@ -1281,9 +1290,10 @@ void autoNavTick() {
 }
 
 // Same slide for a printer error (printerEvents); the "auto" return stays as it was.
-void autoNavTo(const String& id) {
+void autoNavTo(const String& id, bool rotation) {
   s_autoTo = id;
-  s_autoUntil = millis() + AUTO_WAIT_MS;
+  s_autoQueued = millis();
+  s_autoRotation = rotation;
 }
 
 // The opened "button" page goes once the user leaves it, or when the slide to it never came.
@@ -1508,8 +1518,7 @@ void whenSync() {
   }
   if (autoTo.length()) {
     s_autoFrom = cur;
-    s_autoTo = autoTo;
-    s_autoUntil = millis() + AUTO_WAIT_MS;
+    autoNavTo(autoTo);
   }
   if (buttonTo.length()) autoNavTo(buttonTo);
 }

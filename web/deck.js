@@ -895,7 +895,8 @@
     ["chamber", "Chamber"],
   ];
   const isTempShow = (s) => s === "nozzle" || s === "bed" || s === "chamber";
-  const prnTemp = (t) => (t.show === "nozzle" && t.nozzle ? "nozzle_" + t.nozzle : t.show);
+  const prnTemp = (t) =>
+    t.show === "nozzle" && (t.nozzle === "left" || t.nozzle === "auto") ? "nozzle_" + t.nozzle : t.show;
   const PFAN = [
     ["part", "Part"],
     ["aux", "Aux (left)"],

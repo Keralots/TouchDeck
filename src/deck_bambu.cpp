@@ -294,6 +294,25 @@ void link(Session& c, PrinterLink value, const char* error = "") {
 bool number(JsonVariantConst value) { return value.is<double>() || value.is<const char*>(); }
 long integer(JsonVariantConst value) { return value.as<long>(); }
 
+// Reject malformed AMS ids so they cannot overwrite entry zero.
+bool intOf(JsonVariantConst v, long& out) {
+  if (v.is<long>()) {
+    out = v.as<long>();
+    return true;
+  }
+  const JsonString str = v.as<JsonString>();
+  const char* s = str.c_str();
+  if (!s) return false;
+  const char first = s[*s == '-' ? 1 : 0];
+  if (first < '0' || first > '9') return false;
+  char* end;
+  errno = 0;
+  const long n = strtol(s, &end, 10);
+  if (errno == ERANGE || end != s + str.size()) return false;
+  out = n;
+  return true;
+}
+
 const char* skipSpace(const char* p, const char* end) {
   while (p < end && (*p == ' ' || *p == '\r' || *p == '\n' || *p == '\t')) ++p;
   return p;
@@ -491,11 +510,11 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
         }
       };
       drying(obj);
+      const bool canGrow = unit.id >= 4 && unit.id < 128;
       for (JsonObjectConst tray : obj["tray"].as<JsonArrayConst>()) {
-        if (!number(tray["id"])) continue;
-        const long id = integer(tray["id"]);
-        if (id < 0 || id >= PRN_AMS_SLOTS) continue;
-        if (unit.id < 128 && id >= unit.slots) unit.slots = id + 1;  // AMS 3H: nine
+        long id;
+        if (!intOf(tray["id"], id) || id < 0 || id >= PRN_AMS_SLOTS) continue;
+        if (canGrow && id >= unit.slots) unit.slots = id + 1;  // AMS 3H: nine
         if (id < unit.slots) parseTray(tray, unit.tray[id], c.trayNames[index][id]);
       }
       // AMS 3H keeps its readings in zone_info: the heated zone 0 holds the slots being
@@ -505,17 +524,21 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
         AmsZone* zones = c.zones[index];
         uint16_t listed = 0, covered = 0;
         for (JsonObjectConst z : zoneList) {
-          if (!number(z["zone_id"]) || integer(z["zone_id"]) < 0 || integer(z["zone_id"]) >= AMS_ZONES) continue;
-          const int zid = integer(z["zone_id"]);
+          long zid;
+          if (!intOf(z["zone_id"], zid) || zid < 0 || zid >= AMS_ZONES) continue;
           AmsZone& zone = zones[zid];
           zone.seen = true;
           listed |= 1u << zid;
-          if (z["zone_slots"].is<JsonArrayConst>()) {
-            zone.slots = 0;
-            for (JsonVariantConst v : z["zone_slots"].as<JsonArrayConst>())
-              if (number(v) && integer(v) >= 0 && integer(v) < PRN_AMS_SLOTS) zone.slots |= 1u << integer(v);
+          JsonArrayConst slots = z["zone_slots"];
+          if (!slots.isNull()) {
+            uint16_t mask = 0;
+            for (JsonVariantConst v : slots) {
+              long slot;
+              if (intOf(v, slot) && slot >= 0 && slot < PRN_AMS_SLOTS) mask |= 1u << slot;
+            }
+            if (mask || !slots.size()) zone.slots = mask;
+            covered |= mask;  // Only this report can prove another zone is gone.
           }
-          covered |= zone.slots;
           if (number(z["humidity_raw"])) {
             const long rh = integer(z["humidity_raw"]);
             zone.humidity = rh >= 0 && rh <= 100 ? rh : 255;
@@ -523,7 +546,7 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
           if (number(z["temp"])) zone.temp = z["temp"].as<float>();
           if (zid == 0) drying(z);  // zone 1 repeats the timer with no setting
         }
-        for (int b = PRN_AMS_SLOTS - 1; b >= 0 && unit.id < 128; b--)
+        for (int b = PRN_AMS_SLOTS - 1; b >= 0 && canGrow; b--)
           if (covered >> b & 1) {
             unit.slots = max<uint8_t>(unit.slots, b + 1);
             break;
@@ -533,9 +556,13 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
         uint16_t others = 0;
         for (int z = 0; z < AMS_ZONES; z++)
           if (!(listed >> z & 1) && zones[z].seen) others |= zones[z].slots;
-        if (!(others & ~covered))
-          for (int z = 0; z < AMS_ZONES; z++)
-            if (!(listed >> z & 1)) zones[z] = AmsZone{};
+        if (covered && !(others & ~covered)) {
+          for (int z = 0; z < AMS_ZONES; z++) {
+            if ((listed >> z & 1) || !zones[z].seen) continue;
+            zones[z] = AmsZone{};
+            if (z == 0) unit.dryRemainMin = c.dryLongest[index] = c.drySet[index] = 0;
+          }
+        }
         unit.dryMask = unit.dryRemainMin && zones[0].seen ? zones[0].slots : 0;
         // The unit reads as its storage zone: the one with most slots, not the heated one while it dries.
         int best = -1;
