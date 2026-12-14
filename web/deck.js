@@ -890,11 +890,12 @@
   const PTEMP = [
     ["nozzle", "Nozzle (right / only)"],
     ["nozzle_left", "Left nozzle"],
+    ["nozzle_auto", "Active nozzle"],
     ["bed", "Bed"],
     ["chamber", "Chamber"],
   ];
   const isTempShow = (s) => s === "nozzle" || s === "bed" || s === "chamber";
-  const prnTemp = (t) => (t.show === "nozzle" && t.nozzle === "left" ? "nozzle_left" : t.show);
+  const prnTemp = (t) => (t.show === "nozzle" && t.nozzle ? "nozzle_" + t.nozzle : t.show);
   const PFAN = [
     ["part", "Part"],
     ["aux", "Aux (left)"],
@@ -3878,8 +3879,9 @@
       (x) =>
         (x.onchange = () => {
           const t = p.tiles[+x.dataset.ptemp];
-          t.show = x.value === "nozzle_left" ? "nozzle" : x.value;
+          t.show = x.value.startsWith("nozzle") ? "nozzle" : x.value;
           if (x.value === "nozzle_left") t.nozzle = "left";
+          else if (x.value === "nozzle_auto") t.nozzle = "auto";
           else delete t.nozzle;
           setDirty(true);
           renderPage();

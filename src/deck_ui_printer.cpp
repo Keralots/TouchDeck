@@ -816,6 +816,12 @@ bool prnInJob(const PrinterState& s, uint8_t unit, uint8_t slot) {
   return false;
 }
 
+// A nozzle tile's nozzle: its own, or with "nozzle": "auto" the one printing.
+uint8_t prnNozzle(const TileDef& d, const PrinterState& s) {
+  if (!s.dualNozzle) return 0;
+  return d.nozzle == 2 ? s.activeNozzle : d.nozzle;
+}
+
 // The AMS climate tile's unit index. Auto ("unit": 0): the unit drying (several take
 // turns each minute), else the most humid one; -1 = none.
 int prnClimateUnit(const TileDef& d, const PrinterState& s) {
@@ -935,7 +941,7 @@ uint32_t prnTileKey(const TileRt& r, const PrinterState* s, bool online) {
     }
     // Each temperature tile its own reading: a heating nozzle must not redraw the others.
     case PS_NOZZLE: {
-      const uint8_t n = s->dualNozzle && d.nozzle < 2 ? d.nozzle : 0;
+      const uint8_t n = prnNozzle(d, *s);
       k.add((int32_t)s->dualNozzle);
       k.add((int32_t)s->activeNozzle);
       k.add(s->nozzle[n]);
@@ -1254,12 +1260,12 @@ void applyPrinterToTile(TileRt& r) {
       const char* label = tx(d.show == PS_BED ? L_PRN_BED : d.show == PS_CHAMBER ? L_PRN_CHAMBER : L_PRN_NOZZLE);
       bool active = false;
       if (s && d.show == PS_NOZZLE) {
-        const uint8_t n = s->dualNozzle ? d.nozzle : 0;
+        const uint8_t n = prnNozzle(d, *s);
         now = s->nozzle[n];
         target = s->nozzleTarget[n];
         if (s->dualNozzle) {
           label = tx(r.besideName ? (n ? L_PRN_LEFT : L_PRN_RIGHT) : n ? L_PRN_LEFT_NOZZLE : L_PRN_RIGHT_NOZZLE);
-          active = online && s->activeNozzle == n;
+          active = online && d.nozzle != 2 && s->activeNozzle == n;  // auto shows only the active one
         }
       } else if (s && d.show == PS_BED) {
         now = s->bed;
@@ -1274,6 +1280,10 @@ void applyPrinterToTile(TileRt& r) {
       const bool warm = heating && !(isfinite(now) && now > target + 2);
       const uint32_t c = warm ? C_PRN_HEAT : C_TEXT;
       const float scale = heating ? target : d.show == PS_NOZZLE ? 300 : d.show == PS_BED ? 110 : 65;
+      if (d.show == PS_NOZZLE && d.nozzle == 2 && s && r.prnNozzle != prnNozzle(d, *s) + 1) {
+        if (r.prnNozzle) prnTempJump(r);  // the other nozzle's reading, not a cool-down
+        r.prnNozzle = prnNozzle(d, *s) + 1;
+      }
       if (r.pfx) {
         prnTempSet(r, online && isfinite(now) ? now : NAN, heating ? target : NAN, scale, c);
         break;

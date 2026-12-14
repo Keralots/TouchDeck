@@ -266,6 +266,13 @@ void prnTempSet(TileRt& r, float now, float target, float scale, uint32_t color)
   tempShow(r, *f);
 }
 
+void prnTempJump(TileRt& r) {
+  if (!r.pfx) return;
+  r.pfx->shown = INT_MIN;
+  r.pfx->state = TS_IDLE;
+  r.pfx->reach = false;
+}
+
 // Glow from below and frost from above, as alpha per pixel (CSS-like radial
 // gradients: 0 .. 55% .. 75% of the ellipse).
 void tempTables(PrnFx& f, int w, int h) {

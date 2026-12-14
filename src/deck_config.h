@@ -55,9 +55,10 @@
 //   only while that printer is powered. A printer tile:
 // { "type": "printer", "printer": "h2c", "show": "hero" | "nozzle" | "bed" |
 //   "chamber" | "filament" | "layer" | "light" | "ams" | "slots" | "summary" |
-//   "fan" | "ams_climate", "nozzle": "left" | "right", "unit": 1 (the 1-based
-//   AMS position; 0 = auto on ams_climate), "fan": "part" | "aux" | "chamber" | "heatbreak" | "exhaust" |
-//   "aux_right", "view": "humidity" | "temp" | "drying", "drying": false }.
+//   "fan" | "ams_climate", "nozzle": "left" | "right" | "auto", "unit": 1
+//   (the 1-based AMS position; 0 = auto on ams_climate), "fan": "part" |
+//   "aux" | "chamber" | "heatbreak" | "exhaust" | "aux_right",
+//   "view": "humidity" | "temp" | "drying", "drying": false }.
 //
 // "type": "clock": the time, and the date when the tile has room
 // (24h and time zone from the device settings). Read-only. "style": "roll"
@@ -296,7 +297,7 @@ struct TileDef {
   uint16_t scaleMax = 0;  // 0 = full scale by unit (sensor rows: 100)
   String printer;         // TILE_PRINTER: printer id
   PrinterShow show = PS_HERO;
-  uint8_t nozzle = 0;     // PS_NOZZLE: 0 = right / only, 1 = left
+  uint8_t nozzle = 0;     // PS_NOZZLE: 0 = right / only, 1 = left, 2 = the active one
   uint8_t amsUnit = 1;    // PS_AMS, PS_AMS_CLIMATE: 1-based position in the reported units, 0 = auto
   uint8_t fan = 0;        // PS_FAN: PrinterFan
   AmsView amsView = AMS_VIEW_HUMIDITY;  // PS_AMS_CLIMATE

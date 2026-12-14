@@ -125,6 +125,7 @@ struct TileRt {
   int16_t rowH;           // height of one row box
   lv_obj_t* px[4];        // printer tiles: extra labels, swatches
   uint32_t prnKey;        // printer tiles: what the last apply showed, 0 = redraw
+  uint8_t prnNozzle;      // auto nozzle tile: nozzle shown + 1, 0 = none yet
   struct PrnFx* pfx;      // printer tiles: counted reading and animations
   lv_obj_t* fx;           // touch effect running on this tile
   lv_obj_t* halo;         // on/off effect running on this tile
@@ -666,6 +667,8 @@ void prnFanSet(TileRt& r, uint8_t pct, uint32_t rgb, lv_opa_t opa);
 // AMS climate tile: the rising drying waves in place of its icon (size via prnFanFit).
 bool prnDrySet(TileRt& r, bool on, uint32_t rgb);  // true when they show
 void prnTempSet(TileRt& r, float now, float target, float scale, uint32_t color);
+// The next prnTempSet shows its reading at once, without counting or a reach glint.
+void prnTempJump(TileRt& r);
 void prnFilamentSet(TileRt& r, bool has, uint32_t rgb, bool clear, bool feeding, bool printing,
                     const char* name);
 bool prnFxTick(uint32_t now, bool lit);
