@@ -667,6 +667,7 @@ void prnTempSet(TileRt& r, float now, float target, float scale, uint32_t color)
 void prnFilamentSet(TileRt& r, bool has, uint32_t rgb, bool clear, bool feeding, bool printing,
                     const char* name);
 bool prnFxTick(uint32_t now, bool lit);
+bool prnFanTick(uint32_t now, bool lit);
 
 // deck_ui_metric.cpp
 extern uint32_t s_sparkPaintMs;

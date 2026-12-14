@@ -850,8 +850,9 @@ void prnFanSet(TileRt& r, uint8_t pct, uint32_t rgb, lv_opa_t opa) {
 }
 
 // Spins at the fan's speed (1.2 turns a second at 100 %), easing up and down;
-// still with the effects off. About 15 fps while it turns.
-bool fanTick(TileRt& r, PrnFx& f, uint32_t now, bool shown, bool on, bool frame) {
+// still with the effects off. A frame every refresh while it turns: at 15 fps
+// the blades jumped about 17 degrees a frame (measured).
+bool fanTick(TileRt& r, PrnFx& f, uint32_t now, bool shown, bool on) {
   setShown(f.fan, true);
   const float dt = LV_MIN(0.1f, (now - f.lastMs) / 1000.0f);
   f.lastMs = now;
@@ -859,7 +860,7 @@ bool fanTick(TileRt& r, PrnFx& f, uint32_t now, bool shown, bool on, bool frame)
   f.fanSpeed = shown && on ? f.fanSpeed + (goal - f.fanSpeed) * LV_MIN(1.0f, dt * 1.5f) : goal;
   if (f.fanSpeed < 0.02f && goal == 0) f.fanSpeed = 0;
   f.fanAngle = fmodf(f.fanAngle + f.fanSpeed * dt, 6.2832f);
-  if (!shown || !(f.fanDirty || (frame && f.fanSpeed > 0))) return false;
+  if (!shown || !(f.fanDirty || f.fanSpeed > 0)) return false;
   const int n = lv_obj_get_width(f.fan);
   fanTables(f, n);
   if (!f.fanTab || !fxBuf(f.fbuf, n, n)) return false;
@@ -893,10 +894,19 @@ bool prnFxTick(uint32_t now, bool lit) {
       const bool had = token;
       drew |= tempTick(r, f, now, shown, on, token, n % 2 == 0);
       if (had && !token) s_turn = i + 1;
-    } else if (r.def->show == PS_FAN) drew |= fanTick(r, f, now, shown, on, n % 2 == 1);
-    else drew |= filamentTick(r, f, now, shown, on, n % 2 == 1);
+    } else if (r.def->show == PS_FILAMENT) drew |= filamentTick(r, f, now, shown, on, n % 2 == 1);
   }
   s_on = on;
+  return drew;
+}
+
+// Fans, every refresh; true when one was drawn.
+bool prnFanTick(uint32_t now, bool lit) {
+  const bool on = dispSettings.printerFx;
+  bool drew = false;
+  for (TileRt& r : s_tiles)
+    if (r.def->type == TILE_PRINTER && r.def->show == PS_FAN && r.pfx)
+      drew |= fanTick(r, *r.pfx, now, lit && r.page == sh.active && !r.off, on);
   return drew;
 }
 

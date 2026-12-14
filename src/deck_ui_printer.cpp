@@ -1665,13 +1665,14 @@ void printerEvents() {
 }
 
 // The shown page's hero runs its nozzle along the fill's edge while
-// printing; otherwise the nozzle is hidden.
+// printing; otherwise the nozzle is hidden. Fans turn on every refresh.
 void heroTick() {
-  if (!(advSettings.charts60 ? s_animFastDue : s_animDue)) return;
+  if (!s_animFastDue) return;
   const uint32_t now = s_animMs;
   const bool lit = tilesShowing();
-  bool moved = false;
-  for (TileRt& r : s_tiles) {
+  const bool due = advSettings.charts60 || s_animDue;
+  bool moved = prnFanTick(now, lit);
+  if (due) for (TileRt& r : s_tiles) {
     if (r.def->type != TILE_PRINTER || r.def->show != PS_HERO || !r.detail) continue;
     const int h = lv_obj_get_height(r.obj);
     const bool run = lit && r.page == sh.active && !r.off && h > 3 * HERO_HEAD &&
@@ -1688,7 +1689,7 @@ void heroTick() {
     lv_obj_set_style_translate_y(r.detail, y, 0);
     moved = true;
   }
-  if (prnFxTick(now, lit)) moved = true;
+  if (due && prnFxTick(now, lit)) moved = true;
   if (!moved) return;
   s_sparkPaintMs = millis();  // like a chart glide: other pages snapshot rarely meanwhile
   s_animPainted = true;
