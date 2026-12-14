@@ -12,8 +12,8 @@
 namespace deck {
 
 constexpr int PRN_MAX = 2;          // printers configured at once
-constexpr int PRN_AMS_UNITS = 6;    // AMS / AMS 2 Pro (4 slots) and AMS HT (1 slot)
-constexpr int PRN_AMS_SLOTS = 4;
+constexpr int PRN_AMS_UNITS = 6;    // AMS / AMS 2 Pro (4 slots), AMS HT (1), AMS 3H (9, H3C)
+constexpr int PRN_AMS_SLOTS = 9;
 constexpr int PRN_MAP_MAX = 16;     // filaments a job uses, in slicer order
 
 // What the deck needs to reach a printer. serial and code never leave the
@@ -46,13 +46,14 @@ struct PrinterTray {
 
 struct PrinterAmsUnit {
   bool present = false;
-  uint8_t id = 0;            // raw MQTT id: 0..3 AMS, 128.. AMS HT
-  uint8_t slots = 0;         // trays this unit has (4 or 1)
+  uint8_t id = 0;            // raw MQTT id: 0..3 AMS, 128.. AMS HT, 32 AMS 3H
+  uint8_t slots = 0;         // trays this unit has (4, 1, 9)
   uint8_t humidity = 255;    // raw RH %, 255 = not reported
   float temp = NAN;          // inside the unit, C
   uint16_t dryRemainMin = 0; // 0 = not drying
   uint16_t dryTotalMin = 0;  // the set duration, else the longest time left seen; 0 = unknown
   uint8_t dryTemp = 0;       // drying temperature C, 0 = unknown
+  uint16_t dryMask = 0;      // zoned unit (AMS 3H): slots being dried, bit per slot
   PrinterTray tray[PRN_AMS_SLOTS];
 };
 

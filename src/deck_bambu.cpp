@@ -237,6 +237,15 @@ struct TrayNames {
   char type[24] = "", brand[24] = "";
 };
 
+// AMS 3H readings per zone_info entry, kept across partial reports; zone 0 is the heated one.
+constexpr int AMS_ZONES = 4;
+struct AmsZone {
+  bool seen = false;
+  uint16_t slots = 0;  // bit per slot
+  uint8_t humidity = 255;
+  float temp = NAN;
+};
+
 struct Session {
   PrinterConn conn;
   int index;
@@ -259,6 +268,7 @@ struct Session {
   bool gearSeen = false;  // fan_gear reported: the 0-15 fan fields are ignored from then on
   uint32_t airduct = 0;   // device.airduct.parts func codes seen, bit per func
   uint16_t drySet[PRN_AMS_UNITS] = {}, dryLongest[PRN_AMS_UNITS] = {};  // printerDryTotal, by ams[] index
+  AmsZone zones[PRN_AMS_UNITS][AMS_ZONES];
   Session(const PrinterConn& c, int i, uint32_t gen)
       : conn(c), index(i), generation(gen), io(tls, i, gen), mqtt(io) {}
   ~Session() { io.stop(); }
@@ -358,7 +368,7 @@ void activeTray(Session& c) {
   uint16_t unit, slot;
   if (c.snowSeen[s.activeNozzle]) {
     unit = c.snow[s.activeNozzle] >> 8;
-    slot = c.snow[s.activeNozzle] & 3;
+    slot = c.snow[s.activeNozzle] & 255;  // the whole byte: AMS 3H has nine slots
   } else {
     unit = c.trayNow >= 254 ? c.trayNow : c.trayNow / 4;
     slot = c.trayNow % 4;
@@ -434,6 +444,7 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
       for (auto& unit : c.trayNames) for (auto& names : unit) names = TrayNames{};
       memset(c.drySet, 0, sizeof(c.drySet));
       memset(c.dryLongest, 0, sizeof(c.dryLongest));
+      for (auto& unit : c.zones) for (auto& zone : unit) zone = AmsZone{};
     }
     for (JsonObjectConst obj : units) {
       if (!number(obj["id"])) continue;
@@ -446,6 +457,7 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
         ++s.amsCount;
         s.ams[index] = PrinterAmsUnit{};
         c.drySet[index] = c.dryLongest[index] = 0;
+        for (auto& zone : c.zones[index]) zone = AmsZone{};
         s.ams[index].id = id;
         s.ams[index].slots = id >= 128 ? 1 : 4;
       }
@@ -456,26 +468,78 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
         unit.humidity = rh >= 0 && rh <= 100 ? rh : 255;
       }
       if (number(obj["temp"])) unit.temp = obj["temp"].as<float>();
-      JsonObjectConst dry = obj["dry_setting"];
-      if (number(dry["dry_duration"]))  // hours
-        c.drySet[index] = constrain(integer(dry["dry_duration"]) * 60, 0L, 65535L);
-      if (number(dry["dry_temperature"])) unit.dryTemp = constrain(integer(dry["dry_temperature"]), 0L, 255L);
-      if (number(obj["dry_time"])) {
-        const uint16_t left = constrain(integer(obj["dry_time"]), 0L, 65535L);
-        if (!left) c.dryLongest[index] = 0;
-        else if (!unit.dryRemainMin || left > c.dryLongest[index]) c.dryLongest[index] = left;
-        unit.dryRemainMin = left;
-      }
-      unit.dryTotalMin = printerDryTotal(unit.dryRemainMin, c.drySet[index], c.dryLongest[index]);
+      auto drying = [&](JsonObjectConst src) {
+        JsonObjectConst dry = src["dry_setting"];
+        if (number(dry["dry_duration"]))  // hours
+          c.drySet[index] = constrain(integer(dry["dry_duration"]) * 60, 0L, 65535L);
+        if (number(dry["dry_temperature"])) unit.dryTemp = constrain(integer(dry["dry_temperature"]), 0L, 255L);
+        if (number(src["dry_time"])) {
+          const uint16_t left = constrain(integer(src["dry_time"]), 0L, 65535L);
+          if (!left) c.dryLongest[index] = 0;
+          else if (!unit.dryRemainMin || left > c.dryLongest[index]) c.dryLongest[index] = left;
+          unit.dryRemainMin = left;
+        }
+      };
+      drying(obj);
       for (JsonObjectConst tray : obj["tray"].as<JsonArrayConst>()) {
         if (!number(tray["id"])) continue;
         const long id = integer(tray["id"]);
-        if (id >= 0 && id < unit.slots) parseTray(tray, unit.tray[id], c.trayNames[index][id]);
+        if (id < 0 || id >= PRN_AMS_SLOTS) continue;
+        if (unit.id < 128 && id >= unit.slots) unit.slots = id + 1;  // AMS 3H: nine
+        if (id < unit.slots) parseTray(tray, unit.tray[id], c.trayNames[index][id]);
       }
+      // AMS 3H keeps its readings in zone_info: the heated zone 0 holds the slots being
+      // dried and the timer, the rest sit in another zone (pushall_dump-H3C.json).
+      JsonArrayConst zoneList = obj["zone_info"];
+      if (zoneList.size()) {
+        AmsZone* zones = c.zones[index];
+        uint16_t listed = 0, covered = 0;
+        for (JsonObjectConst z : zoneList) {
+          if (!number(z["zone_id"]) || integer(z["zone_id"]) < 0 || integer(z["zone_id"]) >= AMS_ZONES) continue;
+          const int zid = integer(z["zone_id"]);
+          AmsZone& zone = zones[zid];
+          zone.seen = true;
+          listed |= 1u << zid;
+          if (z["zone_slots"].is<JsonArrayConst>()) {
+            zone.slots = 0;
+            for (JsonVariantConst v : z["zone_slots"].as<JsonArrayConst>())
+              if (number(v) && integer(v) >= 0 && integer(v) < PRN_AMS_SLOTS) zone.slots |= 1u << integer(v);
+          }
+          covered |= zone.slots;
+          if (number(z["humidity_raw"])) {
+            const long rh = integer(z["humidity_raw"]);
+            zone.humidity = rh >= 0 && rh <= 100 ? rh : 255;
+          }
+          if (number(z["temp"])) zone.temp = z["temp"].as<float>();
+          if (zid == 0) drying(z);  // zone 1 repeats the timer with no setting
+        }
+        // A list naming every slot is the whole picture: zones it leaves out are gone.
+        if (unit.slots && __builtin_popcount(covered) >= unit.slots)
+          for (int z = 0; z < AMS_ZONES; z++)
+            if (!(listed >> z & 1)) zones[z] = AmsZone{};
+        unit.dryMask = unit.dryRemainMin && zones[0].seen ? zones[0].slots : 0;
+        // The unit reads as its storage zone: the one with most slots, not the heated one while it dries.
+        int best = -1;
+        for (int pass = 0; pass < 2 && best < 0; pass++)
+          for (int z = 0; z < AMS_ZONES; z++) {
+            if (!zones[z].seen || (pass == 0 && z == 0 && unit.dryMask)) continue;
+            if (best < 0 || __builtin_popcount(zones[z].slots) > __builtin_popcount(zones[best].slots)) best = z;
+          }
+        if (best >= 0) {
+          unit.humidity = zones[best].humidity;
+          unit.temp = zones[best].temp;
+        }
+      }
+      if (!unit.dryRemainMin) unit.dryMask = 0;
+      unit.dryTotalMin = printerDryTotal(unit.dryRemainMin, c.drySet[index], c.dryLongest[index]);
     }
     if (number(sub["tray_now"])) {
       c.trayNow = sub["tray_now"].as<uint16_t>();
-      if (!s.dualNozzle && !snowUpdated[0]) c.snowSeen[0] = false;
+      // Single nozzle: a newer tray_now replaces snow, unless its old encoding (unit * 4 +
+      // slot) cannot name the feeding unit, as for the H3C's AMS 3H (id 32).
+      bool legacy = c.trayNow >= 254;
+      for (uint8_t i = 0; i < s.amsCount && !legacy; ++i) legacy = s.ams[i].id == c.trayNow / 4;
+      if (!s.dualNozzle && !snowUpdated[0] && legacy) c.snowSeen[0] = false;
     }
   }
   sub.clear();
