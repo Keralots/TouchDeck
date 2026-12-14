@@ -498,7 +498,7 @@ void jobMap(Printer& p, JsonObjectConst a, bool full, JsonArrayConst removed) {
     s.mapCount = 0;
     for (JsonVariantConst e : m.as<JsonArrayConst>()) {
       const int unit = e["ams"] | -1, tray = e["tray"] | -1;
-      if (!((unit >= 0 && unit <= 3) || (unit >= 128 && unit <= 135)) || tray < 0 || tray >= PRN_AMS_SLOTS) continue;
+      if (!((unit >= 0 && unit <= 3) || unit == 32 || (unit >= 128 && unit <= 135)) || tray < 0 || tray >= PRN_AMS_SLOTS) continue;  // 32: AMS 3H
       if (s.mapCount < PRN_MAP_MAX) s.map[s.mapCount++] = (uint16_t)((unit << 8) | tray);
     }
     p.jobMap = s.mapCount > 0;  // [] = not known

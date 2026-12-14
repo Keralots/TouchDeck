@@ -260,6 +260,7 @@ struct Session {
   uint16_t snow[2] = {0xffff, 0xffff};
   bool snowSeen[2] = {false, false};
   uint16_t trayNow = 255;
+  bool trayNowLast = false;  // single nozzle: tray_now came after the cached snow
   TrayNames trayNames[PRN_AMS_UNITS][PRN_AMS_SLOTS], extNames;
   char taskId[32] = "";
   HmsBaseline hmsBase;
@@ -366,7 +367,15 @@ void parseTray(JsonObjectConst obj, PrinterTray& tray, TrayNames& names) {
 void activeTray(Session& c) {
   PrinterState& s = c.state;
   uint16_t unit, slot;
-  if (c.snowSeen[s.activeNozzle]) {
+  // Single nozzle: a tray_now newer than snow wins, unless its unit * 4 + slot encoding
+  // cannot name a reported unit (the H3C's AMS 3H, id 32).
+  bool useSnow = c.snowSeen[s.activeNozzle];
+  if (useSnow && c.trayNowLast && !s.dualNozzle) {
+    bool legacy = c.trayNow >= 254;
+    for (uint8_t i = 0; i < s.amsCount && !legacy; ++i) legacy = s.ams[i].id == c.trayNow / 4;
+    useSnow = !legacy;
+  }
+  if (useSnow) {
     unit = c.snow[s.activeNozzle] >> 8;
     slot = c.snow[s.activeNozzle] & 255;  // the whole byte: AMS 3H has nine slots
   } else {
@@ -425,6 +434,7 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
       if (number(entry["snow"])) {
         c.snow[id] = entry["snow"].as<uint16_t>();
         c.snowSeen[id] = true;
+        if (id == 0) c.trayNowLast = false;
         snowUpdated[id] = true;
       }
     }
@@ -513,8 +523,17 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
           if (number(z["temp"])) zone.temp = z["temp"].as<float>();
           if (zid == 0) drying(z);  // zone 1 repeats the timer with no setting
         }
-        // A list naming every slot is the whole picture: zones it leaves out are gone.
-        if (unit.slots && __builtin_popcount(covered) >= unit.slots)
+        for (int b = PRN_AMS_SLOTS - 1; b >= 0 && unit.id < 128; b--)
+          if (covered >> b & 1) {
+            unit.slots = max<uint8_t>(unit.slots, b + 1);
+            break;
+          }
+        // A zone the report leaves out is gone once the listed zones hold its slots (one
+        // idle zone with every slot); a lone partial zone keeps the others.
+        uint16_t others = 0;
+        for (int z = 0; z < AMS_ZONES; z++)
+          if (!(listed >> z & 1) && zones[z].seen) others |= zones[z].slots;
+        if (!(others & ~covered))
           for (int z = 0; z < AMS_ZONES; z++)
             if (!(listed >> z & 1)) zones[z] = AmsZone{};
         unit.dryMask = unit.dryRemainMin && zones[0].seen ? zones[0].slots : 0;
@@ -535,11 +554,7 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
     }
     if (number(sub["tray_now"])) {
       c.trayNow = sub["tray_now"].as<uint16_t>();
-      // Single nozzle: a newer tray_now replaces snow, unless its old encoding (unit * 4 +
-      // slot) cannot name the feeding unit, as for the H3C's AMS 3H (id 32).
-      bool legacy = c.trayNow >= 254;
-      for (uint8_t i = 0; i < s.amsCount && !legacy; ++i) legacy = s.ams[i].id == c.trayNow / 4;
-      if (!s.dualNozzle && !snowUpdated[0] && legacy) c.snowSeen[0] = false;
+      if (!s.dualNozzle && !snowUpdated[0]) c.trayNowLast = true;  // weighed in activeTray
     }
   }
   sub.clear();
