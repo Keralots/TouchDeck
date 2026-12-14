@@ -618,7 +618,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         }
         t.show = (PrinterShow)k;
         t.nozzle = !strcmp(tv["nozzle"] | "right", "left") ? 1 : 0;
-        t.amsUnit = constrain(tv["unit"] | 1, 1, PRN_AMS_UNITS);
+        t.amsUnit = constrain(tv["unit"] | 1, t.show == PS_AMS_CLIMATE ? 0 : 1, PRN_AMS_UNITS);
         static const char* const kFan[] = {"part", "aux", "chamber", "heatbreak", "exhaust", "aux_right"};
         const char* fan = tv["fan"] | "part";
         for (uint8_t f = 0; f < PRN_FANS; f++)

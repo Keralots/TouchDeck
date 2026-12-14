@@ -816,6 +816,21 @@ bool prnInJob(const PrinterState& s, uint8_t unit, uint8_t slot) {
   return false;
 }
 
+// The AMS climate tile's unit index. Auto ("unit": 0): the unit drying (several take
+// turns each minute), else the most humid one; -1 = none.
+int prnClimateUnit(const TileDef& d, const PrinterState& s) {
+  if (d.amsUnit) return d.amsUnit - 1;
+  const int count = LV_MIN(s.amsCount, PRN_AMS_UNITS);
+  auto hum = [&](int u) { return s.ams[u].humidity <= 100 ? (int)s.ams[u].humidity : -1; };
+  int dry[PRN_AMS_UNITS], n = 0, pick = -1;
+  for (int u = 0; u < count; u++) {
+    if (!s.ams[u].present) continue;
+    if (s.ams[u].dryRemainMin > 0) dry[n++] = u;
+    if (pick < 0 || hum(u) > hum(pick)) pick = u;
+  }
+  return n ? dry[(millis() / 60000) % n] : pick;
+}
+
 // The shown job's energy, NAN when the record belongs to another job or meter.
 float prnLastKwh(const String& id, const PrinterState& s) {
   const PrnTrack* t = prnTrack(id);
@@ -947,8 +962,9 @@ uint32_t prnTileKey(const TileRt& r, const PrinterState* s, bool online) {
       k.add((int32_t)(s->fan[FAN_AUX_RIGHT] != PRN_FAN_NONE));  // "Aux" becomes "Left aux"
       break;
     case PS_AMS_CLIMATE: {
-      const int u = d.amsUnit - 1;
+      const int u = prnClimateUnit(d, *s);
       k.add((int32_t)s->amsCount);
+      k.add((int32_t)u);
       if (u >= 0 && u < s->amsCount && u < PRN_AMS_UNITS) {
         const PrinterAmsUnit& a = s->ams[u];
         k.add((int32_t)a.present);
@@ -1292,9 +1308,9 @@ void applyPrinterToTile(TileRt& r) {
       break;
     }
     case PS_AMS_CLIMATE: {
-      const int u = d.amsUnit - 1;
-      const PrinterAmsUnit* ams = online && u < s->amsCount && s->ams[u].present ? &s->ams[u] : nullptr;
-      const bool missing = !ams && online && u >= s->amsCount;
+      const int u = online ? prnClimateUnit(d, *s) : -1;
+      const PrinterAmsUnit* ams = u >= 0 && u < s->amsCount && s->ams[u].present ? &s->ams[u] : nullptr;
+      const bool missing = !ams && online && d.amsUnit && u >= s->amsCount;
       if (missing) snprintf(b, sizeof(b), tx(L_PRN_NO_AMS), (unsigned)d.amsUnit);
       lv_label_set_text(r.name, ams ? prnUnitName(ams->id).c_str() : missing ? b : "AMS");
       showObj(r.px[0], false);

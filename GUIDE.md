@@ -401,7 +401,7 @@ A page with `"printer": "h2c"` follows that printer. A printer tile is `{ "type"
 - `slots` shows every unit's slots in one colour strip, best at 4x1 or 2x1.
 - `summary` shows compact status, progress and time left on a normal page, best at 2x1. A tap opens the printer's first page when it is available; the tile shows Off while its printer is not powered.
 - `fan` with `"fan": "part"` shows one fan's speed in percent, with a fan that turns at that speed (still while printer animations are off). `fan` is `part`, `aux`, `chamber`, `heatbreak`, `exhaust` or `aux_right`. Exhaust and the right aux fan come only from printers over LAN that have them (H2C, X2D, H3C); where the printer has two aux fans, `aux` is the left one. A fan the printer or Home Assistant does not report shows `--`.
-- `ams_climate` with `"unit": 1` shows one AMS unit's humidity (`"view": "humidity"`, the default), temperature (`"temp"`) or drying (`"drying"`: time left, drying temperature and progress, or "Not drying" with the humidity). While the unit dries, the humidity and temperature views show the drying instead; `"drying": false` turns that off. Best at 1x1.
+- `ams_climate` with `"unit": 1` shows one AMS unit's humidity (`"view": "humidity"`, the default), temperature (`"temp"`) or drying (`"drying"`: time left, drying temperature and progress, or "Not drying" with the humidity). While the unit dries, the humidity and temperature views show the drying instead; `"drying": false` turns that off. `"unit": 0` (Auto in the portal) picks the unit itself: the one drying, taking turns every minute when several dry, else the most humid one. Best at 1x1.
 
 The rest of the **Printers** page:
 

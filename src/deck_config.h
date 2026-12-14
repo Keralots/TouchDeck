@@ -56,7 +56,7 @@
 // { "type": "printer", "printer": "h2c", "show": "hero" | "nozzle" | "bed" |
 //   "chamber" | "filament" | "layer" | "light" | "ams" | "slots" | "summary" |
 //   "fan" | "ams_climate", "nozzle": "left" | "right", "unit": 1 (the 1-based
-//   AMS position), "fan": "part" | "aux" | "chamber" | "heatbreak" | "exhaust" |
+//   AMS position; 0 = auto on ams_climate), "fan": "part" | "aux" | "chamber" | "heatbreak" | "exhaust" |
 //   "aux_right", "view": "humidity" | "temp" | "drying", "drying": false }.
 //
 // "type": "clock": the time, and the date when the tile has room
@@ -297,7 +297,7 @@ struct TileDef {
   String printer;         // TILE_PRINTER: printer id
   PrinterShow show = PS_HERO;
   uint8_t nozzle = 0;     // PS_NOZZLE: 0 = right / only, 1 = left
-  uint8_t amsUnit = 1;    // PS_AMS, PS_AMS_CLIMATE: 1-based position in the reported units
+  uint8_t amsUnit = 1;    // PS_AMS, PS_AMS_CLIMATE: 1-based position in the reported units, 0 = auto
   uint8_t fan = 0;        // PS_FAN: PrinterFan
   AmsView amsView = AMS_VIEW_HUMIDITY;  // PS_AMS_CLIMATE
   bool dryView = true;    // PS_AMS_CLIMATE: the drying view while the unit dries
