@@ -13,6 +13,7 @@ Full reference for the deck's features. For installing and first-time setup, see
 - [MQTT (Home Assistant discovery)](#mqtt-home-assistant-discovery)
 - [Buttons](#buttons)
 - [HTTP sensors](#http-sensors)
+- [Camera streams](#camera-streams)
 - [Bambu Lab printers](#bambu-lab-printers)
 - [PC stats and control: TouchDeck Companion](#pc-stats-and-control-touchdeck-companion)
 - [AI agent (Waveshare 7B)](#ai-agent-waveshare-7b)
@@ -402,6 +403,38 @@ A row's optional `value` is a template like `detail`: the bar still follows `pat
 ```
 
 The portal keeps `rows` when a tile is edited but has no editor for them yet; add them in the JSON.
+
+## Camera streams
+
+A tile bound to a Home Assistant `camera.*` entity becomes a camera tile: it keeps the latest still on the tile, and a tap opens a full-screen live view. Camera tiles stream through Home Assistant's camera proxy (`/api/camera_proxy_stream/<entity>`) with the stored access token; HA converts any source format (RTSP, ONVIF and others) into MJPEG (`multipart/x-mixed-replace`), so the deck only ever receives JPEG/MJPEG over plain http, like every other request it makes.
+
+Add an **action** tile with a `camera.*` entity; its tap defaults to "Open its card". Under **Camera**:
+
+- **Frames per second:** 1..15, default 5. The stream is read at full speed and whole frames over the cap are dropped before decoding, so a fast camera costs nothing extra.
+- **Tile picture every (s):** 0..600 seconds, default 10; 0 shows no picture on the tile. Stills come from `/api/camera_proxy/<entity>` through the same worker that fetches album covers, one at a time, and pause while the live card is open or the screen sleeps.
+
+The live card decodes frames scaled down to the panel size, so a big sensor costs no more than a small one, and it reconnects on its own when the stream drops, showing "No signal" meanwhile. Its X closes it, like any other card. The live view also closes by itself after 30 seconds without a touch or when the deck sleeps; touching keeps it open.
+
+Battery cameras (Eufy and similar) may refuse live streams to protect their charge: Home Assistant's proxy answers but never delivers a picture part. The deck then falls back on its own to "Stills mode", refreshing the latest picture every few seconds, with updates arriving when motion or a doorbell wakes the camera. Raise such a camera's tile snapshot interval to cut log noise; the fetch itself is cheap when the bridge serves from cache.
+
+For smooth video on mains-powered cameras, expose the source through [go2rtc](https://github.com/AlexxIT/go2rtc) or an ffmpeg-backed generic camera entity so Home Assistant's proxy_stream carries real MJPEG; no deck-side setting exists or is needed.
+
+From an automation over MQTT: send a notification with a `camera` field (the tile's id or its `camera.*` entity) to `touchdeck/<id>/message/set`: it wakes the deck and pops that camera's live card in place of the banner, closing when the notice times out or is dismissed - a doorbell that shows who rang:
+
+```yaml
+alias: Doorbell shows on the deck
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.doorbell
+    to: "on"
+actions:
+  - action: mqtt.publish
+    data:
+      topic: touchdeck/a1b2c3/message/set
+      payload: '{"message": "Who is at the door?", "camera": "camera.front_door", "timeout": 30}' 
+```
+
+In the tile's JSON these live under `"camera"`; defaults are left out when saved: `{"entity": "camera.front_door", "type": "action", "camera": {"fps": 8, "snapSecs": 30}}`.
 
 ## Bambu Lab printers
 
