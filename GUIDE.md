@@ -395,7 +395,7 @@ A printer can have a plug: a Home Assistant switch that powers it. The printer t
              { "id": "p1s", "name": "P1S", "source": "ha", "serial": "01P00A000000000" }]
 ```
 
-A page with `"printer": "h2c"` follows that printer. A printer tile is `{ "type": "printer", "printer": "h2c", "show": "hero" }`; `show` is `hero`, `nozzle` (with `"nozzle": "left"` on dual nozzle printers), `bed`, `chamber`, `filament`, `layer` or `light` (a tap switches the chamber light). The tiles sit on the page grid like any other tile. More views are available:
+A page with `"printer": "h2c"` follows that printer. A printer tile is `{ "type": "printer", "printer": "h2c", "show": "hero" }`; `show` is `hero`, `nozzle` (with `"nozzle": "left"` on dual nozzle printers), `bed`, `chamber`, `filament`, `layer` or `light` (a tap switches the chamber light). In the portal, nozzle, bed and chamber are under Temperature. The tiles sit on the page grid like any other tile. More views are available:
 
 - `ams` with `"unit": 1` shows one AMS unit, its humidity, temperature and spools. The unit is its 1-based position in the printer's reported list (1..6), default 1. Use 2x1 for a four-slot AMS or 1x1 for an AMS HT.
 - `slots` shows every unit's slots in one colour strip, best at 4x1 or 2x1.

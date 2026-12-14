@@ -874,20 +874,27 @@
   /* The clock tile: no entity or actions, just its size and colours. */
   /* Bambu printers: deck.printers is saved with the deck; serial and code go
    straight to the device and are never read back. */
+  /* "temp" is a portal group: the tile stores nozzle / bed / chamber (PTEMP). */
   const PSHOW = [
     ["hero", "Progress"],
-    ["nozzle", "Nozzle"],
-    ["bed", "Bed"],
-    ["chamber", "Chamber"],
+    ["temp", "Temperature"],
+    ["fan", "Fan"],
     ["filament", "Filament"],
     ["layer", "Layer"],
     ["light", "Light"],
     ["ams", "AMS unit"],
+    ["ams_climate", "AMS climate"],
     ["slots", "All slots"],
     ["summary", "Summary"],
-    ["fan", "Fan"],
-    ["ams_climate", "AMS climate"],
   ];
+  const PTEMP = [
+    ["nozzle", "Nozzle (right / only)"],
+    ["nozzle_left", "Left nozzle"],
+    ["bed", "Bed"],
+    ["chamber", "Chamber"],
+  ];
+  const isTempShow = (s) => s === "nozzle" || s === "bed" || s === "chamber";
+  const prnTemp = (t) => (t.show === "nozzle" && t.nozzle === "left" ? "nozzle_left" : t.show);
   const PFAN = [
     ["part", "Part"],
     ["aux", "Aux (left)"],
@@ -926,16 +933,17 @@
     return d ? d.name || d.id : id;
   };
   function prnTileName(t) {
-    const s = PSHOW.find((x) => x[0] === (t.show || "hero"));
+    const s = isTempShow(t.show)
+      ? PTEMP.find((x) => x[0] === prnTemp(t))
+      : PSHOW.find((x) => x[0] === (t.show || "hero"));
     const fan = t.show === "fan" ? PFAN.find((x) => x[0] === (t.fan || "part")) : null;
     const view = t.show === "ams_climate" ? PVIEW.find((x) => x[0] === (t.view || "humidity")) : null;
     return (
       prnName(t.printer) +
       " " +
       (s ? s[1] : "") +
-      (t.show === "nozzle" && t.nozzle === "left" ? " L" : "") +
       (fan ? " " + fan[1] : "") +
-      (view ? " " + (t.unit || 1) + " " + view[1] : "")
+      (view ? " " + (t.unit === 0 ? "Auto" : t.unit || 1) + " " + view[1] : "")
     );
   }
   function printerRow(t, i) {
@@ -950,21 +958,25 @@
       '</select><select data-psh="' +
       i +
       '">' +
-      PSHOW.map(([v, l]) => opt(v, l, (t.show || "hero") === v)).join("") +
+      PSHOW.map(([v, l]) => opt(v, l, (isTempShow(t.show) ? "temp" : t.show || "hero") === v)).join("") +
       "</select>" +
-      (t.show === "nozzle"
-        ? '<select data-pnz="' +
+      (isTempShow(t.show)
+        ? '<select data-ptemp="' +
           i +
           '">' +
-          opt("right", "Right / only", t.nozzle !== "left") +
-          opt("left", "Left", t.nozzle === "left") +
+          PTEMP.map(([v, l]) => opt(v, l, prnTemp(t) === v)).join("") +
           "</select>"
         : "") +
       (t.show === "ams" || t.show === "ams_climate"
         ? '<select data-pau="' +
           i +
-          '">' +
-          [1, 2, 3, 4, 5, 6].map((n) => opt(n, "Unit " + n, (t.unit || 1) === n)).join("") +
+          '"' +
+          (t.show === "ams_climate"
+            ? ' title="Auto shows the unit that is drying (several take turns every minute), else the most humid one."'
+            : "") +
+          ">" +
+          (t.show === "ams_climate" ? opt(0, "Auto", t.unit === 0) : "") +
+          [1, 2, 3, 4, 5, 6].map((n) => opt(n, "Unit " + n, (t.unit ?? 1) === n)).join("") +
           "</select>"
         : "") +
       (t.show === "ams_climate"
@@ -3847,9 +3859,11 @@
       (x) =>
         (x.onchange = () => {
           const t = p.tiles[+x.dataset.psh];
-          t.show = x.value;
-          if (x.value !== "nozzle") delete t.nozzle;
-          if (x.value === "ams" || x.value === "ams_climate") t.unit = t.unit || 1;
+          if (x.value !== "temp") t.show = x.value;
+          else if (!isTempShow(t.show)) t.show = "nozzle";
+          if (t.show !== "nozzle") delete t.nozzle;
+          if (x.value === "ams") t.unit = t.unit || 1;
+          else if (x.value === "ams_climate") t.unit = t.unit ?? 1;
           else delete t.unit;
           if (x.value !== "fan") delete t.fan;
           if (x.value !== "ams_climate") {
@@ -3860,11 +3874,12 @@
           renderPage();
         }),
     );
-    el.querySelectorAll("[data-pnz]").forEach(
+    el.querySelectorAll("[data-ptemp]").forEach(
       (x) =>
         (x.onchange = () => {
-          const t = p.tiles[+x.dataset.pnz];
-          if (x.value === "left") t.nozzle = "left";
+          const t = p.tiles[+x.dataset.ptemp];
+          t.show = x.value === "nozzle_left" ? "nozzle" : x.value;
+          if (x.value === "nozzle_left") t.nozzle = "left";
           else delete t.nozzle;
           setDirty(true);
           renderPage();
