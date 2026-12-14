@@ -1247,77 +1247,78 @@
         }),
     );
   }
-  /* Progress and temperatures, with an AMS page stacked below. */
+  /* Progress and temperatures, with an AMS page stacked below. Tiles are placed in
+     order on a 4-column landscape and a 2-column portrait grid. */
   function printerPage(d, s) {
     const id = d.id,
       u = Date.now().toString(36).slice(-4);
-    const t = (show, x, y, w, ex) =>
+    const t = (show, w, ex, h) =>
       Object.assign(
-        {
-          id: show + ((ex && (ex.nozzle || ex.unit)) || "") + u,
-          type: "printer",
-          printer: id,
-          show: show,
-          pos: { landscape: { x: x, y: y, w: w, h: 1 } },
-        },
+        { id: show + ((ex && (ex.nozzle || ex.unit)) || "") + u, type: "printer", printer: id, show: show, pos: {}, w: w, h: h || 1 },
         ex || {},
       );
-    const tiles = [t("hero", 0, 0, 4)];
+    /* First free spot, row by row; returns the rows used. flat: every tile one row high. */
+    const place = (tiles, ori, cols, flat) => {
+      const used = [];
+      const free = (x, y, w, h) => {
+        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (used[j] && used[j][i]) return false;
+        return true;
+      };
+      let rows = 0;
+      tiles.forEach((tl) => {
+        const w = Math.min(tl.w, cols),
+          h = flat ? 1 : tl.h;
+        let x = 0,
+          y = 0;
+        for (; ; y++) {
+          for (x = 0; x + w <= cols && !free(x, y, w, h); x++);
+          if (x + w <= cols) break;
+        }
+        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) (used[j] = used[j] || [])[i] = true;
+        tl.pos[ori] = { x: x, y: y, w: w, h: h };
+        rows = Math.max(rows, y + h);
+      });
+      return rows;
+    };
+    /* Past the board's grid the last tiles would be hidden: tall tiles go one row high. */
+    const fit = (tiles, ori, cols) => {
+      const rows = place(tiles, ori, cols);
+      return rows > scr.gridMax ? place(tiles, ori, cols, true) : rows;
+    };
+    const page = (tiles) => {
+      const rows = { landscape: fit(tiles, "landscape", 4), portrait: fit(tiles, "portrait", 2) };
+      tiles.forEach((tl) => {
+        delete tl.w;
+        delete tl.h;
+      });
+      return { landscape: { cols: 4, rows: rows.landscape }, portrait: { cols: 2, rows: rows.portrait } };
+    };
+    const tiles = [t("hero", 4)];
     if (s.dual)
       tiles.push(
-        t("nozzle", 0, 1, 1, { nozzle: "left" }),
-        t("nozzle", 1, 1, 1),
-        t("bed", 2, 1, 1),
-        t("chamber", 3, 1, 1),
-        t("filament", 0, 2, 2),
-        t("layer", 2, 2, 1),
-        t("light", 3, 2, 1),
+        t("nozzle", 1, { nozzle: "left" }),
+        t("nozzle", 1),
+        t("bed", 1),
+        t("chamber", 1),
+        t("filament", 2),
+        t("layer", 1),
+        t("light", 1),
       );
-    else if (s.chamber)
-      tiles.push(
-        t("nozzle", 0, 1, 1),
-        t("bed", 1, 1, 1),
-        t("chamber", 2, 1, 1),
-        t("layer", 3, 1, 1),
-        t("filament", 0, 2, 3),
-        t("light", 3, 2, 1),
-      );
-    else
-      tiles.push(
-        t("nozzle", 0, 1, 1),
-        t("bed", 1, 1, 1),
-        t("layer", 2, 1, 1),
-        t("light", 3, 1, 1),
-        t("filament", 0, 2, 4),
-      );
+    else if (s.chamber) tiles.push(t("nozzle", 1), t("bed", 1), t("chamber", 1), t("layer", 1), t("filament", 3), t("light", 1));
+    else tiles.push(t("nozzle", 1), t("bed", 1), t("layer", 1), t("light", 1), t("filament", 4));
     let pid = "prn_" + id,
       n = 2;
     while (deck.pages.some((p) => p.id === pid || p.id === pid + "_ams")) pid = "prn_" + id + "_" + n++;
+    /* AMS HT 1x1, a four-slot AMS 2x1, the nine-slot AMS 3H 2x2. */
     const ams = [],
       count = Math.max(0, Math.min(6, Math.floor(+s.ams) || 0));
-    for (let i = 0; i < count; i++) ams.push(t("ams", (i % 2) * 2, Math.floor(i / 2), 2, { unit: i + 1 }));
-    const amsRows = Math.ceil(count / 2);
-    return [
-      {
-        id: pid,
-        name: d.name || id,
-        group: pid,
-        printer: id,
-        layouts: { landscape: { cols: 4, rows: 3 } },
-        tiles: tiles,
-      },
-    ].concat(
+    for (let i = 0; i < count; i++) {
+      const slots = (s.slots || [])[i] || 4;
+      ams.push(t("ams", slots === 1 ? 1 : 2, { unit: i + 1 }, slots > 4 ? 2 : 1));
+    }
+    return [{ id: pid, name: d.name || id, group: pid, printer: id, layouts: page(tiles), tiles: tiles }].concat(
       count
-        ? [
-            {
-              id: pid + "_ams",
-              name: (d.name || id) + " AMS",
-              group: pid,
-              printer: id,
-              layouts: { landscape: { cols: 4, rows: amsRows } },
-              tiles: ams,
-            },
-          ]
+        ? [{ id: pid + "_ams", name: (d.name || id) + " AMS", group: pid, printer: id, layouts: page(ams), tiles: ams }]
         : [],
     );
   }

@@ -2277,6 +2277,8 @@ String deckPrintersJson() {
     o["dual"] = s->dualNozzle;
     o["chamber"] = isfinite(s->chamber);
     o["ams"] = s->amsCount;
+    JsonArray slots = o["slots"].to<JsonArray>();  // per unit, for the printer page template
+    for (int u = 0; u < s->amsCount && u < PRN_AMS_UNITS; u++) slots.add(s->ams[u].slots);
   }
   heap_caps_free(s);
   String out;
