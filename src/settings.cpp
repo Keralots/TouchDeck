@@ -336,6 +336,9 @@ void loadSettings() {
   dispSettings.fxPage = min<uint8_t>(prefs.getUChar("fxpage", 0), 5);
   dispSettings.fxCard = min<uint8_t>(prefs.getUChar("fxcard", 0), 3);
   advSettings.printers = prefs.getBool("prn", false);
+  advSettings.featHa = prefs.getBool("fha", true);
+  advSettings.featPc = prefs.getBool("fpc", true);
+  advSettings.featAgent = prefs.getBool("fag", true);
   advSettings.weather60 = prefs.getBool("wx60", false);
   advSettings.charts60 = prefs.getBool("ch60", false);
   advSettings.clock60 = prefs.getBool("clk60", false);
@@ -508,6 +511,9 @@ void saveSettings() {
   prefs.putUChar("fxpage", dispSettings.fxPage);
   prefs.putUChar("fxcard", dispSettings.fxCard);
   prefs.putBool("prn", advSettings.printers);
+  prefs.putBool("fha", advSettings.featHa);
+  prefs.putBool("fpc", advSettings.featPc);
+  prefs.putBool("fag", advSettings.featAgent);
   prefs.putBool("wx60", advSettings.weather60);
   prefs.putBool("ch60", advSettings.charts60);
   prefs.putBool("clk60", advSettings.clock60);

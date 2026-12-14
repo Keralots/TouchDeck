@@ -103,6 +103,7 @@
       if (!confirm("Discard unsaved changes on this page?")) return false;
       if (!(await loadConfig())) return false;
     }
+    if (config && document.querySelector('.nav-item.hidden[data-nav="' + name + '"]')) name = "deck";
     if (name !== "hardware") stopLedPreview();
     if (name === "light" || name === "hardware") loadEntityLists();
     if (name === "hardware") loadAudio();
@@ -798,8 +799,6 @@
     updateAudioFields();
     $("audioState").textContent = au.enabled ? "on" : "disabled";
     const ag = c.agent || {};
-    if ($("navAgent")) $("navAgent").classList.toggle("hidden", !ag.mic);
-    window.snAgent = !!ag.mic;
     $("audioVolumeAgent").classList.toggle("hidden", !ag.mic);
     setCheck("agentEnabled", ag.enabled);
     setVal("agentBackend", ag.backend === "ha" ? "ha" : "xiaozhi");
@@ -843,7 +842,19 @@
     updateSleepFields();
     updateNightWakeFields();
     const adv = c.advanced || {};
-    setCheck("printersEnabled", adv.printers);
+    window.snHa = adv.featHa !== false;
+    window.snPc = adv.featPc !== false;
+    window.snPrn = !!adv.printers;
+    window.snAgent = !!ag.mic && adv.featAgent !== false;
+    setCheck("featHa", window.snHa);
+    setCheck("featPc", window.snPc);
+    setCheck("printersEnabled", window.snPrn);
+    setCheck("featAgent", adv.featAgent !== false);
+    $("featAgentRow").classList.toggle("hidden", !ag.mic);
+    $("navHa").classList.toggle("hidden", !window.snHa);
+    $("navPc").classList.toggle("hidden", !window.snPc);
+    $("navPrinters").classList.toggle("hidden", !(c.deck && window.snPrn));
+    $("navAgent").classList.toggle("hidden", !window.snAgent);
     setCheck("weather60", adv.weather60);
     setCheck("charts60", adv.charts60);
     setCheck("clock60", adv.clock60);
@@ -876,10 +887,7 @@
     $("mqttPass").placeholder = mqtt.has_pass ? "unchanged" : "";
     setCheck("mqttClearPass", false);
     setVal("mqttPrefix", mqtt.prefix || "homeassistant");
-    window.snPrn = !!adv.printers;
     {
-      const np = $("navPrinters");
-      if (np) np.classList.toggle("hidden", !(c.deck && adv.printers));
       const pr = c.printers || {};
       setCheck("prnErrors", pr.errors !== false);
       setCheck("prnErrorsAll", !!pr.errorsAll);
@@ -923,6 +931,7 @@
     updateRangeLabels();
     populating = false;
     dirty = false;
+    if (document.querySelector(".nav-item.active.hidden")) showPage("deck");
     updateSaveBar();
   }
 
