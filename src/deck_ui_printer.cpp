@@ -142,6 +142,62 @@ lv_obj_t* prnSwatch(lv_obj_t* parent, int radius) {
   return o;
 }
 
+// One slot of the All slots strip.
+void prnSlotBar(lv_obj_t* row) {
+  lv_obj_t* bar = prnSwatch(row, 5);
+  lv_obj_set_size(bar, 0, lv_pct(100));
+  lv_obj_set_flex_grow(bar, 1);
+  lv_obj_set_style_border_opa(bar, (lv_opa_t)(255 * 28 / 100), 0);
+}
+
+// An AMS slot card, tinted with its filament; the level fills it from the bottom.
+// Children: level, job dot, text box (type, remaining), slot number, drying mark.
+lv_obj_t* prnAmsCard(lv_obj_t* detail) {
+  // Width from fitPrinter, never flex grow: LVGL keeps a grown width after the
+  // row turns into the staggered layout.
+  lv_obj_t* card = prnBox(detail, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_size(card, 0, lv_pct(100));
+  lv_obj_set_flex_align(card, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_style_radius(card, 8, 0);
+  // The active slot's ring is drawn inside, over the level: an outline
+  // would be clipped by the row on three sides.
+  lv_obj_set_style_border_post(card, true, 0);
+  lv_obj_t* level = prnBox(card, LV_FLEX_FLOW_ROW);
+  lv_obj_add_flag(level, LV_OBJ_FLAG_FLOATING);
+  lv_obj_set_style_radius(level, 8, 0);
+  lv_obj_align(level, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+  lv_obj_t* dot = prnBox(card, LV_FLEX_FLOW_ROW);
+  lv_obj_add_flag(dot, LV_OBJ_FLAG_FLOATING);
+  lv_obj_set_size(dot, 5, 5);
+  lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+  lv_obj_align(dot, LV_ALIGN_TOP_RIGHT, -5, 5);
+  lv_obj_t* text = prnBox(card, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_size(text, lv_pct(100), LV_SIZE_CONTENT);
+  lv_obj_set_style_pad_hor(text, 4, 0);
+  lv_obj_set_style_pad_bottom(text, 3, 0);
+  lv_obj_t* type = prnLabel(text, &deck_font_12, LV_OPA_COVER);
+  lv_obj_set_width(type, lv_pct(100));
+  lv_label_set_long_mode(type, LV_LABEL_LONG_MODE_DOTS);
+  // Tighten the font's spare leading so both lines fit low in the card.
+  lv_obj_t* remain = prnLabel(text, &deck_font_12, (lv_opa_t)(255 * 85 / 100));
+  lv_obj_set_style_margin_top(remain, -4, 0);
+  lv_obj_t* num = prnLabel(card, &deck_font_12, LV_OPA_70);
+  lv_obj_add_flag(num, (lv_obj_flag_t)(LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_HIDDEN));
+  lv_obj_align(num, LV_ALIGN_TOP_LEFT, 5, 2);
+  lv_obj_t* heat = prnLabel(card, &deck_font_12, LV_OPA_COVER);  // the slot is being dried
+  lv_obj_add_flag(heat, (lv_obj_flag_t)(LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_HIDDEN));
+  lv_obj_set_style_text_color(heat, lv_color_hex(C_PRN_HEAT), 0);
+  if (const uint32_t cp = iconCodepoint("mdi:heat-wave"))
+    if (const lv_font_t* f = iconFont(14)) {
+      char g[5];
+      iconUtf8(cp, g);
+      setFont(heat, f);
+      lv_label_set_text(heat, g);
+    }
+  return card;
+}
+
 void makePrinterContent(TileRt& r, lv_obj_t* t) {
   const TileDef& d = *r.def;
   prnColumn(t);
@@ -176,38 +232,8 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
       lv_obj_set_flex_grow(r.detail, 1);
       lv_obj_set_style_pad_column(r.detail, 4, 0);
       lv_obj_set_style_pad_top(r.detail, 2, 0);
-      // Each slot is a card tinted with its filament; the level fills it from the
-      // bottom. Children: level, job dot, text box (type, remaining).
-      for (int i = 0; i < PRN_AMS_SLOTS; i++) {
-        lv_obj_t* card = prnBox(r.detail, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_size(card, 0, lv_pct(100));
-        lv_obj_set_flex_grow(card, 1);
-        lv_obj_set_flex_align(card, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-        lv_obj_set_style_radius(card, 8, 0);
-        // The active slot's ring is drawn inside, over the level: an outline
-        // would be clipped by the row on three sides.
-        lv_obj_set_style_border_post(card, true, 0);
-        lv_obj_t* level = prnBox(card, LV_FLEX_FLOW_ROW);
-        lv_obj_add_flag(level, LV_OBJ_FLAG_FLOATING);
-        lv_obj_set_style_radius(level, 8, 0);
-        lv_obj_align(level, LV_ALIGN_BOTTOM_LEFT, 0, 0);
-        lv_obj_t* dot = prnBox(card, LV_FLEX_FLOW_ROW);
-        lv_obj_add_flag(dot, LV_OBJ_FLAG_FLOATING);
-        lv_obj_set_size(dot, 5, 5);
-        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-        lv_obj_align(dot, LV_ALIGN_TOP_RIGHT, -5, 5);
-        lv_obj_t* text = prnBox(card, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_size(text, lv_pct(100), LV_SIZE_CONTENT);
-        lv_obj_set_style_pad_hor(text, 4, 0);
-        lv_obj_set_style_pad_bottom(text, 3, 0);
-        lv_obj_t* type = prnLabel(text, &deck_font_12, LV_OPA_COVER);
-        lv_obj_set_width(type, lv_pct(100));
-        lv_label_set_long_mode(type, LV_LABEL_LONG_MODE_DOTS);
-        // Tighten the font's spare leading so both lines fit low in the card.
-        lv_obj_t* remain = prnLabel(text, &deck_font_12, (lv_opa_t)(255 * 85 / 100));
-        lv_obj_set_style_margin_top(remain, -4, 0);
-      }
+      lv_obj_set_flex_align(r.detail, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+      for (int i = 0; i < 4; i++) prnAmsCard(r.detail);  // more when a unit has them (AMS 3H)
       break;
     }
     case PS_SLOTS: {
@@ -237,12 +263,7 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
         lv_obj_set_width(row, lv_pct(100));
         lv_obj_set_flex_grow(row, 1);
         lv_obj_set_style_pad_column(row, 3, 0);
-        for (int i = 0; i < PRN_AMS_SLOTS; i++) {
-          lv_obj_t* bar = prnSwatch(row, 5);
-          lv_obj_set_size(bar, 0, lv_pct(100));
-          lv_obj_set_flex_grow(bar, 1);
-          lv_obj_set_style_border_opa(bar, (lv_opa_t)(255 * 28 / 100), 0);
-        }
+        for (int i = 0; i < 4; i++) prnSlotBar(row);  // more when a unit has them (AMS 3H)
         lv_obj_t* name = prnLabel(group, &deck_font_12, LV_OPA_60);
         lv_obj_set_width(name, lv_pct(100));
         lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
@@ -564,14 +585,41 @@ void fitPrinter(TileRt& r, int cw, int ch) {
       prnOneLine(r.name);
       const PrinterState* s = printerFor(d);
       const int slots = s && d.amsUnit <= s->amsCount ? constrain(s->ams[d.amsUnit - 1].slots, 1, PRN_AMS_SLOTS) : 4;
-      const int colw = LV_MAX(1, (cw - 4 * (slots - 1)) / slots);
       const int header = LV_MAX(lineH(&deck_font_12), lineH(lv_obj_get_style_text_font(r.icon, LV_PART_MAIN))) + (narrow ? lineH(&deck_font_12) : 0);
-      const int room = LV_MAX(1, ch - header - 4), lines = 2 * lineH(&deck_font_12) - 4 + 3;
-      const bool labels = room >= lines + 6 && colw >= 30;
-      for (int i = 0; i < PRN_AMS_SLOTS; i++) {
-        lv_obj_t* text = lv_obj_get_child(lv_obj_get_child(r.detail, i), 2);
+      const int room = LV_MAX(1, ch - header - 4 - 2), lines = 2 * lineH(&deck_font_12) - 4 + 3;
+      // More than four slots (AMS 3H) go in two staggered rows like the printer's own
+      // screen, 2 4 6 8 over 1 3 5 7 9, when both rows have room; else one thin row.
+      constexpr int gap = 4;
+      const int rowH = (room - gap) / 2;
+      const bool stagger = slots > 4 && rowH >= 34;
+      // Width in card steps: the upper row sits half a step right of the lower one.
+      const float span = LV_MAX((float)((slots + 1) / 2), slots / 2 + 0.5f);
+      const int cardW = LV_MAX(1, stagger ? (int)((cw + gap) / span) - gap : (cw - gap * (slots - 1)) / slots);
+      const bool labels = (stagger ? rowH : room) >= lines + 6 && cardW >= 30;
+      lv_obj_set_layout(r.detail, stagger ? LV_LAYOUT_NONE : LV_LAYOUT_FLEX);
+      bool resized = false;
+      for (int i = 0; i < (int)lv_obj_get_child_count(r.detail); i++) {
+        lv_obj_t* card = lv_obj_get_child(r.detail, i);
+        resized |= lv_obj_get_style_width(card, LV_PART_MAIN) != cardW;
+        if (stagger) {
+          const bool top = i % 2;
+          lv_obj_set_size(card, cardW, rowH);
+          lv_obj_set_pos(card, i / 2 * (cardW + gap) + (top ? (cardW + gap) / 2 : 0), top ? 0 : rowH + gap);
+        } else {
+          lv_obj_set_pos(card, 0, 0);
+          lv_obj_set_size(card, cardW, lv_pct(100));
+        }
+        lv_obj_t* text = lv_obj_get_child(card, 2);
         showObj(text, labels);
         prnOneLine(lv_obj_get_child(text, 0));
+        showObj(lv_obj_get_child(card, 3), stagger);
+        lv_obj_align(lv_obj_get_child(card, 4), LV_ALIGN_TOP_LEFT, stagger ? 5 + textW("8", &deck_font_12) + 3 : 4, 2);
+      }
+      // Names and contrast were picked for the old card size ("PLA Basic" vs "PLA").
+      if (resized && r.prnKey) {
+        lv_obj_update_layout(r.obj);
+        r.prnKey = 0;
+        applyPrinterToTile(r);
       }
       break;
     }
@@ -582,7 +630,7 @@ void fitPrinter(TileRt& r, int cw, int ch) {
       prnOneLine(r.sub);
       for (int u = 0; u < PRN_AMS_UNITS; u++) {
         lv_obj_t* group = lv_obj_get_child(r.detail, u);
-        lv_obj_set_flex_grow(group, u < count && s->ams[u].slots == 1 ? 13 : 40);
+        lv_obj_set_flex_grow(group, u >= count ? 40 : s->ams[u].slots == 1 ? 13 : 10 * s->ams[u].slots);
         lv_obj_set_style_pad_column(lv_obj_get_child(group, 0), cw < 300 ? 2 : 3, 0);
         showObj(lv_obj_get_child(group, 1), ch >= 48);
         prnOneLine(lv_obj_get_child(group, 1));
@@ -785,6 +833,8 @@ String prnUnitName(uint8_t id, bool shortName = false) {
     if (id > 128) n += (shortName ? "" : " ") + String(id - 127);
     return n;
   }
+  if (id == 32) return shortName ? "3H" : "AMS 3H";  // the H3C's nine-slot unit
+  if (id >= 26) return shortName ? "?" : "AMS";
   return (shortName ? String("") : String("AMS ")) + String((char)('A' + id));
 }
 
@@ -998,6 +1048,8 @@ uint32_t prnTileKey(const TileRt& r, const PrinterState* s, bool online) {
           k.addTrays(s->ams[u]);
           k.add((int32_t)s->ams[u].humidity);
           k.add(s->ams[u].temp);
+          k.add((int32_t)(s->ams[u].dryRemainMin > 0));
+          k.add((int32_t)s->ams[u].dryMask);
         }
       } else {
         for (int u = 0; u < s->amsCount && u < PRN_AMS_UNITS; u++) k.addTrays(s->ams[u]);
@@ -1043,7 +1095,15 @@ void applyPrinterToTile(TileRt& r) {
       lv_label_set_text(r.sub, b);
       const uint32_t humidityColor = ams->humidity <= 100 && ams->humidity >= 40 ? C_PRN_HEAT : C_TEXT;
       lv_obj_set_style_text_color(r.sub, lv_color_hex(humidityColor), 0);
-      lv_obj_set_style_text_color(r.icon, lv_color_hex(humidityColor), 0);
+      // While the unit dries the humidity icon becomes an orange heat mark.
+      const bool drying = ams->dryRemainMin > 0;
+      const uint32_t iconCp = iconCodepoint(drying ? "mdi:heat-wave" : "mdi:water-percent");
+      if (iconCp && lv_obj_get_style_text_font(r.icon, LV_PART_MAIN) != &deck_font_12) {
+        char g[5];
+        iconUtf8(iconCp, g);
+        lv_label_set_text(r.icon, g);
+      }
+      lv_obj_set_style_text_color(r.icon, lv_color_hex(drying ? C_PRN_HEAT : humidityColor), 0);
       if (isfinite(ams->temp)) snprintf(b, sizeof(b), "%.0f\xC2\xB0", ams->temp);
       else strcpy(b, "--");
       lv_label_set_text(r.unit, b);
@@ -1051,9 +1111,14 @@ void applyPrinterToTile(TileRt& r) {
       int cardH = lv_obj_get_height(r.detail);
       if (cardH <= 0) cardH = lv_obj_get_content_height(r.obj) - lineH(&deck_font_12) - 4;
       const int textH = 2 * lineH(&deck_font_12) - 4 + 3;
-      for (int i = 0; i < PRN_AMS_SLOTS; i++) {
+      while ((int)lv_obj_get_child_count(r.detail) < ams->slots) prnAmsCard(r.detail);
+      for (int i = 0; i < (int)lv_obj_get_child_count(r.detail); i++) {
         lv_obj_t* card = lv_obj_get_child(r.detail, i);
         showObj(card, i < ams->slots);
+        if (i >= ams->slots) continue;
+        lv_label_set_text_fmt(lv_obj_get_child(card, 3), "%d", i + 1);
+        showObj(lv_obj_get_child(card, 4), drying && (ams->dryMask >> i & 1) && *lv_label_get_text(lv_obj_get_child(card, 4)));
+        if (lv_obj_get_height(card) > 0) cardH = lv_obj_get_height(card);  // staggered rows are lower
         lv_obj_t* level = lv_obj_get_child(card, 0);
         lv_obj_t* dot = lv_obj_get_child(card, 1);
         lv_obj_t* text = lv_obj_get_child(card, 2);
@@ -1081,6 +1146,8 @@ void applyPrinterToTile(TileRt& r) {
         lv_obj_set_style_text_color(text, lv_color_hex(ink), 0);
         showObj(dot, tray.present && prnInJob(*s, u, i));
         lv_obj_set_style_bg_color(dot, lv_color_hex(pct >= 90 ? onFill : C_TEXT), 0);
+        const bool numOnFill = pct > 0 && cardH * pct / 100 >= cardH - 4;  // the level reaches the number
+        lv_obj_set_style_text_color(lv_obj_get_child(card, 3), lv_color_hex(numOnFill ? onFill : C_TEXT), 0);
         const int room = lv_obj_get_width(text) - 8;
         const lv_font_t* tf = lv_obj_get_style_text_font(type, LV_PART_MAIN);
         String name = tray.type;
@@ -1104,7 +1171,8 @@ void applyPrinterToTile(TileRt& r) {
         lv_obj_set_style_bg_color(r.chip, lv_color_hex(active->rgb), 0);
         lv_obj_set_style_bg_opa(r.chip, active->alpha < 128 ? LV_OPA_50 : LV_OPA_COVER, 0);
         feeding = s->activeUnit == 254 ? String(tx(L_PRN_EXTERNAL)) : prnUnitName(s->ams[s->activeUnit].id, true);
-        if (s->activeUnit < s->amsCount && s->ams[s->activeUnit].slots > 1) feeding += String(s->activeSlot + 1);
+        if (s->activeUnit < s->amsCount && s->ams[s->activeUnit].slots > 1)
+          feeding += (feeding.length() > 1 ? " " : "") + String(s->activeSlot + 1);  // "B2", "3H 7"
         feeding += " " + String(active->type);
       }
       lv_label_set_text(r.sub, feeding.c_str());
@@ -1116,7 +1184,8 @@ void applyPrinterToTile(TileRt& r) {
         if (!ams) continue;
         lv_label_set_text(lv_obj_get_child(group, 1), prnUnitName(ams->id, true).c_str());
         lv_obj_t* row = lv_obj_get_child(group, 0);
-        for (int i = 0; i < PRN_AMS_SLOTS; i++) {
+        while ((int)lv_obj_get_child_count(row) < ams->slots) prnSlotBar(row);
+        for (int i = 0; i < (int)lv_obj_get_child_count(row); i++) {
           lv_obj_t* bar = lv_obj_get_child(row, i);
           showObj(bar, i < ams->slots);
           if (i >= ams->slots) continue;
@@ -1330,7 +1399,8 @@ void applyPrinterToTile(TileRt& r) {
       if (ams && ams->humidity <= 100) snprintf(hum, sizeof(hum), "%u%%", ams->humidity);
       if (ams && isfinite(ams->temp)) snprintf(temp, sizeof(temp), "%.0f\xC2\xB0", ams->temp);
       const bool damp = ams && ams->humidity <= 100 && ams->humidity >= 40;  // as the AMS tile
-      const char* icon = view == AMS_VIEW_TEMP ? "mdi:thermometer" : view == AMS_VIEW_DRYING ? "mdi:heat-wave" : "mdi:water-percent";
+      // Drying shows in every view: the heat icon replaces the humidity or temperature one.
+      const char* icon = drying || view == AMS_VIEW_DRYING ? "mdi:heat-wave" : view == AMS_VIEW_TEMP ? "mdi:thermometer" : "mdi:water-percent";
       const uint32_t cp = iconCodepoint(icon);
       const bool bigIcon = lv_obj_get_style_text_font(r.name, LV_PART_MAIN) == &deck_font_20;
       const lv_font_t* iconF = cp ? iconFont(bigIcon ? 20 : 14) : nullptr;
@@ -1370,7 +1440,7 @@ void applyPrinterToTile(TileRt& r) {
         if (ams->humidity <= 100) level = ams->humidity;
       }
       lv_obj_set_style_text_color(r.sub, lv_color_hex(ink), 0);
-      lv_obj_set_style_text_color(r.icon, lv_color_hex(ink), 0);
+      lv_obj_set_style_text_color(r.icon, lv_color_hex(drying ? C_PRN_HEAT : ink), 0);
       lv_obj_set_style_bg_color(r.viz, lv_color_hex(bar), LV_PART_INDICATOR);
       showObj(r.viz, level >= 0);
       lv_bar_set_value(r.viz, level > 0 ? level : 0, LV_ANIM_OFF);
