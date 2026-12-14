@@ -2577,10 +2577,20 @@
     if (h !== 1) q.h = h;
     setPos(t, q);
   }
+  /* Small half-cell sizes, then every whole size up to the page grid. */
   const sizeSel = (t, i) => {
     const s = tileSize(t),
-      o = ["0.5x0.5", "1x0.5", "2x0.5", "0.5x1", "1x1", "1.5x1", "2x1", "3x1", "1x1.5", "1.5x1.5", "1x2", "2x2"];
+      p = pages()[cur],
+      [gc, gr] = p ? grid(p) : [scr.gridMax, scr.gridMax];
+    let o = ["0.5x0.5", "1x0.5", "2x0.5", "0.5x1", "1x1", "1.5x1", "2x1", "3x1", "1x1.5", "1.5x1.5", "1x2", "2x2"];
+    for (let h = 1; h <= gr; h++) for (let w = 1; w <= gc; w++) o.push(w + "x" + h);
+    o = [...new Set(o)].filter((v) => {
+      const [w, h] = v.split("x").map(Number);
+      return v === s || (w <= gc && h <= gr);
+    });
     if (!o.includes(s)) o.push(s);
+    const dim = (v) => v.split("x").map(Number);
+    o.sort((a, b) => dim(a)[1] - dim(b)[1] || dim(a)[0] - dim(b)[0]);
     return (
       '<select data-s="' +
       i +
