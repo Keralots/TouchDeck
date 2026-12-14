@@ -3483,8 +3483,12 @@
       if (a) cells += (a.w * a.h) / 4;
     });
     /* Wide windows: page settings in two columns, the right one lined up with the tile list. */
+    const oriHint =
+      "Picks which layout you edit; it does not turn the deck. The deck shows the layout of its rotation, set in Appearance > Rotation.";
     let h =
-      '<div class="dk-pset"><div class="dk-pcol"><div class="dk-row" style="margin-bottom:12px"><span class="field-label" style="margin:0">Layout</span>' +
+      '<div class="dk-pset"><div class="dk-pcol"><div class="field" style="margin-bottom:12px"><div class="dk-row"><span class="field-label" style="margin:0">Layout<button type="button" class="tip-btn" data-tg title="' +
+      esc(oriHint) +
+      '">?</button></span>' +
       [
         ["landscape", "Landscape"],
         ["portrait", "Portrait"],
@@ -3500,7 +3504,9 @@
             "</button>",
         )
         .join("") +
-      "</div>" +
+      '</div><p class="field-hint tip">' +
+      esc(oriHint) +
+      "</p></div>" +
       whenBar(p);
     h +=
       '<div class="grid-2 dk-phead"><div class="field"><label class="field-label">Page name</label><input type="text" id="dkPName" value="' +
