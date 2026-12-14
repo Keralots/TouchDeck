@@ -32,6 +32,10 @@ enum PrinterLink : uint8_t {
   PRN_FAILED,      // last attempt failed (err says why); retrying with backoff
 };
 
+// Fans by PrinterState::fan index. Aux is the left one where the printer has two.
+enum PrinterFan : uint8_t { FAN_PART = 0, FAN_AUX, FAN_CHAMBER, FAN_HEATBREAK, FAN_EXHAUST, FAN_AUX_RIGHT, PRN_FANS };
+constexpr uint8_t PRN_FAN_NONE = 255;  // not reported by this printer or source
+
 struct PrinterTray {
   bool present = false;
   uint32_t rgb = 0;      // 0xRRGGBB from tray_color
@@ -47,6 +51,8 @@ struct PrinterAmsUnit {
   uint8_t humidity = 255;    // raw RH %, 255 = not reported
   float temp = NAN;          // inside the unit, C
   uint16_t dryRemainMin = 0; // 0 = not drying
+  uint16_t dryTotalMin = 0;  // the set duration, else the longest time left seen; 0 = unknown
+  uint8_t dryTemp = 0;       // drying temperature C, 0 = unknown
   PrinterTray tray[PRN_AMS_SLOTS];
 };
 
@@ -72,6 +78,7 @@ struct PrinterState {
   float chamber = NAN;        // NAN on models without a chamber sensor (P1S)
 
   int8_t light = -1;          // chamber light: -1 unknown, 0 off, 1 on
+  uint8_t fan[PRN_FANS] = {PRN_FAN_NONE, PRN_FAN_NONE, PRN_FAN_NONE, PRN_FAN_NONE, PRN_FAN_NONE, PRN_FAN_NONE};  // %
 
   // AMS
   uint8_t amsCount = 0;
@@ -114,6 +121,11 @@ uint32_t printersVersion();
 bool printerLight(const String& id, bool on);
 // Least free stack the worker has had (bytes), 0 = it has not run yet.
 uint32_t printersStackFree();
+// Drying total for the progress: the set duration when it covers the longest time
+// left seen in this cycle (a stale one from the last cycle does not), else that longest.
+inline uint16_t printerDryTotal(uint16_t left, uint16_t set, uint16_t longest) {
+  return !left ? 0 : set >= longest ? set : longest;
+}
 // Name of a stg_cur stage ("Bed Leveling"), nullptr for printing / idle / unknown.
 const char* printerStageName(int stage);
 
