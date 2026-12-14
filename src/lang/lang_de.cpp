@@ -319,6 +319,7 @@ static const LangEntry kDe[] = {
   {L_PRN_NOT_FEEDING, "Keine Zufuhr"},
   {L_PRN_AMS_UNIT, "%u AMS-Einheit"},
   {L_PRN_AMS_UNITS, "%u AMS-Einheiten"},
+  {L_PRN_NO_AMS, "Kein AMS %u"},
   {L_PRN_EMPTY, "Leer"},
   {L_PRN_EXTERNAL, "Extern"},
   {L_PRN_EXTERNAL_SPOOL, "Externe Spule"},

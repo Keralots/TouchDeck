@@ -918,12 +918,15 @@ void applyPrinterToTile(TileRt& r) {
     case PS_AMS: {
       const int u = d.amsUnit - 1;
       const PrinterAmsUnit* ams = online && u < s->amsCount && s->ams[u].present ? &s->ams[u] : nullptr;
-      lv_label_set_text(r.name, ams ? prnUnitName(ams->id).c_str() : "AMS");
+      // Online without this unit: say so, the tile can be removed.
+      const bool missing = !ams && online && u >= s->amsCount;
+      if (missing) snprintf(b, sizeof(b), tx(L_PRN_NO_AMS), (unsigned)d.amsUnit);
+      lv_label_set_text(r.name, ams ? prnUnitName(ams->id).c_str() : missing ? b : "AMS");
       showObj(r.detail, ams);
       showObj(r.icon, ams);
       showObj(r.unit, ams);
       if (!ams) {
-        lv_label_set_text(r.sub, "--");
+        lv_label_set_text(r.sub, missing ? "" : "--");
         lv_obj_set_style_text_color(r.sub, lv_color_hex(C_TEXT), 0);
         opa = LV_OPA_50;
         break;

@@ -319,6 +319,7 @@ static const LangEntry kPl[] = {
   {L_PRN_NOT_FEEDING, "Nie podaje"},
   {L_PRN_AMS_UNIT, "Moduły AMS: %u"},
   {L_PRN_AMS_UNITS, "Moduły AMS: %u"},
+  {L_PRN_NO_AMS, "Brak AMS %u"},
   {L_PRN_EMPTY, "Pusty"},
   {L_PRN_EXTERNAL, "Zewnętrzna"},
   {L_PRN_EXTERNAL_SPOOL, "Szpula zewnętrzna"},

@@ -1166,9 +1166,19 @@
     el.querySelectorAll("[data-prp]").forEach(
       (b) =>
         (b.onclick = () => {
-          const d = ps[+b.dataset.prp];
-          deck.pages.push(...printerPage(d, prnStat[d.id] || {}));
-          cur = pages().length - 2;
+          const d = ps[+b.dataset.prp],
+            s = prnStat[d.id] || {};
+          // The page is built from the printer's report: nozzles, chamber and AMS units.
+          if (s.link !== "online" || !s.state) {
+            alert(
+              (d.name || d.id) +
+                " has not reported yet, so the page cannot know its nozzles, chamber and AMS units. Wait until it shows online with a state, then try again.",
+            );
+            return;
+          }
+          const add = printerPage(d, s);
+          deck.pages.push(...add);
+          cur = pages().length - add.length;
           setDirty(true);
           render();
         }),
@@ -1236,7 +1246,7 @@
       n = 2;
     while (deck.pages.some((p) => p.id === pid || p.id === pid + "_ams")) pid = "prn_" + id + "_" + n++;
     const ams = [],
-      count = Math.max(1, Math.min(6, Math.floor(+s.ams) || 2));
+      count = Math.max(0, Math.min(6, Math.floor(+s.ams) || 0));
     for (let i = 0; i < count; i++) ams.push(t("ams", (i % 2) * 2, Math.floor(i / 2), 2, { unit: i + 1 }));
     const amsRows = Math.ceil(count / 2);
     return [
@@ -1248,15 +1258,20 @@
         layouts: { landscape: { cols: 4, rows: 3 } },
         tiles: tiles,
       },
-      {
-        id: pid + "_ams",
-        name: (d.name || id) + " AMS",
-        group: pid,
-        printer: id,
-        layouts: { landscape: { cols: 4, rows: amsRows } },
-        tiles: ams,
-      },
-    ];
+    ].concat(
+      count
+        ? [
+            {
+              id: pid + "_ams",
+              name: (d.name || id) + " AMS",
+              group: pid,
+              printer: id,
+              layouts: { landscape: { cols: 4, rows: amsRows } },
+              tiles: ams,
+            },
+          ]
+        : [],
+    );
   }
   function clockRow(t, i) {
     return (

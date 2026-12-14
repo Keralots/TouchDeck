@@ -322,6 +322,7 @@ static const LangEntry kEn[] = {
   {L_PRN_NOT_FEEDING, "Not feeding"},
   {L_PRN_AMS_UNIT, "%u AMS unit"},
   {L_PRN_AMS_UNITS, "%u AMS units"},
+  {L_PRN_NO_AMS, "No AMS %u"},
   {L_PRN_EMPTY, "Empty"},
   {L_PRN_EXTERNAL, "External"},
   {L_PRN_EXTERNAL_SPOOL, "External spool"},
