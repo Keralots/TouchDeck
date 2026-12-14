@@ -53,7 +53,7 @@ struct PrnFx {
   uint32_t rgb, oldRgb, swapMs;  // swapMs: the change started, while swap
   float angle, level, flow, phase;
   uint32_t lastMs;
-  // Fan
+  // Fan; the AMS climate tile's drying waves use the same picture
   lv_obj_t* fan;
   lv_draw_buf_t* fbuf;
   float* fanTab;           // per pixel: radius, angle from the centre
@@ -63,6 +63,8 @@ struct PrnFx {
   uint32_t fanRgb;
   lv_opa_t fanOpa;
   bool fanDirty;
+  bool dryOn;
+  float dryPhase;          // rad
 };
 
 void fxDrawEvent(lv_event_t* e) {
@@ -171,7 +173,7 @@ bool isTempTile(const TileDef& d) { return d.show == PS_NOZZLE || d.show == PS_B
 
 void prnFxMake(TileRt& r, lv_obj_t* t) {
   const TileDef& d = *r.def;
-  if (!isTempTile(d) && d.show != PS_FILAMENT && d.show != PS_FAN) return;
+  if (!isTempTile(d) && d.show != PS_FILAMENT && d.show != PS_FAN && d.show != PS_AMS_CLIMATE) return;
   PrnFx* f = (PrnFx*)lv_malloc_zeroed(sizeof(PrnFx));
   if (!f) return;
   new (f) PrnFx();
@@ -179,12 +181,12 @@ void prnFxMake(TileRt& r, lv_obj_t* t) {
   f->shown = INT_MIN;
   f->goal = f->target = NAN;
   f->level = f->flow = 1;
-  if (d.show == PS_FAN) {  // before the name in the header row
+  if (d.show == PS_FAN || d.show == PS_AMS_CLIMATE) {  // before the name in the header row
     f->fan = fxObj(lv_obj_get_parent(r.name), &f->fbuf);
     lv_obj_move_to_index(f->fan, 0);
     lv_obj_set_size(f->fan, 24, 24);
-    f->fanRgb = C_TEXT;
-    f->fanOpa = LV_OPA_60;
+    f->fanRgb = d.show == PS_FAN ? C_TEXT : C_PRN_HEAT;
+    f->fanOpa = d.show == PS_FAN ? LV_OPA_60 : LV_OPA_COVER;
     f->fanDirty = true;
     return;
   }
@@ -870,6 +872,59 @@ bool fanTick(TileRt& r, PrnFx& f, uint32_t now, bool shown, bool on) {
   return true;
 }
 
+// --- Drying -------------------------------------------------------------------------------
+// Three heat waves rising, n x n, fading toward the top.
+void dryPaint(PrnFx& f, int n) {
+  const float amp = n * 0.07f, k = 6.2832f / (n * 0.6f), hw = LV_MAX(0.75f, n * 0.05f);
+  const float y0 = n * 0.08f, y1 = n * 0.92f;
+  const uint8_t cb = f.fanRgb & 0xFF, cg = (f.fanRgb >> 8) & 0xFF, cr = (f.fanRgb >> 16) & 0xFF;
+  for (int y = 0; y < n; y++) {
+    uint8_t* p = f.fbuf->data + y * f.fbuf->header.stride;
+    const float yy = y + 0.5f;
+    const float ends = clamp1(yy - y0) * clamp1(y1 - yy) * (0.3f + 0.7f * clamp1((yy - y0) / (y1 - y0)));
+    float xc[3], sc[3];
+    for (int i = 0; i < 3; i++) {
+      const float ph = k * yy + f.dryPhase + i * 0.5f;
+      const float slope = amp * k * cosf(ph);
+      xc[i] = n * (0.2f + 0.3f * i) + amp * sinf(ph);
+      sc[i] = 1 / sqrtf(1 + slope * slope);
+    }
+    for (int x = 0; x < n; x++, p += 4) {
+      float cov = 0;
+      for (int i = 0; i < 3; i++) cov = LV_MAX(cov, clamp1(hw + 0.5f - fabsf(x + 0.5f - xc[i]) * sc[i]));
+      p[0] = cb;
+      p[1] = cg;
+      p[2] = cr;
+      p[3] = (uint8_t)(cov255(cov * ends) * f.fanOpa / 255);
+    }
+  }
+}
+
+bool prnDrySet(TileRt& r, bool on, uint32_t rgb) {
+  PrnFx* f = r.pfx;
+  if (!f || !f->fan) return false;
+  if (f->dryOn != on || f->fanRgb != rgb) f->fanDirty = true;
+  f->dryOn = on;
+  f->fanRgb = rgb;
+  setShown(f->fan, on);
+  return on;
+}
+
+// Rises every refresh like the fan turns; still with the effects off.
+bool dryTick(PrnFx& f, uint32_t now, bool shown, bool on) {
+  const float dt = LV_MIN(0.1f, (now - f.lastMs) / 1000.0f);
+  f.lastMs = now;
+  if (!f.dryOn || !shown) return false;
+  if (on) f.dryPhase = fmodf(f.dryPhase + 4.4f * dt, 6.2832f);
+  else if (!f.fanDirty) return false;
+  const int n = lv_obj_get_width(f.fan);
+  if (!fxBuf(f.fbuf, n, n)) return false;
+  dryPaint(f, n);
+  lv_obj_invalidate(f.fan);
+  f.fanDirty = false;
+  return true;
+}
+
 // Steps every printer effect on the shown page; true when something was drawn.
 // Every other frame one temperature tile repaints, the tiles that need it take
 // turns (one heating tile gets about 15 fps, three about 5 each); the frames
@@ -900,13 +955,16 @@ bool prnFxTick(uint32_t now, bool lit) {
   return drew;
 }
 
-// Fans, every refresh; true when one was drawn.
+// Fans and drying waves, every refresh; true when one was drawn.
 bool prnFanTick(uint32_t now, bool lit) {
   const bool on = dispSettings.printerFx;
   bool drew = false;
-  for (TileRt& r : s_tiles)
-    if (r.def->type == TILE_PRINTER && r.def->show == PS_FAN && r.pfx)
-      drew |= fanTick(r, *r.pfx, now, lit && r.page == sh.active && !r.off, on);
+  for (TileRt& r : s_tiles) {
+    if (r.def->type != TILE_PRINTER || !r.pfx || !r.pfx->fan) continue;
+    const bool shown = lit && r.page == sh.active && !r.off;
+    if (r.def->show == PS_FAN) drew |= fanTick(r, *r.pfx, now, shown, on);
+    else if (r.def->show == PS_AMS_CLIMATE) drew |= dryTick(*r.pfx, now, shown, on);
+  }
   return drew;
 }
 

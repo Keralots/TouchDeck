@@ -552,7 +552,11 @@ void fitPrinter(TileRt& r, int cw, int ch) {
   const TileDef& d = *r.def;
   switch (d.show) {
     case PS_AMS: {
-      const bool narrow = cw < 150;
+      // Humidity and temperature go under the name only when they miss its row.
+      const int group = textW(lv_label_get_text(r.icon), lv_obj_get_style_text_font(r.icon, LV_PART_MAIN)) +
+                        textW(lv_label_get_text(r.sub), &deck_font_12) +
+                        textW(lv_label_get_text(r.unit), &deck_font_12) + 9;
+      const bool narrow = textW(lv_label_get_text(r.name), &deck_font_12) + 4 + group > cw;
       lv_obj_set_flex_flow(r.px[0], narrow ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
       lv_obj_set_flex_grow(r.name, narrow ? 0 : 1);
       lv_obj_set_width(r.name, narrow ? lv_pct(100) : 0);
@@ -620,6 +624,11 @@ void fitPrinter(TileRt& r, int cw, int ch) {
                             row ? LV_FLEX_ALIGN_CENTER : LV_FLEX_ALIGN_START);
       lv_obj_set_style_pad_column(r.obj, 6, 0);
       lv_obj_set_size(top, row ? 0 : lv_pct(100), LV_SIZE_CONTENT);
+      // A tall tile's header sits at the top of its grown box; in a short one the
+      // box is lower than the fan picture, which must overflow evenly.
+      const bool roomy = !row && ch >= 70;
+      lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                            roomy ? LV_FLEX_ALIGN_START : LV_FLEX_ALIGN_CENTER);
       if (row) lv_obj_add_flag(r.viz, LV_OBJ_FLAG_FLOATING);
       else lv_obj_remove_flag(r.viz, LV_OBJ_FLAG_FLOATING);
       if (row) lv_obj_align(r.viz, LV_ALIGN_BOTTOM_MID, 0, 0);
@@ -657,17 +666,33 @@ void fitPrinter(TileRt& r, int cw, int ch) {
       setFont(r.sub, vf);
       setFont(r.unit, uf);
       lv_obj_set_style_pad_bottom(r.unit, big ? vf->base_line - uf->base_line : 4, 0);
-      setFont(r.name, big ? &deck_font_20 : &deck_font_12);
+      // The climate header goes by the tile's height: its readings often miss the 40 px font.
+      const bool bigName = d.show == PS_AMS_CLIMATE ? !row && ch >= 100 : big;
+      setFont(r.name, bigName ? &deck_font_20 : &deck_font_12);
       lv_obj_set_height(r.viz, big ? 6 : 3);
       lv_obj_set_style_radius(r.viz, big ? 3 : 1, LV_PART_MAIN);
       lv_obj_set_style_radius(r.viz, big ? 3 : 1, LV_PART_INDICATOR);
+      lv_obj_set_style_margin_bottom(r.viz, roomy ? 4 : 0, 0);
       showObj(r.unit, unitFits && (row ? cw >= 140 : cw >= 86));
       prnOneLine(r.name);
       if (d.show == PS_FAN) prnFanFit(r, row ? LV_MIN(22, ch - 4) : big ? 32 : 22);
-      if (r.icon && d.show == PS_AMS_CLIMATE) {
-        if (const lv_font_t* f = iconFont(big ? 20 : 14)) setFont(r.icon, f);
-        if (r.px[1]) setFont(r.px[1], big ? &deck_font_14 : &deck_font_12);
-        showObj(r.px[1], cw >= 120 && *lv_label_get_text(r.px[1]));
+      if (d.show == PS_AMS_CLIMATE) {
+        const int pic = row ? LV_MIN(18, ch - 4) : bigName ? 22 : 16;
+        if (const lv_font_t* f = iconFont(bigName ? 20 : 14)) setFont(r.icon, f);
+        prnFanFit(r, pic);
+        // "Drying" beside the name, else under it when the tile is tall enough.
+        const char* dry = lv_label_get_text(r.px[1]);
+        const lv_font_t* df = bigName ? &deck_font_14 : &deck_font_12;
+        setFont(r.px[1], df);
+        const int lead = pic + 5;
+        const bool beside = lead + textW(lv_label_get_text(r.name), lv_obj_get_style_text_font(r.name, LV_PART_MAIN)) +
+                                5 + textW(dry, df) <= cw;
+        const bool below = *dry && !beside && bigName;
+        lv_obj_set_flex_flow(top, below ? LV_FLEX_FLOW_ROW_WRAP : LV_FLEX_FLOW_ROW);
+        if (below) lv_obj_add_flag(r.px[1], LV_OBJ_FLAG_FLEX_IN_NEW_TRACK);
+        else lv_obj_remove_flag(r.px[1], LV_OBJ_FLAG_FLEX_IN_NEW_TRACK);
+        lv_obj_set_style_margin_left(r.px[1], below ? lead : 0, 0);
+        showObj(r.px[1], *dry && (beside || below));
       }
       if (row != r.besideName) {  // "Left" / "Left nozzle"
         r.besideName = row;
@@ -1289,7 +1314,8 @@ void applyPrinterToTile(TileRt& r) {
         setFont(r.icon, iconF);
         lv_label_set_text(r.icon, g);
       }
-      showObj(r.icon, iconF);
+      const bool waves = prnDrySet(r, view == AMS_VIEW_DRYING && drying, C_PRN_HEAT);
+      showObj(r.icon, iconF && !waves);
       lv_label_set_text(r.px[1], drying ? tx(L_PRN_DRYING) : "");
       uint32_t ink = C_TEXT, bar = C_PRN_BLUE;
       int level = -1;  // bar %, -1 = no bar
