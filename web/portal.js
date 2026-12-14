@@ -885,6 +885,7 @@
       setCheck("prnErrorsAll", !!pr.errorsAll);
       setCheck("prnErrorWake", pr.errorWake !== false);
       setCheck("prnFollow", !!pr.follow);
+      setVal("prnFollowTurn", String(pr.followTurn || 0));
       setCheck("prnCool", pr.coolAlert !== false);
       setVal("prnCoolTemp", pr.coolTemp || 35);
       setVal("prnKwhPrice", pr.kwhPrice ? String(pr.kwhPrice) : "");

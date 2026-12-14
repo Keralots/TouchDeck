@@ -1695,6 +1695,28 @@ void printerFollowTick() {
     if (pageIndexOf(to) >= 0) autoNavTo(to);
   }
   if (!any) s_followFrom = "";
+  // Several printers printing: their pages take turns (printerSettings.followTurnS) while
+  // one of them is shown, holding a full turn after a touch.
+  static String s_turnPage;
+  static uint32_t s_turnMs = 0;
+  const String cur = activePageId();
+  if (cur != s_turnPage) {
+    s_turnPage = cur;
+    s_turnMs = now;
+  }
+  const uint32_t turn = printerSettings.followTurnS * 1000UL;
+  if (!turn || !printerSettings.follow || now - s_turnMs < turn || now - touchLastActivity() < turn) return;
+  String pages[MAX_PRINTERS];
+  int n = 0, at = -1;
+  for (const PrnTrack& t : s_track) {
+    const String pid = t.follow && !t.endMs ? prnPageId(t.id) : String();
+    if (!pid.length() || pageIndexOf(pid) < 0) continue;
+    if (pid == cur) at = n;
+    pages[n++] = pid;
+  }
+  if (n < 2 || at < 0) return;
+  s_turnMs = now;  // a slide that does not start is not retried every pass
+  autoNavTo(pages[(at + 1) % n]);
 }
 
 // Job start / end edges (energy, bed cooled alert, follow) and new errors,
