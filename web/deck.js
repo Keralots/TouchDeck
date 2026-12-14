@@ -3528,6 +3528,45 @@
     out.forEach((t) => msel.add(t));
     return !!plan[ori];
   }
+  function tilePicker() {
+    const entry = (id, label) => `<button type="button" class="btn" id="${id}">${label}</button>`;
+    const group = (title, buttons) =>
+      `<div class="field"><h3 class="field-label">${title}</h3><div class="dk-row">${buttons}</div></div>`;
+    return (
+      '<div class="dk-row" style="margin-top:12px">' +
+      '<button type="button" class="btn btn-accent" id="dkAddToggle" ' +
+      'aria-expanded="false" aria-controls="dkAddPanel">+ Add tile</button></div>' +
+      '<div class="card hidden" id="dkAddPanel" style="margin-top:12px">' +
+      (window.snHa ? group("Home Assistant", entry("dkAddTile", "Tile from Home Assistant")) : "") +
+      (window.snPc
+        ? group(
+            "PC",
+            entry("dkAddPc", "PC metric") + entry("dkAddPcCmd", "PC control") + entry("dkAddPcVol", "PC volume"),
+          )
+        : "") +
+      (prnOn() && (deck.printers || []).length ? group("Printers", entry("dkAddPrinter", "Printer tile")) : "") +
+      group("Media", entry("dkAddMedia", "Now playing") + entry("dkAddViz", "Visualizer")) +
+      group("Clock &amp; weather", entry("dkAddClock", "Clock") + entry("dkAddWeather", "Weather")) +
+      group(
+        "Other",
+        entry("dkAddHttp", "Button") +
+          entry("dkAddDev", "Deck metric") +
+          entry("dkAddHttpSensor", "HTTP sensor") +
+          (window.snAgent ? entry("dkAddAgent", "AI agent") : ""),
+      ) +
+      "</div>"
+    );
+  }
+  const tilePickerOpen = () => !!document.querySelector('.page.active #dkAddToggle[aria-expanded="true"]');
+  function setTilePickerOpen(open) {
+    $("dkAddPanel").classList.toggle("hidden", !open);
+    $("dkAddToggle").setAttribute("aria-expanded", String(open));
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !tilePickerOpen()) return;
+    setTilePickerOpen(false);
+    $("dkAddToggle").focus();
+  });
   /* Shown once in the group bar after a move or copy that could not keep the arrangement. */
   let gnote = "";
   function renderPage() {
@@ -3766,13 +3805,8 @@
       +cells.toFixed(2) +
       " of " +
       c * r +
-      ' cells used</p><div class="dk-row" style="margin-top:12px"><button type="button" class="btn btn-accent" id="dkAddTile">+ Add tile from Home Assistant</button><button type="button" class="btn" id="dkAddPc">+ Add PC metric</button><button type="button" class="btn" id="dkAddDev">+ Add deck metric</button><button type="button" class="btn" id="dkAddHttp">+ Add button</button><button type="button" class="btn" id="dkAddPcCmd">+ Add PC control</button><button type="button" class="btn" id="dkAddPcVol">+ Add PC volume</button><button type="button" class="btn" id="dkAddMedia">+ Add now playing</button><button type="button" class="btn" id="dkAddClock">+ Add clock</button><button type="button" class="btn" id="dkAddViz">+ Add visualizer</button><button type="button" class="btn" id="dkAddWeather">+ Add weather</button>' +
-      (window.snAgent ? '<button type="button" class="btn" id="dkAddAgent">+ Add AI agent</button>' : "") +
-      '<button type="button" class="btn" id="dkAddHttpSensor">+ Add HTTP sensor</button>' +
-      (prnOn() && (deck.printers || []).length
-        ? '<button type="button" class="btn" id="dkAddPrinter">+ Add printer tile</button>'
-        : "") +
-      "</div>" +
+      " cells used</p>" +
+      tilePicker() +
       pcList() +
       '<p class="field-hint">Chart and Bar need a wide tile (2x1 on most grids, a 2x0.5 one fits them in a row between the name and the number, a narrower one shows the number), so picking one makes a 1x1 tile 2x1.</p></div></div>';
     el.innerHTML = h;
@@ -4497,7 +4531,15 @@
           renderPage();
         }),
     );
-    $("dkAddTile").onclick = () => openPicker(-1);
+    $("dkAddToggle").onclick = () => setTilePickerOpen(!tilePickerOpen());
+    $("dkAddPanel").addEventListener(
+      "click",
+      (e) => {
+        if (e.target.closest("button")) setTilePickerOpen(false);
+      },
+      true,
+    );
+    if ($("dkAddTile")) $("dkAddTile").onclick = () => openPicker(-1);
     $("dkAddHttpSensor").onclick = () => {
       addTile(p, {
         id: "s" + Date.now().toString(36),
@@ -4826,27 +4868,29 @@
       setDirty(true);
       renderPage();
     };
-    $("dkAddPcCmd").onclick = () => {
-      const t = { id: "c" + Date.now().toString(36), type: "action" };
-      pcCmdSet(t, "media_play_pause");
-      addTile(p, t);
-      more = p.tiles.length - 1;
-      setDirty(true);
-      renderPage();
-    };
-    $("dkAddPcVol").onclick = () => {
-      const t = {
-        id: "v" + Date.now().toString(36),
-        type: "slider",
-        control: "pc-volume",
-        label: "PC volume",
-        icon: "mdi:volume-high",
+    if ($("dkAddPcCmd"))
+      $("dkAddPcCmd").onclick = () => {
+        const t = { id: "c" + Date.now().toString(36), type: "action" };
+        pcCmdSet(t, "media_play_pause");
+        addTile(p, t);
+        more = p.tiles.length - 1;
+        setDirty(true);
+        renderPage();
       };
-      setSize(t, "2x1");
-      addTile(p, t);
-      setDirty(true);
-      renderPage();
-    };
+    if ($("dkAddPcVol"))
+      $("dkAddPcVol").onclick = () => {
+        const t = {
+          id: "v" + Date.now().toString(36),
+          type: "slider",
+          control: "pc-volume",
+          label: "PC volume",
+          icon: "mdi:volume-high",
+        };
+        setSize(t, "2x1");
+        addTile(p, t);
+        setDirty(true);
+        renderPage();
+      };
     el.querySelectorAll("[data-vpc]").forEach(
       (x) =>
         (x.onchange = (e) => {
@@ -5023,27 +5067,29 @@
       setDirty(true);
       renderPage();
     };
-    $("dkAddPc").onclick = async () => {
-      if (!pcs.some((pc) => (pc.metrics || []).length)) await loadPc();
-      const pc = pcs.find((pc) => (pc.metrics || []).length);
-      if (!pc) {
-        alert("No PC metrics yet - start the companion app on the PC.");
-        return;
-      }
-      const metrics = pc.metrics;
-      const usedIds = p.tiles
-        .filter((t) => t.type === "metric" && (t.pc || pcs[0].id) === pc.id)
-        .map((t) => t.metric);
-      const m = metrics.find((x) => !usedIds.includes(x.id)) || metrics[0];
-      addTile(p, 
-        Object.assign(
-          { id: "m" + Date.now().toString(36), type: "metric", metric: m.id, style: "number" },
-          pcs.length > 1 ? { pc: pc.id } : {},
-        ),
-      );
-      setDirty(true);
-      renderPage();
-    };
+    if ($("dkAddPc"))
+      $("dkAddPc").onclick = async () => {
+        if (!pcs.some((pc) => (pc.metrics || []).length)) await loadPc();
+        const pc = pcs.find((pc) => (pc.metrics || []).length);
+        if (!pc) {
+          alert("No PC metrics yet - start the companion app on the PC.");
+          return;
+        }
+        const metrics = pc.metrics;
+        const usedIds = p.tiles
+          .filter((t) => t.type === "metric" && (t.pc || pcs[0].id) === pc.id)
+          .map((t) => t.metric);
+        const m = metrics.find((x) => !usedIds.includes(x.id)) || metrics[0];
+        addTile(
+          p,
+          Object.assign(
+            { id: "m" + Date.now().toString(36), type: "metric", metric: m.id, style: "number" },
+            pcs.length > 1 ? { pc: pc.id } : {},
+          ),
+        );
+        setDirty(true);
+        renderPage();
+      };
     el.querySelectorAll("[data-pc]").forEach(
       (x) =>
         (x.onchange = (e) => {
@@ -5391,6 +5437,7 @@
       band = $("dkBand");
     if (
       ($("dkPage").contains(a) && a.matches("input:not([type=checkbox]),select,textarea")) ||
+      tilePickerOpen() ||
       document.querySelector(".dk-gt.drag") ||
       (band && !band.hidden)
     ) {
