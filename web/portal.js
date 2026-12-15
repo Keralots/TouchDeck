@@ -725,6 +725,7 @@
     $("maintBoard").textContent = c.board;
     $("maintIp").textContent = c.ip || "--";
     setVal("rotation", c.display.rotation);
+    if (window.dkOriSync) window.dkOriSync(c.display.rotation);
     setVal("theme", c.display.theme || 0);
     setVal("tileFx", c.display.tileFx || 0);
     FX_IDS.forEach((id) => setVal(id, c.display[id] || 0));

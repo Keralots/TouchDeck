@@ -2583,6 +2583,14 @@
   window.dkPrnSync = () => {
     if (deck) render();
   };
+  /* The editor shows the layout of the deck's rotation (portal.js calls this when it loads the settings). */
+  window.dkOriSync = (rotation) => {
+    const o = rotation % 2 ? "landscape" : "portrait";
+    if (o === ori) return;
+    ori = o;
+    sel = -1;
+    if (deck) render();
+  };
   const visible = () => ["deck", "printers", "ha"].includes(document.querySelector(".page.active")?.dataset.page);
 
   /* Home Assistant */
@@ -2631,7 +2639,7 @@
   };
 
   /* pages and tiles */
-  /* Grid and positions are per orientation (ori is the one being edited).
+  /* Grid and positions are per orientation (ori: the deck's rotation, the one edited).
    The editor counts positions and spans in half cells (deck.json: 1.5). */
   const grid = (p) => {
     const l = (p.layouts && p.layouts[ori]) || {};
@@ -3649,27 +3657,13 @@
     });
     /* Wide windows: page settings in two columns, the right one lined up with the tile list. */
     const oriHint =
-      "Picks which layout you edit; it does not turn the deck. The deck shows the layout of its rotation, set in Appearance > Rotation.";
+      "Every page keeps a landscape and a portrait layout; the editor shows the one of the deck's rotation. To edit the other, turn the deck in Appearance > Rotation.";
     let h =
       '<div class="dk-pset"><div class="dk-pcol"><div class="field" style="margin-bottom:12px"><div class="dk-row"><span class="field-label" style="margin:0">Layout<button type="button" class="tip-btn" data-tg title="' +
       esc(oriHint) +
-      '">?</button></span>' +
-      [
-        ["landscape", "Landscape"],
-        ["portrait", "Portrait"],
-      ]
-        .map(
-          (o) =>
-            '<button type="button" class="chip page-tab' +
-            (o[0] === ori ? " on" : "") +
-            '" data-o="' +
-            o[0] +
-            '">' +
-            o[1] +
-            "</button>",
-        )
-        .join("") +
-      '</div><p class="field-hint tip">' +
+      '">?</button></span><span>' +
+      (land ? "Landscape" : "Portrait") +
+      ', as on the deck</span></div><p class="field-hint tip">' +
       esc(oriHint) +
       "</p></div>" +
       whenBar(p);
@@ -4021,14 +4015,6 @@
     };
     $("dkPCols").onchange = (e) => setGrid(+e.target.value, r);
     $("dkPRows").onchange = (e) => setGrid(c, +e.target.value);
-    el.querySelectorAll("[data-o]").forEach(
-      (b) =>
-        (b.onclick = () => {
-          ori = b.dataset.o;
-          sel = -1;
-          renderPage();
-        }),
-    );
     el.querySelectorAll("[data-g]").forEach(
       (n) => (n.onpointerdown = (e) => gdrag(e, p, at, +n.dataset.g, false)),
     );
