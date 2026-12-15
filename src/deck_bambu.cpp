@@ -241,6 +241,7 @@ struct TrayNames {
 constexpr int AMS_ZONES = 4;
 struct AmsZone {
   bool seen = false;
+  bool known = false;  // slots reported at least once
   uint16_t slots = 0;  // bit per slot
   uint8_t humidity = 255;
   float temp = NAN;
@@ -291,7 +292,15 @@ void link(Session& c, PrinterLink value, const char* error = "") {
   publishState(c);
 }
 
-bool number(JsonVariantConst value) { return value.is<double>() || value.is<const char*>(); }
+// A JSON number, or a string holding one in full (reports send both): "bad" is no 0.
+bool number(JsonVariantConst value) {
+  if (value.is<double>()) return true;
+  const char* s = value.as<const char*>();
+  if (!s || !*s) return false;
+  char* end;
+  strtod(s, &end);
+  return end != s && !*end;
+}
 long integer(JsonVariantConst value) { return value.as<long>(); }
 
 // Reject malformed AMS ids so they cannot overwrite entry zero.
@@ -388,18 +397,21 @@ void activeTray(Session& c) {
   uint16_t unit, slot;
   // Single nozzle: a tray_now newer than snow wins, unless its unit * 4 + slot encoding
   // cannot name a reported unit (the H3C's AMS 3H, id 32).
+  // tray_now: 254/255 as they are, AMS HT ids 128+ with their only slot, else unit * 4 + slot.
+  const bool ht = c.trayNow >= 128 && c.trayNow < 254;
+  const uint16_t legacyUnit = c.trayNow >= 254 || ht ? c.trayNow : c.trayNow / 4;
   bool useSnow = c.snowSeen[s.activeNozzle];
   if (useSnow && c.trayNowLast && !s.dualNozzle) {
     bool legacy = c.trayNow >= 254;
-    for (uint8_t i = 0; i < s.amsCount && !legacy; ++i) legacy = s.ams[i].id == c.trayNow / 4;
+    for (uint8_t i = 0; i < s.amsCount && !legacy; ++i) legacy = s.ams[i].id == legacyUnit;
     useSnow = !legacy;
   }
   if (useSnow) {
     unit = c.snow[s.activeNozzle] >> 8;
     slot = c.snow[s.activeNozzle] & 255;  // the whole byte: AMS 3H has nine slots
   } else {
-    unit = c.trayNow >= 254 ? c.trayNow : c.trayNow / 4;
-    slot = c.trayNow % 4;
+    unit = legacyUnit;
+    slot = ht ? 0 : c.trayNow % 4;
   }
   s.activeUnit = unit == 254 ? 254 : 255;
   s.activeSlot = 255;
@@ -500,11 +512,12 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
       auto drying = [&](JsonObjectConst src) {
         JsonObjectConst dry = src["dry_setting"];
         if (number(dry["dry_duration"]))  // hours
-          c.drySet[index] = constrain(integer(dry["dry_duration"]) * 60, 0L, 65535L);
+          c.drySet[index] = constrain(integer(dry["dry_duration"]), 0L, 1092L) * 60;
         if (number(dry["dry_temperature"])) unit.dryTemp = constrain(integer(dry["dry_temperature"]), 0L, 255L);
         if (number(src["dry_time"])) {
           const uint16_t left = constrain(integer(src["dry_time"]), 0L, 65535L);
-          if (!left) c.dryLongest[index] = 0;
+          // A finished cycle's settings must not show in the next one before it reports its own.
+          if (!left) c.dryLongest[index] = c.drySet[index] = unit.dryTemp = 0;
           else if (!unit.dryRemainMin || left > c.dryLongest[index]) c.dryLongest[index] = left;
           unit.dryRemainMin = left;
         }
@@ -536,7 +549,10 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
               long slot;
               if (intOf(v, slot) && slot >= 0 && slot < PRN_AMS_SLOTS) mask |= 1u << slot;
             }
-            if (mask || !slots.size()) zone.slots = mask;
+            if (mask || !slots.size()) {
+              zone.slots = mask;
+              zone.known = true;
+            }
             covered |= mask;  // Only this report can prove another zone is gone.
           }
           if (number(z["humidity_raw"])) {
@@ -554,9 +570,13 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
         // A zone the report leaves out is gone once the listed zones hold its slots (one
         // idle zone with every slot); a lone partial zone keeps the others.
         uint16_t others = 0;
+        bool unknown = false;  // a zone whose slots were never reported cannot be proven gone
         for (int z = 0; z < AMS_ZONES; z++)
-          if (!(listed >> z & 1) && zones[z].seen) others |= zones[z].slots;
-        if (covered && !(others & ~covered)) {
+          if (!(listed >> z & 1) && zones[z].seen) {
+            others |= zones[z].slots;
+            unknown |= !zones[z].known;
+          }
+        if (covered && !unknown && !(others & ~covered)) {
           for (int z = 0; z < AMS_ZONES; z++) {
             if ((listed >> z & 1) || !zones[z].seen) continue;
             zones[z] = AmsZone{};
@@ -672,8 +692,11 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
   }
   for (JsonObjectConst part : parts) {
     if (!number(part["func"]) || !number(part["state"])) continue;
-    const uint8_t pct = constrain(integer(part["state"]), 0L, 100L);
-    switch (integer(part["func"])) {
+    const long func = integer(part["func"]);
+    long state = integer(part["state"]);
+    if (func == 10 && (state < 0 || (state &= 0xFF) > 100)) continue;  // H3C: % in the low byte (ha-bambulab)
+    const uint8_t pct = constrain(state, 0L, 100L);
+    switch (func) {
       case 0: s.fan[FAN_PART] = pct; break;
       case 1: case 5: s.fan[FAN_AUX] = pct; break;  // H2C aux, X2D left aux
       case 2: s.fan[FAN_EXHAUST] = pct; break;
