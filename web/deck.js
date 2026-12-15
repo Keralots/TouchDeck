@@ -632,7 +632,7 @@
     if (wide) return '<div class="dk-grp wide">' + secH(title) + inner + "</div>";
     return '<div class="dk-grp flat" style="--t:&quot;' + title + '&quot;">' + inner + "</div>";
   }
-  const canOn = (t) => !["metric", "sensor", "clock", "media", "viz", "cover", "weather"].includes(t.type);
+  const canOn = (t) => !["metric", "sensor", "clock", "media", "viz", "cover", "weather", "printer"].includes(t.type);
   /* Colours, then the on state; icon colours sit with them, the icon's style in iconFields. */
   function colorField(t, i) {
     const tx = TXT.concat(SW),
@@ -1034,6 +1034,7 @@
               (t.drying !== false ? " checked" : "") +
               '><span class="check-box"></span><span class="check-text"><strong>Show drying while it dries</strong></span></label>'
             : "") +
+          grp("Colours", lookOff(t, i), true) +
           whenField(t, i) +
           "</div>"
         : "") +
@@ -3354,6 +3355,7 @@
   function groupBar(p, ps, at) {
     const ts = [...msel],
       mixed = (k) => !ts.every((t) => t[k] === ts[0][k]),
+      onlyPrn = ts.every((t) => t.type === "printer"),
       f = {},
       fid = ts[0].frame;
     gframe = (fid && isSel(frameMates(p, ts[0])) && (p.frames || []).find((x) => x.id === fid)) || null;
@@ -3424,13 +3426,15 @@
           10,
           "Glass only: how much of the background colour covers the picture. Auto = Glass look.",
         ) +
-        colRow(f, "m", "color", "Accent colour", "#7DB5FF", "Each tile's accent (icon, metric name). Auto picks it per tile.", {
-          warn: mx("color"),
-        }) +
-        colRow(f, "m", "textColor", "Text colour", "#E6E8EC", "Auto uses the theme text colour.", {
-          sw: TXT.concat(SW),
-          warn: mx("textColor") || readHint(f.textColor),
-        }),
+        (onlyPrn
+          ? ""
+          : colRow(f, "m", "color", "Accent colour", "#7DB5FF", "Each tile's accent (icon, metric name). Auto picks it per tile.", {
+              warn: mx("color"),
+            }) +
+            colRow(f, "m", "textColor", "Text colour", "#E6E8EC", "Auto uses the theme text colour.", {
+              sw: TXT.concat(SW),
+              warn: mx("textColor") || readHint(f.textColor),
+            })),
       true,
     );
     if (gframe)
