@@ -163,8 +163,8 @@
               ><button type="button" class="nav-item hidden" data-nav="printers" id="navPrinters">
                 Printers
               </button
-              ><button type="button" class="nav-item" data-nav="pc">PC</button
-              ><button type="button" class="nav-item" data-nav="ha">Home Assistant</button>
+              ><button type="button" class="nav-item" data-nav="pc" id="navPc">PC</button
+              ><button type="button" class="nav-item" data-nav="ha" id="navHa">Home Assistant</button>
             </div>
             <div class="nav-group">
               <div class="nav-label">Screen</div>
@@ -1818,7 +1818,7 @@
                     ><input type="checkbox" id="thsEnabled" name="thsEnabled" /><span class="check-box"></span
                     ><span class="check-text"
                       ><strong>Read a temperature and humidity sensor</strong
-                      ><span class="ct-hint"
+                      ><span class="ct-hint" data-tip
                         >An optional DHT22 or DHT11 module on a GPIO; readings are published over MQTT.</span
                       ></span
                     ></label
@@ -2465,6 +2465,50 @@
                 data-save-label="Save general"
               >
                 <div class="card">
+                  <h2 class="card-title">Features</h2>
+                  <input type="hidden" name="featForm" value="1" />
+                  <div class="check-list">
+                  <label class="check-row"
+                    ><input type="checkbox" id="featHa" name="featHa" /><span class="check-box"></span
+                    ><span class="check-text"
+                      ><strong>Home Assistant</strong
+                      ><span class="ct-hint" data-tip
+                        >The Home Assistant page and its tiles in the portal. Off hides them; what is set up keeps working on the deck.</span
+                      ></span
+                    ></label
+                  >
+                  <label class="check-row"
+                    ><input type="checkbox" id="featPc" name="featPc" /><span class="check-box"></span
+                    ><span class="check-text"
+                      ><strong>PC (TouchDeck Companion)</strong
+                      ><span class="ct-hint" data-tip
+                        >The PC page and PC tiles in the portal. Off hides them; what is set up keeps working on the deck.</span
+                      ></span
+                    ></label
+                  >
+                  <label class="check-row"
+                    ><input type="checkbox" id="printersEnabled" name="printers" /><span class="check-box"></span
+                    ><span class="check-text"
+                      ><strong>Bambu Lab printers</strong
+                      ><span class="ct-hint"
+                        >The deck connects directly over LAN to printers set up on the
+                        <a href="#" data-page="printers">Printers</a> page, and turning this off closes the
+                        connections and hides printer pages, tiles and settings without losing your setup.</span
+                      ></span
+                    ></label
+                  >
+                  <label class="check-row hidden" id="featAgentRow"
+                    ><input type="checkbox" id="featAgent" name="featAgent" /><span class="check-box"></span
+                    ><span class="check-text"
+                      ><strong>AI Agent</strong
+                      ><span class="ct-hint" data-tip
+                        >The AI Agent page and its tile in the portal. Off hides them; what is set up keeps working on the deck.</span
+                      ></span
+                    ></label
+                  >
+                </div>
+                </div>
+                <div class="card">
                   <h2 class="card-title">Touch screen</h2>
                   <div class="field">
                     <label class="field-label" for="quickPanel">Quick panel</label>
@@ -2482,7 +2526,8 @@
                       portal still work, and a pull from the top edge moves between pages like anywhere else.
                     </p>
                   </div>
-                  <label class="check-row standalone"
+                  <div class="check-list">
+                  <label class="check-row"
                     ><input type="hidden" id="headerWas" name="headerWas" /><input
                       type="checkbox"
                       id="showHeader"
@@ -2496,7 +2541,7 @@
                       ></span
                     ></label
                   >
-                  <label class="check-row standalone"
+                  <label class="check-row"
                     ><input type="checkbox" id="pageDots" name="dots" /><span class="check-box"></span
                     ><span class="check-text"
                       ><strong>Show the page dots</strong
@@ -2506,7 +2551,7 @@
                       ></span
                     ></label
                   >
-                  <label class="check-row standalone"
+                  <label class="check-row"
                     ><input type="checkbox" id="pageSwipe" name="swipe" /><span class="check-box"></span
                     ><span class="check-text"
                       ><strong>Swipe between pages</strong
@@ -2516,7 +2561,7 @@
                       ></span
                     ></label
                   >
-                  <label class="check-row standalone"
+                  <label class="check-row"
                     ><input type="checkbox" id="cardIds" name="cardIds" /><span class="check-box"></span
                     ><span class="check-text"
                       ><strong>Show entity ids on cards</strong
@@ -2526,6 +2571,7 @@
                       ></span
                     ></label
                   >
+                  </div>
                   <div class="field" style="margin-top: 14px">
                     <label class="field-label" for="homeAfterS">Back to the home page</label>
                     <div class="select-wrap">
@@ -2573,23 +2619,6 @@
                       language? See src/lang/README.md in the project on GitHub.
                     </p>
                   </div>
-                </div>
-                <div class="card">
-                  <h2 class="card-title">Printers</h2>
-                  <label class="check-row standalone"
-                    ><input type="checkbox" id="printersEnabled" name="printers" /><span
-                      class="check-box"
-                    ></span
-                    ><span class="check-text"
-                      ><strong>Bambu Lab printers over LAN</strong
-                      ><span class="ct-hint"
-                        >The deck connects to the printers itself and shows them on printer pages and tiles,
-                        set up on the <a href="#" data-page="printers">Printers</a> page. Off: no printer
-                        connections, and printer pages, tiles and settings are hidden. Their setup stays stored and comes back when this is turned
-                        on again.</span
-                      ></span
-                    ></label
-                  >
                 </div>
               </form>
             </section>

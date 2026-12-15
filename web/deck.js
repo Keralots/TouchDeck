@@ -71,10 +71,9 @@
   sec.innerHTML = `<div class="page-header"><h1 class="page-h1">Pages &amp; tiles</h1><p class="page-lede">What the deck shows. Changes apply on Save without a restart.</p></div>
 <div class="note hidden" id="dkHaNote"><span class="note-k">Setup</span><span>Home Assistant is not connected. <a href="#" data-page="ha">Set it up</a> to add its lights, switches and sensors.</span></div>
 <div class="card" id="dkPrnCard"><div class="card-head"><h2 class="card-title">Printers</h2><span class="tag" id="dkPrnTag">Bambu Lab</span></div>
-<p class="field-hint">Source Printer LAN talks to the printer directly (no LAN mode needed): give its IP, serial and access code, stored only on the device. Source Home Assistant reads a printer already added to the Bambu Lab integration (ha-bambulab) - nothing else to enter. With a plug (an HA switch), the printer's pages show only while the plug is on. Printers and pages apply on "Save to device" below; Save serial and code applies at once.</p>
+<p class="field-hint">Source Printer LAN talks to the printer directly (no LAN mode needed): give its IP, serial and access code, stored only on the device. Source Home Assistant reads a printer already added to the Bambu Lab integration (ha-bambulab) - nothing else to enter. With a plug (an HA switch), the printer's pages show only while the plug is on. The save bar at the bottom stores the printers, their serial and code and the settings below.</p>
 <div id="dkPrnBody">
-<div id="dkPrn"></div><div class="dk-row"><button type="button" class="btn" id="dkPrnAdd">+ Add printer</button></div></div>
-<div class="dk-save"><span class="dk-msg" id="dkPrnMsg">No changes</span><button type="button" class="btn btn-accent" id="dkPrnSave">Save to device</button></div></div>
+<div id="dkPrn"></div><div class="dk-row"><button type="button" class="btn" id="dkPrnAdd">+ Add printer</button></div></div></div>
 <div class="card" id="dkPagesCard"><div class="card-head"><h2 class="card-title">Editor</h2></div>
 <div class="dk-tabs" id="dkTabs"></div><div id="dkPage"><p class="dk-empty">Loading, please wait...</p></div>
 <div class="dk-save"><span class="dk-msg" id="dkMsg">No changes</span><button type="button" class="btn btn-accent" id="dkSave">Save to device</button></div></div>
@@ -154,6 +153,8 @@
     lock: "#9DB8FF",
     cover: "#9DB8FF",
   };
+  /* Serial and code typed per printer object, until the Printers save bar stores them. */
+  const prnSec = new WeakMap();
   let deck = null,
     headerOn = true /* the top bar, set on the General page */,
     cur = 0,
@@ -243,7 +244,7 @@
     );
   }
   function pcList() {
-    if (!pcs.length) return "";
+    if (!pcs.length || !window.snPc) return "";
     return (
       '<p class="field-hint">PCs: ' +
       pcs
@@ -895,7 +896,8 @@
     ["chamber", "Chamber"],
   ];
   const isTempShow = (s) => s === "nozzle" || s === "bed" || s === "chamber";
-  const prnTemp = (t) => (t.show === "nozzle" && t.nozzle ? "nozzle_" + t.nozzle : t.show);
+  const prnTemp = (t) =>
+    t.show === "nozzle" && (t.nozzle === "left" || t.nozzle === "auto") ? "nozzle_" + t.nozzle : t.show;
   const PFAN = [
     ["part", "Part"],
     ["aux", "Aux (left)"],
@@ -1032,6 +1034,43 @@
       (s.state === "RUNNING" ? " " + s.progress + "%" : "")
     );
   }
+  /* Setup guide for a printer with no page or tile yet: details, connection, then its page. */
+  const prnUsed = (id) =>
+    deck.pages.some((p) => p.printer === id || p.tiles.some((t) => t.type === "printer" && t.printer === id));
+  /* How each printer connects as the device has it; its status is about that, not unsaved edits. */
+  let prnSaved = {};
+  const prnKey = (d) => [d.source || "lan", d.ip || "", d.serial || ""].join("|");
+  function notePrnSaved(ps) {
+    prnSaved = {};
+    (ps || []).forEach((d) => (prnSaved[d.id] = prnKey(d)));
+  }
+  function prnGuide(d, s) {
+    if (prnUsed(d.id)) return 0;
+    const ha = d.source === "ha",
+      sec = prnSec.get(d) || {};
+    let n, t;
+    if (!prnStat[d.id] || !s.secret || prnSaved[d.id] !== prnKey(d)) {
+      n = 1;
+      t = (ha ? d.serial : d.ip && (s.secret || (sec.s && sec.c)))
+        ? 'Press "Save printer settings" at the bottom of the page to connect it.'
+        : ha
+          ? "Pick the printer in Home Assistant."
+          : "Enter its IP address, serial and access code.";
+    } else if (s.link !== "online" || !s.state) {
+      n = 2;
+      t = !s.powered
+        ? "The printer is off: it connects once " + (d.plug ? "its plug is on." : "it is powered.")
+        : s.link === "failed"
+          ? "No connection" +
+            (s.err ? " (" + s.err + ")" : "") +
+            (ha ? ". Check the printer in Home Assistant." : ". Check the IP address, serial and access code.")
+          : "Waiting for the printer to report...";
+    } else {
+      n = 3;
+      t = "Online. Create its page to show it on the deck.";
+    }
+    return { n: n, html: '<div class="note wide" style="margin:0"><span class="note-k">Step ' + n + " of 3</span><span>" + esc(t) + "</span></div>" };
+  }
   async function printersStatus() {
     if (!prnOn()) return;
     try {
@@ -1055,6 +1094,9 @@
     $("dkPrnCard").classList.toggle("hidden", !prnOn());
     const ps = deck.printers || [];
     prnTag();
+    /* MAX_PRINTERS in deck_config.h: the device refuses a deck with more. */
+    $("dkPrnAdd").disabled = ps.length >= 2;
+    $("dkPrnAdd").title = ps.length >= 2 ? "Two printers at most" : "";
     if (
       ps.some(
         (d, i) =>
@@ -1068,7 +1110,8 @@
       ps
         .map((d, i) => {
           const s = prnStat[d.id] || {};
-          const ha = d.source === "ha";
+          const ha = d.source === "ha",
+            g = prnGuide(d, s);
           if (ha && haPrn === null) setTimeout(loadHaPrinters);
           const haList = (haPrn || []).slice();
           if (d.serial && !haList.some((p) => p.serial === d.serial))
@@ -1077,6 +1120,7 @@
             '<div class="dk-more" data-prb="' +
             i +
             '" style="margin-bottom:10px">' +
+            (g ? g.html : "") +
             '<div class="field"><label class="field-label">Source</label><select data-prsrc="' +
             i +
             '">' +
@@ -1118,19 +1162,20 @@
               .join("") +
             (ha
               ? ""
-              : '<div class="field"><label class="field-label">Serial</label><input type="text" id="dkPrS' +
+              : '<div class="field"><label class="field-label">Serial</label><input type="text" data-prsec="' +
                 i +
-                '" placeholder="' +
+                '" data-prsk="s" placeholder="' +
                 (s.secret ? "saved - leave empty to keep" : "printer serial number") +
                 '" autocomplete="off" spellcheck="false"></div>' +
-                '<div class="field"><label class="field-label">Access code</label><input type="password" id="dkPrC' +
+                '<div class="field"><label class="field-label">Access code</label><input type="password" data-prsec="' +
                 i +
-                '" placeholder="' +
+                '" data-prsk="c" placeholder="' +
                 (s.secret ? "saved - leave empty to keep" : "LAN access code") +
                 '" autocomplete="off"></div>') +
             '<div class="field wide"><div class="dk-row">' +
-            (ha ? "" : '<button type="button" class="btn" data-prs="' + i + '">Save serial and code</button>') +
-            '<button type="button" class="btn" data-prp="' +
+            '<button type="button" class="btn' +
+            (g && g.n === 3 ? " btn-accent" : "") +
+            '" data-prp="' +
             i +
             '">Create printer page</button><button type="button" class="btn btn-danger" data-prx="' +
             i +
@@ -1197,20 +1242,18 @@
           loadHaPrinters();
         }),
     );
-    el.querySelectorAll("[data-prs]").forEach(
-      (b) =>
-        (b.onclick = async () => {
-          if (dirty) {
-            /* The device must know the printer before its serial and code apply. */
-            if (!(await saveDeck())) return;
-          }
-          try {
-            await storeSecrets();
-          } catch (e) {
-            alert(e.message);
-          }
-        }),
-    );
+    /* Typed serial and code live in prnSec: the status poll rebuilds this list every 3 s. */
+    el.querySelectorAll("[data-prsec]").forEach((x) => {
+      const d = ps[+x.dataset.prsec],
+        k = x.dataset.prsk;
+      x.value = (prnSec.get(d) || {})[k] || "";
+      x.oninput = () => {
+        const v = prnSec.get(d) || {};
+        v[k] = x.value.trim();
+        prnSec.set(d, v);
+        if (window.snSaveBarUpdate) window.snSaveBarUpdate();
+      };
+    });
     el.querySelectorAll("[data-prp]").forEach(
       (b) =>
         (b.onclick = () => {
@@ -2398,9 +2441,13 @@
     const i = (e || "").indexOf(".");
     return i > 0 ? e.slice(0, i) : "";
   };
+  /* deckRev counts edits: a save clears dirty only if nothing changed while it was sent. */
+  let deckRev = 0;
   function setDirty(v) {
+    if (v) deckRev++;
     dirty = v;
-    $("dkMsg").textContent = $("dkPrnMsg").textContent = v ? "Unsaved changes" : "Saved";
+    $("dkMsg").textContent = v ? "Unsaved changes" : "Saved";
+    if (window.snSaveBarUpdate) window.snSaveBarUpdate();
   }
   /* Printers off (General page, window.snPrn from portal.js): printer pages and
    tiles stay in deck.json but are left out here, as the firmware does. */
@@ -2556,7 +2603,7 @@
               : "busy");
       $("dkHaState").textContent = l + (s.error ? " - " + s.error : "");
       $("dkHaVer").textContent = s.version ? "HA " + s.version : "-";
-      $("dkHaNote").classList.toggle("hidden", l === "connected");
+      $("dkHaNote").classList.toggle("hidden", l === "connected" || !window.snHa);
     } catch (e) {
       $("dkHaState").textContent = "status unavailable";
     }
@@ -3528,6 +3575,50 @@
     out.forEach((t) => msel.add(t));
     return !!plan[ori];
   }
+  function tilePicker() {
+    const entry = (id, label) => `<button type="button" class="btn" id="${id}">${label}</button>`;
+    const group = (title, buttons) =>
+      `<div class="field"><h3 class="field-label">${title}</h3><div class="dk-row">${buttons}</div></div>`;
+    return (
+      '<div class="dk-row" style="margin-top:12px">' +
+      '<button type="button" class="btn btn-accent" id="dkAddToggle" ' +
+      'aria-expanded="false" aria-controls="dkAddPanel">+ Add tile</button></div>' +
+      '<div class="card hidden" id="dkAddPanel" style="margin-top:12px">' +
+      (window.snHa ? group("Home Assistant", entry("dkAddTile", "Tile from Home Assistant")) : "") +
+      (window.snPc
+        ? group(
+            "PC",
+            entry("dkAddPc", "PC metric") + entry("dkAddPcCmd", "PC control") + entry("dkAddPcVol", "PC volume"),
+          )
+        : "") +
+      (prnOn() && (deck.printers || []).length ? group("Printers", entry("dkAddPrinter", "Printer tile")) : "") +
+      (window.snPc || window.snHa
+        ? group(
+            "Media",
+            entry("dkAddMedia", "Now playing") + (window.snPc ? entry("dkAddViz", "Visualizer") : ""),
+          )
+        : "") +
+      group("Clock &amp; weather", entry("dkAddClock", "Clock") + entry("dkAddWeather", "Weather")) +
+      group(
+        "Other",
+        entry("dkAddHttp", "Button") +
+          entry("dkAddDev", "Deck metric") +
+          entry("dkAddHttpSensor", "HTTP sensor") +
+          (window.snAgent ? entry("dkAddAgent", "AI agent") : ""),
+      ) +
+      "</div>"
+    );
+  }
+  const tilePickerOpen = () => !!document.querySelector('.page.active #dkAddToggle[aria-expanded="true"]');
+  function setTilePickerOpen(open) {
+    $("dkAddPanel").classList.toggle("hidden", !open);
+    $("dkAddToggle").setAttribute("aria-expanded", String(open));
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !tilePickerOpen()) return;
+    setTilePickerOpen(false);
+    $("dkAddToggle").focus();
+  });
   /* Shown once in the group bar after a move or copy that could not keep the arrangement. */
   let gnote = "";
   function renderPage() {
@@ -3766,13 +3857,8 @@
       +cells.toFixed(2) +
       " of " +
       c * r +
-      ' cells used</p><div class="dk-row" style="margin-top:12px"><button type="button" class="btn btn-accent" id="dkAddTile">+ Add tile from Home Assistant</button><button type="button" class="btn" id="dkAddPc">+ Add PC metric</button><button type="button" class="btn" id="dkAddDev">+ Add deck metric</button><button type="button" class="btn" id="dkAddHttp">+ Add button</button><button type="button" class="btn" id="dkAddPcCmd">+ Add PC control</button><button type="button" class="btn" id="dkAddPcVol">+ Add PC volume</button><button type="button" class="btn" id="dkAddMedia">+ Add now playing</button><button type="button" class="btn" id="dkAddClock">+ Add clock</button><button type="button" class="btn" id="dkAddViz">+ Add visualizer</button><button type="button" class="btn" id="dkAddWeather">+ Add weather</button>' +
-      (window.snAgent ? '<button type="button" class="btn" id="dkAddAgent">+ Add AI agent</button>' : "") +
-      '<button type="button" class="btn" id="dkAddHttpSensor">+ Add HTTP sensor</button>' +
-      (prnOn() && (deck.printers || []).length
-        ? '<button type="button" class="btn" id="dkAddPrinter">+ Add printer tile</button>'
-        : "") +
-      "</div>" +
+      " cells used</p>" +
+      tilePicker() +
       pcList() +
       '<p class="field-hint">Chart and Bar need a wide tile (2x1 on most grids, a 2x0.5 one fits them in a row between the name and the number, a narrower one shows the number), so picking one makes a 1x1 tile 2x1.</p></div></div>';
     el.innerHTML = h;
@@ -4497,7 +4583,15 @@
           renderPage();
         }),
     );
-    $("dkAddTile").onclick = () => openPicker(-1);
+    $("dkAddToggle").onclick = () => setTilePickerOpen(!tilePickerOpen());
+    $("dkAddPanel").addEventListener(
+      "click",
+      (e) => {
+        if (e.target.closest("button")) setTilePickerOpen(false);
+      },
+      true,
+    );
+    if ($("dkAddTile")) $("dkAddTile").onclick = () => openPicker(-1);
     $("dkAddHttpSensor").onclick = () => {
       addTile(p, {
         id: "s" + Date.now().toString(36),
@@ -4596,13 +4690,15 @@
           setDirty(true);
         }),
     );
-    $("dkAddMedia").onclick = () => {
-      const t = { id: "np" + Date.now().toString(36), type: "media" };
-      setSize(t, "2x2");
-      addTile(p, t);
-      setDirty(true);
-      renderPage();
-    };
+    if ($("dkAddMedia"))
+      $("dkAddMedia").onclick = () => {
+        const t = { id: "np" + Date.now().toString(36), type: "media" };
+        setSize(t, "2x2");
+        addTile(p, t);
+        setDirty(true);
+        renderPage();
+        if (!window.snPc) openPicker(p.tiles.indexOf(t)); /* PC off: a Home Assistant player */
+      };
     if ($("dkAddAgent"))
       $("dkAddAgent").onclick = () => {
         const t = { id: "ai" + Date.now().toString(36), type: "agent" };
@@ -4611,13 +4707,14 @@
         setDirty(true);
         renderPage();
       };
-    $("dkAddViz").onclick = () => {
-      const t = { id: "z" + Date.now().toString(36), type: "viz" };
-      setSize(t, "2x1");
-      addTile(p, t);
-      setDirty(true);
-      renderPage();
-    };
+    if ($("dkAddViz"))
+      $("dkAddViz").onclick = () => {
+        const t = { id: "z" + Date.now().toString(36), type: "viz" };
+        setSize(t, "2x1");
+        addTile(p, t);
+        setDirty(true);
+        renderPage();
+      };
     el.querySelectorAll("[data-sky]").forEach(
       (x) =>
         (x.onchange = () => {
@@ -4826,27 +4923,29 @@
       setDirty(true);
       renderPage();
     };
-    $("dkAddPcCmd").onclick = () => {
-      const t = { id: "c" + Date.now().toString(36), type: "action" };
-      pcCmdSet(t, "media_play_pause");
-      addTile(p, t);
-      more = p.tiles.length - 1;
-      setDirty(true);
-      renderPage();
-    };
-    $("dkAddPcVol").onclick = () => {
-      const t = {
-        id: "v" + Date.now().toString(36),
-        type: "slider",
-        control: "pc-volume",
-        label: "PC volume",
-        icon: "mdi:volume-high",
+    if ($("dkAddPcCmd"))
+      $("dkAddPcCmd").onclick = () => {
+        const t = { id: "c" + Date.now().toString(36), type: "action" };
+        pcCmdSet(t, "media_play_pause");
+        addTile(p, t);
+        more = p.tiles.length - 1;
+        setDirty(true);
+        renderPage();
       };
-      setSize(t, "2x1");
-      addTile(p, t);
-      setDirty(true);
-      renderPage();
-    };
+    if ($("dkAddPcVol"))
+      $("dkAddPcVol").onclick = () => {
+        const t = {
+          id: "v" + Date.now().toString(36),
+          type: "slider",
+          control: "pc-volume",
+          label: "PC volume",
+          icon: "mdi:volume-high",
+        };
+        setSize(t, "2x1");
+        addTile(p, t);
+        setDirty(true);
+        renderPage();
+      };
     el.querySelectorAll("[data-vpc]").forEach(
       (x) =>
         (x.onchange = (e) => {
@@ -5023,27 +5122,29 @@
       setDirty(true);
       renderPage();
     };
-    $("dkAddPc").onclick = async () => {
-      if (!pcs.some((pc) => (pc.metrics || []).length)) await loadPc();
-      const pc = pcs.find((pc) => (pc.metrics || []).length);
-      if (!pc) {
-        alert("No PC metrics yet - start the companion app on the PC.");
-        return;
-      }
-      const metrics = pc.metrics;
-      const usedIds = p.tiles
-        .filter((t) => t.type === "metric" && (t.pc || pcs[0].id) === pc.id)
-        .map((t) => t.metric);
-      const m = metrics.find((x) => !usedIds.includes(x.id)) || metrics[0];
-      addTile(p, 
-        Object.assign(
-          { id: "m" + Date.now().toString(36), type: "metric", metric: m.id, style: "number" },
-          pcs.length > 1 ? { pc: pc.id } : {},
-        ),
-      );
-      setDirty(true);
-      renderPage();
-    };
+    if ($("dkAddPc"))
+      $("dkAddPc").onclick = async () => {
+        if (!pcs.some((pc) => (pc.metrics || []).length)) await loadPc();
+        const pc = pcs.find((pc) => (pc.metrics || []).length);
+        if (!pc) {
+          alert("No PC metrics yet - start the companion app on the PC.");
+          return;
+        }
+        const metrics = pc.metrics;
+        const usedIds = p.tiles
+          .filter((t) => t.type === "metric" && (t.pc || pcs[0].id) === pc.id)
+          .map((t) => t.metric);
+        const m = metrics.find((x) => !usedIds.includes(x.id)) || metrics[0];
+        addTile(
+          p,
+          Object.assign(
+            { id: "m" + Date.now().toString(36), type: "metric", metric: m.id, style: "number" },
+            pcs.length > 1 ? { pc: pc.id } : {},
+          ),
+        );
+        setDirty(true);
+        renderPage();
+      };
     el.querySelectorAll("[data-pc]").forEach(
       (x) =>
         (x.onchange = (e) => {
@@ -5391,6 +5492,7 @@
       band = $("dkBand");
     if (
       ($("dkPage").contains(a) && a.matches("input:not([type=checkbox]),select,textarea")) ||
+      tilePickerOpen() ||
       document.querySelector(".dk-gt.drag") ||
       (band && !band.hidden)
     ) {
@@ -5883,15 +5985,18 @@
       deck.pages.filter((p) => p.type !== "metrics").map((p, i) => ({ id: p.id || "page" + (i + 1), name: p.name })),
     );
 
-  /* save; the Printers page has its own button for the same deck */
+  /* save; the Printers page saves the same deck from its save bar */
   async function saveDeck() {
+    const rev = deckRev,
+      body = JSON.stringify(deck);
     try {
       await api("/api/deck", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(deck),
+        body: body,
       });
-      setDirty(false);
+      notePrnSaved(JSON.parse(body).printers);
+      if (rev === deckRev) setDirty(false);
       pagesSync();
       return true;
     } catch (e) {
@@ -5899,55 +6004,86 @@
       return false;
     }
   }
-  /* Serial and code typed on the Printers page are stored by any of its save buttons:
-   they are easy to type and then save with the wrong one. Empty fields keep what is stored. */
-  async function storeSecrets() {
-    const ps = deck.printers || [];
-    let n = 0;
-    for (let i = 0; i < ps.length; i++) {
-      const s = $("dkPrS" + i),
-        c = $("dkPrC" + i);
-      if (!s || !c || (!s.value.trim() && !c.value.trim())) continue;
+  /* Typed serial and code of LAN printers; empty fields keep what is stored. */
+  const typedSecrets = () =>
+    (deck && deck.printers ? deck.printers : []).filter((d) => {
+      const v = prnSec.get(d);
+      return d.source !== "ha" && v && (v.s || v.c);
+    });
+  /* Taken before the deck is sent, so each secret goes to the id that deck holds. */
+  const secretSnap = () =>
+    typedSecrets().map((d) => {
+      const v = prnSec.get(d);
+      return { d: d, id: d.id, s: v.s || "", c: v.c || "" };
+    });
+  async function storeSecrets(list) {
+    for (const x of list) {
       const q = new URLSearchParams();
-      q.set("id", ps[i].id);
-      q.set("serial", s.value.trim());
-      q.set("code", c.value.trim());
+      q.set("id", x.id);
+      q.set("serial", x.s);
+      q.set("code", x.c);
       await api("/api/printers/secret", { method: "POST", body: q });
-      s.value = "";
-      c.value = "";
-      n++;
+      const v = prnSec.get(x.d); /* retyped while it was sent: keep the newer one */
+      if (v && (v.s || "") === x.s && (v.c || "") === x.c) prnSec.delete(x.d);
     }
-    if (n) printersStatus();
-    return n;
+    if (list.length) {
+      renderPrinters();
+      printersStatus();
+    }
   }
   $("dkSave").onclick = saveDeck;
-  $("dkPrnSave").onclick = async () => {
-    if (!dirty || (await saveDeck())) {
+  /* The Printers page's save bar (portal.js) also stores the printer list and typed secrets. */
+  window.snPageSave = window.snPageSave || {};
+  window.snPageSave.printers = {
+    dirty: () => dirty || typedSecrets().length > 0,
+    async save() {
+      /* The device must know the printer before its serial and code apply. */
+      const snap = secretSnap();
+      if (dirty && !(await saveDeck())) return false;
       try {
-        await storeSecrets();
+        await storeSecrets(snap);
+        return true;
       } catch (e) {
         alert("Serial and code not saved: " + e.message);
+        return false;
       }
-    }
+    },
+    async revert() {
+      if (dirty) await loadDeck();
+      else
+        (deck && deck.printers ? deck.printers : []).forEach((d) => prnSec.delete(d));
+      renderPrinters();
+      if (window.snSaveBarUpdate) window.snSaveBarUpdate();
+    },
   };
-  /* The page's own save bar ("Save printer settings") stores typed secrets too. */
-  const saveBar = document.getElementById("saveBtn");
-  if (saveBar)
-    saveBar.addEventListener("click", async () => {
-      const page = document.querySelector(".page.active");
-      if (!page || page.dataset.page !== "printers") return;
-      try {
-        await storeSecrets();
-      } catch (e) {
-        alert("Serial and code not saved: " + e.message);
-      }
-    });
   window.addEventListener("beforeunload", (e) => {
-    if (dirty) {
+    if (dirty || typedSecrets().length) {
       e.preventDefault();
       e.returnValue = "";
     }
   });
+  function useDeck(r) {
+    deck = r.deck;
+    deck.pages = deck.pages.filter((p) => p.type !== "metrics");
+    headerOn = r.header !== false;
+    notePrnSaved(deck.printers);
+  }
+  /* Revert on the Printers page: the deck as stored, so unsaved editor changes go too. */
+  async function loadDeck() {
+    try {
+      useDeck(await api("/api/deck"));
+    } catch (e) {
+      alert("Not reloaded: " + e.message);
+      return;
+    }
+    sel = more = -1;
+    moreFrame = null;
+    msel.clear();
+    cur = Math.max(0, Math.min(cur, pages().length - 1));
+    setDirty(false);
+    render();
+    pagesSync();
+  }
 
   $("dkPrnAdd").onclick = () => {
     deck.printers = deck.printers || [];
@@ -5956,6 +6092,8 @@
     deck.printers.push({ id: "printer" + n, name: "Printer " + n, ip: "" });
     setDirty(true);
     renderPrinters();
+    const ip = document.querySelector('[data-pr="' + (deck.printers.length - 1) + '"][data-prk="ip"]');
+    if (ip) ip.focus();
   };
   (async function init() {
     const host = document.getElementById("prnListHost");
@@ -5972,9 +6110,7 @@
     try {
       const [r] = await Promise.all([api("/api/deck"), loadPc()]);
       ori = ori || "landscape";
-      deck = r.deck;
-      deck.pages = deck.pages.filter((p) => p.type !== "metrics");
-      headerOn = r.header !== false;
+      useDeck(r);
       render();
       pagesSync();
     } catch (e) {

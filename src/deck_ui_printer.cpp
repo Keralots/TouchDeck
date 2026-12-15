@@ -60,11 +60,13 @@ uint32_t prnJobHash(const PrinterState& s, const String& meter) {
   return h | 1;
 }
 
-const PrinterState* printerFor(const TileDef& d) {
+const PrinterState* printerFor(const String& id) {
   for (size_t i = 0; i < s_cfg.printers.size() && i < MAX_PRINTERS; i++)
-    if (s_cfg.printers[i].id == d.printer) return s_prnHave[i] ? s_prn[i] : nullptr;
+    if (s_cfg.printers[i].id == id) return s_prnHave[i] ? s_prn[i] : nullptr;
   return nullptr;
 }
+
+const PrinterState* printerFor(const TileDef& d) { return printerFor(d.printer); }
 
 const PrinterDef* printerDef(const String& id) {
   for (const PrinterDef& p : s_cfg.printers)
@@ -595,7 +597,7 @@ void fitPrinter(TileRt& r, int cw, int ch) {
       // Width in card steps: the upper row sits half a step right of the lower one.
       const float span = LV_MAX((float)((slots + 1) / 2), slots / 2 + 0.5f);
       const int cardW = LV_MAX(1, stagger ? (int)((cw + gap) / span) - gap : (cw - gap * (slots - 1)) / slots);
-      const bool labels = (stagger ? rowH : room) >= lines + 6 && cardW >= 30;
+      const bool labels = (stagger ? rowH >= lines + 6 + lineH(&deck_font_12) : room >= lines + 6) && cardW >= 30;
       lv_obj_set_layout(r.detail, stagger ? LV_LAYOUT_NONE : LV_LAYOUT_FLEX);
       bool resized = false;
       for (int i = 0; i < (int)lv_obj_get_child_count(r.detail); i++) {
@@ -733,7 +735,8 @@ void fitPrinter(TileRt& r, int cw, int ch) {
         const lv_font_t* df = bigName ? &deck_font_14 : &deck_font_12;
         setFont(r.px[1], df);
         const int lead = pic + 5;
-        const bool beside = lead + textW(lv_label_get_text(r.name), lv_obj_get_style_text_font(r.name, LV_PART_MAIN)) +
+        const bool beside = !row &&
+                            lead + textW(lv_label_get_text(r.name), lv_obj_get_style_text_font(r.name, LV_PART_MAIN)) +
                                 5 + textW(dry, df) <= cw;
         const bool below = *dry && !beside && bigName;
         lv_obj_set_flex_flow(top, below ? LV_FLEX_FLOW_ROW_WRAP : LV_FLEX_FLOW_ROW);
@@ -1646,7 +1649,7 @@ String prnPageId(const String& id) {
 
 String s_followFrom;  // the page shown before the first followed print start
 constexpr uint32_t FOLLOW_BACK_MS = 60000;
-constexpr uint32_t FOLLOW_MAX_MS = 30 * 60000;  // back even if the bed never gets that cool  // back even if the bed never gets that cool
+constexpr uint32_t FOLLOW_MAX_MS = 30 * 60000;  // back even if the bed never gets that cool
 
 void prnFollowStart(PrnTrack& t) {
   t.endMs = t.cooledMs = 0;
@@ -1654,12 +1657,11 @@ void prnFollowStart(PrnTrack& t) {
   const String to = prnPageId(t.id), cur = activePageId();
   if (!to.length()) return;
   prnWake();
-  if (to == cur) return;
   bool other = false;
   for (const PrnTrack& o : s_track) other |= &o != &t && o.follow;
-  if (!other) s_followFrom = cur;
+  if (!other) s_followFrom = cur;  // also when already shown: a second printer's end comes back here
   t.follow = true;
-  autoNavTo(to);
+  if (to != cur) autoNavTo(to);
 }
 
 bool printerFollowHolds(const String& pageId) {
@@ -1692,7 +1694,7 @@ void printerFollowTick() {
         break;
       }
     }
-    if (pageIndexOf(to) >= 0) autoNavTo(to);
+    if (to != pid && pageIndexOf(to) >= 0) autoNavTo(to);
   }
   if (!any) s_followFrom = "";
   // Several printers printing: their pages take turns (printerSettings.followTurnS) while
@@ -1705,18 +1707,24 @@ void printerFollowTick() {
     s_turnMs = now;
   }
   const uint32_t turn = printerSettings.followTurnS * 1000UL;
-  if (!turn || !printerSettings.follow || now - s_turnMs < turn || now - touchLastActivity() < turn) return;
+  if (!turn || !printerSettings.follow || autoNavPending() ||
+      now - s_turnMs < turn || now - touchLastActivity() < turn) return;
   String pages[MAX_PRINTERS];
   int n = 0, at = -1;
+  bool stuck = false;  // the shown page is a followed print that went offline
   for (const PrnTrack& t : s_track) {
-    const String pid = t.follow && !t.endMs ? prnPageId(t.id) : String();
+    if (!t.follow || t.endMs) continue;
+    const PrinterState* s = printerFor(t.id);
+    if (prnPageId(t.id) == cur && (!s || s->link != PRN_ONLINE)) stuck = true;  // paused stays shown
+    if (!prnPrinting(s) || s->link != PRN_ONLINE) continue;  // Skip offline printers during tile grace.
+    const String pid = prnPageId(t.id);
     if (!pid.length() || pageIndexOf(pid) < 0) continue;
     if (pid == cur) at = n;
     pages[n++] = pid;
   }
-  if (n < 2 || at < 0) return;
+  if (at >= 0 ? n < 2 : !(stuck && n)) return;
   s_turnMs = now;  // a slide that does not start is not retried every pass
-  autoNavTo(pages[(at + 1) % n]);
+  autoNavTo(pages[at >= 0 ? (at + 1) % n : 0], true);
 }
 
 // Job start / end edges (energy, bed cooled alert, follow) and new errors,

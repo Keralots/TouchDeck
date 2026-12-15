@@ -4,6 +4,7 @@
     qa = (s, r = document) => Array.from(r.querySelectorAll(s));
   let config = null,
     dirty = false,
+    saving = false /* a save in flight: the page stays until it ends */,
     previewBusy = false,
     toastTimer = 0,
     populating = false,
@@ -84,14 +85,23 @@
     const page = document.querySelector(".page.active");
     return page ? page.querySelector(".portal-form") : null;
   }
+  /* State a page keeps outside its form, saved by the same bar: window.snPageSave[page] =
+     { dirty(), save(), revert() }, set by deck.js for the Printers page. */
+  function pageExtra() {
+    const page = document.querySelector(".page.active");
+    return (page && window.snPageSave && window.snPageSave[page.dataset.page]) || null;
+  }
   function updateSaveBar() {
     const f = activeForm();
     $("saveBar").classList.toggle("hidden", !f);
     if (!f) return;
+    const x = pageExtra(),
+      d = dirty || !!(x && x.dirty());
     $("saveBtnText").textContent = f.dataset.saveLabel || "Save settings";
-    $("saveMeta").classList.toggle("clean", !dirty);
-    $("saveMeta").querySelector(".txt").textContent = dirty ? "Unsaved changes" : "All saved";
+    $("saveMeta").classList.toggle("clean", !d);
+    $("saveMeta").querySelector(".txt").textContent = d ? "Unsaved changes" : "All saved";
   }
+  window.snSaveBarUpdate = updateSaveBar;
   async function showPage(name) {
     const current = document.querySelector(".page.active")?.dataset.page;
     if (current === name) {
@@ -99,10 +109,12 @@
       $("navToggle").setAttribute("aria-expanded", "false");
       return true;
     }
+    if (saving) return false;
     if (dirty) {
       if (!confirm("Discard unsaved changes on this page?")) return false;
       if (!(await loadConfig())) return false;
     }
+    if (config && document.querySelector('.nav-item.hidden[data-nav="' + name + '"]')) name = "deck";
     if (name !== "hardware") stopLedPreview();
     if (name === "light" || name === "hardware") loadEntityLists();
     if (name === "hardware") loadAudio();
@@ -301,7 +313,12 @@
       entityListsLoaded = false;
     }
   }
+  /* A Hardware card of a module that is off folds to one line: its title and the enable box. */
+  const hwFold = (card, on) => $(card).classList.toggle("hw-off", !on);
+  /* An entity the save refuses keeps the card open, so the field it names can be seen. */
+  const ledEntityBad = () => /^(?!input_boolean\.|input_number\.|light\.)./.test($("ledEntity").value.trim());
   function updateLedFields() {
+    hwFold("ledCard", $("ledEnabled").checked || ledEntityBad());
     $("ledFields").classList.toggle("hidden", !$("ledEnabled").checked);
     $("ledNightFields").classList.toggle("hidden", !$("ledNightEnabled").checked);
   }
@@ -337,17 +354,28 @@
   });
   $("ledNightEnabled").addEventListener("change", updateLedFields);
   function updateHapticFields() {
+    hwFold("hapticCard", $("hapticEnabled").checked);
     $("hapticFields").classList.toggle("hidden", !$("hapticEnabled").checked);
   }
   $("hapticEnabled").addEventListener("change", updateHapticFields);
   function updateTofFields() {
+    hwFold("tofCard", $("tofEnabled").checked);
     $("tofFields").classList.toggle("hidden", !$("tofEnabled").checked);
   }
   $("tofEnabled").addEventListener("change", updateTofFields);
   function updateThsFields() {
+    hwFold("thsCard", $("thsEnabled").checked);
     $("thsFields").classList.toggle("hidden", !$("thsEnabled").checked);
   }
   $("thsEnabled").addEventListener("change", updateThsFields);
+  /* Page turns only matter while follow is on: greyed, not hidden, so the card keeps its layout.
+     A disabled select is not posted and the device keeps its stored value. */
+  function updatePrnFollow() {
+    const on = $("prnFollow").checked;
+    $("prnFollowTurn").disabled = !on;
+    $("prnFollowTurn").closest(".field").classList.toggle("field-off", !on);
+  }
+  $("prnFollow").addEventListener("change", updatePrnFollow);
   $("hapticTest").addEventListener("click", async () => {
     const fd = new URLSearchParams();
     ["hapticPin", "hapticStrength", "hapticMs"].forEach((id) => fd.append(id, $(id).value));
@@ -449,8 +477,10 @@
 
   // Speaker (Hardware page): sound pickers, Test buttons, WAV files.
   const AUDIO_PICKS = ["audioFileFinished", "audioFileError", "audioFileCooled", "audioFileTimer"];
-  let audioFiles = [];
+  let audioFiles = [],
+    agentVoice = false; /* the agent's voice uses the speaker volume even with the speaker off */
   function updateAudioFields() {
+    hwFold("audioCard", $("audioEnabled").checked || agentVoice);
     $("audioFields").classList.toggle("hidden", !$("audioEnabled").checked);
   }
   $("audioEnabled").addEventListener("change", updateAudioFields);
@@ -795,12 +825,11 @@
     setCheck("audioCooled", au.cooled !== false);
     setCheck("audioTimer", au.timer !== false);
     fillAudioPicks([au.fileFinished, au.fileError, au.fileCooled, au.fileTimer]);
-    updateAudioFields();
     $("audioState").textContent = au.enabled ? "on" : "disabled";
     const ag = c.agent || {};
-    if ($("navAgent")) $("navAgent").classList.toggle("hidden", !ag.mic);
-    window.snAgent = !!ag.mic;
     $("audioVolumeAgent").classList.toggle("hidden", !ag.mic);
+    agentVoice = !!(ag.mic && ag.enabled);
+    updateAudioFields();
     setCheck("agentEnabled", ag.enabled);
     setVal("agentBackend", ag.backend === "ha" ? "ha" : "xiaozhi");
     setVal("agentPipeline", ag.pipeline || "");
@@ -843,7 +872,19 @@
     updateSleepFields();
     updateNightWakeFields();
     const adv = c.advanced || {};
-    setCheck("printersEnabled", adv.printers);
+    window.snHa = adv.featHa !== false;
+    window.snPc = adv.featPc !== false;
+    window.snPrn = !!adv.printers;
+    window.snAgent = !!ag.mic && adv.featAgent !== false;
+    setCheck("featHa", window.snHa);
+    setCheck("featPc", window.snPc);
+    setCheck("printersEnabled", window.snPrn);
+    setCheck("featAgent", adv.featAgent !== false);
+    $("featAgentRow").classList.toggle("hidden", !ag.mic);
+    $("navHa").classList.toggle("hidden", !window.snHa);
+    $("navPc").classList.toggle("hidden", !window.snPc);
+    $("navPrinters").classList.toggle("hidden", !(c.deck && window.snPrn));
+    $("navAgent").classList.toggle("hidden", !window.snAgent);
     setCheck("weather60", adv.weather60);
     setCheck("charts60", adv.charts60);
     setCheck("clock60", adv.clock60);
@@ -876,16 +917,14 @@
     $("mqttPass").placeholder = mqtt.has_pass ? "unchanged" : "";
     setCheck("mqttClearPass", false);
     setVal("mqttPrefix", mqtt.prefix || "homeassistant");
-    window.snPrn = !!adv.printers;
     {
-      const np = $("navPrinters");
-      if (np) np.classList.toggle("hidden", !(c.deck && adv.printers));
       const pr = c.printers || {};
       setCheck("prnErrors", pr.errors !== false);
       setCheck("prnErrorsAll", !!pr.errorsAll);
       setCheck("prnErrorWake", pr.errorWake !== false);
       setCheck("prnFollow", !!pr.follow);
       setVal("prnFollowTurn", String(pr.followTurn || 0));
+      updatePrnFollow();
       setCheck("prnCool", pr.coolAlert !== false);
       setVal("prnCoolTemp", pr.coolTemp || 35);
       setVal("prnKwhPrice", pr.kwhPrice ? String(pr.kwhPrice) : "");
@@ -923,6 +962,7 @@
     updateRangeLabels();
     populating = false;
     dirty = false;
+    if (document.querySelector(".nav-item.active.hidden")) showPage("deck");
     updateSaveBar();
   }
 
@@ -1016,9 +1056,23 @@
   /* URLSearchParams, NOT FormData: a multipart POST goes through the ESP32 WebServer's _parseForm, which allocates a FIXED RequestArgument[32] for post args and drops the connection past it (ERR_EMPTY_RESPONSE, no crash). The layout form alone posts 42 fields for 8 slots. Urlencoded uses _parseArguments, which sizes itself from the body. Keep this urlencoded, and keep file uploads (backup import, OTA) on their own handlers. */
   async function saveActive() {
     const f = activeForm();
-    if (!f) return false;
+    if (!f || saving) return false;
+    /* Unloaded fields would post as empty and switch things off. */
+    if (!config) {
+      showToast("Settings are not loaded yet. Reload the page.", true);
+      return false;
+    }
+    const x = pageExtra(),
+      xDirty = !!(x && x.dirty());
     try {
+      saving = true;
       $("saveBtn").disabled = true;
+      if (xDirty && !(await x.save())) return false;
+      if (xDirty && !dirty) {
+        updateSaveBar();
+        showToast("Settings saved", false);
+        return true;
+      }
       const data = await getJson(f.dataset.endpoint, {
         method: "POST",
         body: new URLSearchParams(new FormData(f)),
@@ -1038,11 +1092,16 @@
       showToast(e.message, true);
       return false;
     } finally {
+      saving = false;
       $("saveBtn").disabled = false;
     }
   }
   $("saveBtn").addEventListener("click", saveActive);
-  $("revertBtn").addEventListener("click", loadConfig);
+  $("revertBtn").addEventListener("click", async () => {
+    const x = pageExtra();
+    if (x) await x.revert();
+    await loadConfig();
+  });
   $("pinRemove").addEventListener("change", (e) => $("pinNewFields").classList.toggle("hidden", e.target.checked));
   $("signOut").addEventListener("click", async () => {
     try {

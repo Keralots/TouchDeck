@@ -654,7 +654,8 @@ void printerEvents();
 void printerFollowTick();
 void printerToast();
 void prnWake();
-void autoNavTo(const String& id);
+bool autoNavPending();
+void autoNavTo(const String& id, bool rotation = false);
 void heroTick();
 
 // deck_ui_prnfx.cpp

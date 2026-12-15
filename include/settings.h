@@ -97,6 +97,10 @@ struct PresenceSettings {
 // Portal Advanced page; NVS scalars.
 struct AdvancedSettings {
   bool printers;  // Bambu printers over LAN; off hides their pages and tiles, config kept
+  // Features card: portal-only, off hides the page and "+ Add tile" entries
+  bool featHa = true;
+  bool featPc = true;
+  bool featAgent = true;
   bool weather60;  // weather icons every refresh (boards with a refresh clock, the 7B)
   bool charts60;   // chart glide and printer effects every refresh
   bool clock60;    // clock tile animations every refresh

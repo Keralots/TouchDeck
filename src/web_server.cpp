@@ -401,6 +401,9 @@ static void handleApiConfig() {
   led["offlineOff"] = ledSettings.offlineOff != 0;
   led["entity"] = deckLedEntity();
   doc["advanced"]["printers"] = advSettings.printers;
+  doc["advanced"]["featHa"] = advSettings.featHa;
+  doc["advanced"]["featPc"] = advSettings.featPc;
+  doc["advanced"]["featAgent"] = advSettings.featAgent;
   doc["advanced"]["weather60"] = advSettings.weather60;
   doc["advanced"]["charts60"] = advSettings.charts60;
   doc["advanced"]["clock60"] = advSettings.clock60;
@@ -592,6 +595,9 @@ static void handleConfigExport() {
   audioSettingsJson(doc["audio"].to<JsonObject>());
   agentSettingsJson(doc["agent"].to<JsonObject>());
   doc["advanced"]["printers"] = advSettings.printers;
+  doc["advanced"]["featHa"] = advSettings.featHa;
+  doc["advanced"]["featPc"] = advSettings.featPc;
+  doc["advanced"]["featAgent"] = advSettings.featAgent;
   doc["advanced"]["weather60"] = advSettings.weather60;
   doc["advanced"]["charts60"] = advSettings.charts60;
   doc["advanced"]["clock60"] = advSettings.clock60;
@@ -1106,8 +1112,12 @@ static void handleConfigImport() {
     }
   }
   bool nextPrinters = false;  // backups from before the Advanced page: the default
+  bool nextFeatHa = true, nextFeatPc = true, nextFeatAgent = true;
   JsonObjectConst advanced = root["advanced"].as<JsonObjectConst>();
   if (!advanced.isNull() && !advanced["printers"].isNull()) READ_BOOL(advanced, "printers", nextPrinters);
+  if (!advanced.isNull() && !advanced["featHa"].isNull()) READ_BOOL(advanced, "featHa", nextFeatHa);
+  if (!advanced.isNull() && !advanced["featPc"].isNull()) READ_BOOL(advanced, "featPc", nextFeatPc);
+  if (!advanced.isNull() && !advanced["featAgent"].isNull()) READ_BOOL(advanced, "featAgent", nextFeatAgent);
   bool nextWeather60 = false, nextCharts60 = false, nextClock60 = false, nextSmoothDisplay = false;
   if (!advanced.isNull() && !advanced["weather60"].isNull()) READ_BOOL(advanced, "weather60", nextWeather60);
   if (!advanced.isNull() && !advanced["charts60"].isNull()) READ_BOOL(advanced, "charts60", nextCharts60);
@@ -1293,6 +1303,9 @@ static void handleConfigImport() {
 #endif
   brightness = nextBrightness;
   advSettings.printers = nextPrinters;
+  advSettings.featHa = nextFeatHa;
+  advSettings.featPc = nextFeatPc;
+  advSettings.featAgent = nextFeatAgent;
   advSettings.weather60 = nextWeather60;
   advSettings.charts60 = nextCharts60;
   advSettings.clock60 = nextClock60;
@@ -1684,6 +1697,11 @@ static void handleSaveAdvanced() {
     return;
   }
   deckSetPrinters(server.hasArg("printers"));
+  if (server.hasArg("featForm")) {
+    advSettings.featHa = server.hasArg("featHa");
+    advSettings.featPc = server.hasArg("featPc");
+    advSettings.featAgent = server.hasArg("featAgent");
+  }
   // headerWas: the value the portal loaded; untouched, it must not undo a quick panel switch.
   const bool header = server.hasArg("header");
   if (!server.hasArg("headerWas") || header != (server.arg("headerWas") == "1")) deckSetHeader(header);

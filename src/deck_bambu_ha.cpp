@@ -40,6 +40,7 @@ const KeyField kPrinterKeys[] = {
     {"print_error", "binary_sensor", F_PERR},   {"door_open", "binary_sensor", F_DOOR},
     {"cooling_fan_speed", "sensor", F_FAN_PART}, {"aux_fan_speed", "sensor", F_FAN_AUX},
     {"chamber_fan_speed", "sensor", F_FAN_CHAMBER}, {"heatbreak_fan_speed", "sensor", F_FAN_HB},
+    {"h3c_chamber_fan_speed", "sensor", F_FAN_CHAMBER},  // integration v3: H3C circulation fan
 };
 const KeyField kAmsKeys[] = {
     {"humidity", "sensor", F_HUM},
@@ -212,6 +213,18 @@ const KeyField* keyOf(const KeyField* table, size_t n, const char* key, const ch
   return nullptr;
 }
 
+// The LAN unit id from an AMS device name: AMS_<n> (1-based, AMS HT 128+), or the rack
+// model on integration v3 (AMS_3H = id 32; AMS_3P's id is unknown, so it is skipped).
+int amsRawOf(const char* extra) {
+  const char* a = strstr(extra, "_AMS_");
+  if (!a) return -1;
+  a += 5;
+  if (!strncmp(a, "3H", 2)) return 32;
+  if (*a < '0' || *a > '9') return -1;
+  const int num = atoi(a);
+  return num >= 128 && num < 254 ? num : num > 0 && num < 128 ? num - 1 : -1;
+}
+
 int unitIndex(Layout& l, uint8_t raw) {
   for (uint8_t u = 0; u < l.amsCount; u++)
     if (l.id[u] == raw) return u;
@@ -253,13 +266,12 @@ void lookupDone(uint32_t tag, bool ok, const HaRegEntry* list, size_t count, con
     uint8_t nRaw = 0;
     for (size_t i = 0; i < count; i++) {
       if (!strstr(list[i].uid, amsTag.c_str())) continue;
-      const char* a = strstr(list[i].extra, "_AMS_");
-      if (!a) continue;
-      const int num = atoi(a + 5);
-      const uint8_t raw = num >= 128 ? num : num - 1;
+      const int r = amsRawOf(list[i].extra);
+      if (r < 0) continue;
+      const uint8_t raw = r;
       bool seen = false;
       for (uint8_t k = 0; k < nRaw; k++) seen |= raws[k] == raw;
-      if (!seen && nRaw < PRN_AMS_UNITS && num > 0) raws[nRaw++] = raw;
+      if (!seen && nRaw < PRN_AMS_UNITS) raws[nRaw++] = raw;
     }
     std::sort(raws, raws + nRaw);
     l.amsCount = nRaw;
@@ -281,9 +293,8 @@ void lookupDone(uint32_t tag, bool ok, const HaRegEntry* list, size_t count, con
         if (k->field == F_STATUS) status = true;
         b.field = k->field;
       } else if (ams) {
-        const char* a = strstr(e.extra, "_AMS_");
-        const int num = a ? atoi(a + 5) : 0;
-        const int u = num > 0 ? unitIndex(l, num >= 128 ? num : num - 1) : -1;
+        const int r = amsRawOf(e.extra);
+        const int u = r >= 0 ? unitIndex(l, r) : -1;
         const char* key = strchr(ams + amsTag.length(), '_');
         if (u < 0 || !key) continue;
         key++;
@@ -610,7 +621,7 @@ void apply(Printer& p, Bind& b, JsonObjectConst ev, bool full) {
       u.dryTotalMin = printerDryTotal(u.dryRemainMin, p.drySet[b.unit], p.dryLongest[b.unit]);
       break;
     }
-    case F_DRY_TEMP: if (st) s.ams[b.unit].dryTemp = isfinite(v) && v > 0 && v < 256 ? (uint8_t)lroundf(v) : 0; break;
+    case F_DRY_TEMP: if (st) s.ams[b.unit].dryTemp = isfinite(v) && v > 0 && v < 255.5f ? (uint8_t)lroundf(v) : 0; break;
     case F_FAN_PART:
     case F_FAN_AUX:
     case F_FAN_CHAMBER:
@@ -729,9 +740,11 @@ bool printerHaLight(const String& id, bool on) {
   return haCallService("light", on ? "turn_on" : "turn_off", entity, "");
 }
 
+// The HA link is part of the version: printerHaRead reports "connecting" while it is down.
 uint32_t printersHaVersion() {
+  const bool up = haLink() == HA_CONNECTED;
   Lock g;
-  return s_version;
+  return s_version * 2 + up;
 }
 
 bool printersHaFind(String& json, String& err) {
