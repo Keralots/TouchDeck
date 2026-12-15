@@ -231,6 +231,9 @@ A notification is a short message for the people in the room: bins tomorrow, the
 | `wake` | Lights a sleeping or dimmed screen and ends the photo frame, as presence does. `false` leaves the screen as it is (under the photo frame the notification waits for it to end). Default `true`, but `false` for an update. |
 | `dismiss` | `true` closes the notification with this `id` (or title) or takes it out of the queue. Nothing else is needed. |
 | `update` | `true` only changes a notification with this `id` (or title) that is still on screen or waiting. If it is already closed, the message is ignored. Default `false`. |
+| `sound` | Plays a sound when the notification arrives: `finished`, `error`, `cooled`, `timer` or `click` (the built-in sounds), or the name of a WAV under [Your sounds](#speaker), like `doorbell.wav`. A file that is not there plays the `cooled` sound. |
+| `say` | Speaks this text when the notification arrives, up to 400 bytes, after the `sound`. Needs the [Home Assistant connection](#home-assistant) and a voice assistant with text-to-speech there, see [Spoken notifications](#spoken-notifications). |
+| `volume` | 0 to 100 for this sound and speech. Default: the speaker volume; `-1` counts as left out. |
 
 From Home Assistant, a `rest_command`:
 
@@ -243,7 +246,8 @@ rest_command:
     payload: >-
       {{ {"id": id | default(''), "title": title | default(''), "message": message | default(''),
           "icon": icon | default(''), "look": look | default(''), "timeout": timeout | default(-1),
-          "dismiss": dismiss | default(false), "update": update | default(false)} | to_json }}
+          "dismiss": dismiss | default(false), "update": update | default(false),
+          "sound": sound | default(''), "say": say | default(''), "volume": volume | default(-1)} | to_json }}
 ```
 
 and in an automation, here a reminder the evening before the bin collection, full screen until tapped (replace the entity IDs with yours):
@@ -283,6 +287,23 @@ From a script or another computer:
 ```sh
 curl -X POST http://touchdeck.local/api/deck/notify -H "Content-Type: application/json" \
   -d '{"title": "Backup", "message": "Finished without errors", "icon": "check-circle", "timeout": 30}'
+```
+
+### Spoken notifications
+
+With the speaker on (Hardware > Speaker), `sound` and `say` make a notification heard as well as seen. They play when the message arrives, even when the screen is off or the notification still waits its turn; an update of one that is still on screen or waiting stays silent. "Quiet at night" keeps them silent during the night schedule, and the notification still shows. A message with only `sound` or `say`, and no title or message, plays without showing anything.
+
+`say` asks Home Assistant to speak the text with the voice of its preferred voice assistant (Settings > Voice assistants: the one marked preferred, with its text-to-speech engine, language and voice), so set that up there first; Piper works locally. The deck fetches the speech as WAV over the same connection as its tiles, so it needs the Home Assistant address and token from the Home Assistant page. Up to three lines wait their turn. If nothing is heard, GET `/api/audio` shows the last problem in `say_error`.
+
+```yaml
+actions:
+  - action: rest_command.touchdeck_notify
+    data:
+      title: Window
+      message: The bedroom window is still open
+      icon: window-open-variant
+      sound: error
+      say: The bedroom window is still open.
 ```
 
 ### Live values
@@ -433,6 +454,8 @@ The companion UI opens at `http://127.0.0.1:8750`; point it at the device IP. Th
 The board has a built-in amplifier for a small speaker on its speaker connector. Turn it on under **Hardware > Speaker** (off by default) and set the volume; a very small speaker may need it at 100. The volume runs in 1 % steps of 0.5 dB each, so 50 % is 25 dB quieter than 100 % and 1 % is about 50 dB quieter. The quick panel's Volume slider sets it too, with a click at the new level. It plays a sound when a print finishes, on a new printer error and when the bed has cooled and at the end of a clock tile's timer (each one can be switched off), and optionally a short click on tile taps. "Quiet at night" keeps it silent during the screen's night schedule, except for the timer.
 
 Each event uses a built-in sound or your own: add a 16-bit PCM WAV (mono or stereo, 8 to 48 kHz, up to 4 MB) under "Your sounds". Sounds are stored on the microSD card when it is in use, otherwise in the internal flash, which has little room. A missing or broken file falls back to the built-in sound. The Test buttons play the picked sound at the set volume before saving.
+
+Home Assistant can play these sounds, or speak a line, with a [notification](#spoken-notifications).
 
 ## AI agent (Waveshare 7B)
 

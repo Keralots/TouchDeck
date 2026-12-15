@@ -208,7 +208,9 @@ void task(void*) {
         const size_t have = min((size_t)length, kept);
         size_t lead = 0;
         while (lead < have && isspace(payload[lead])) lead++;
-        const size_t cap = lead < have && payload[lead] == '{' ? have : 200;
+        const bool json = lead < have && payload[lead] == '{';
+        if (i == MQ_MESSAGE && json && kept < length) return;  // cut JSON must not show as raw text
+        const size_t cap = json ? have : 200;
         const size_t take = i == MQ_MESSAGE ? min(have, cap) : have;
         text.concat((const char*)payload, take);
       }

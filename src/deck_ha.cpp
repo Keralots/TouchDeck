@@ -68,6 +68,10 @@ struct CallResultSlot {
 };
 CallResultSlot s_results[16];
 uint32_t s_nextTracking = 0;
+// haTtsVoice: s_ttsAnswered = the s_ttsAsked value the last reply was asked for.
+uint32_t s_ttsAsked = 0, s_ttsAnswered = 0;
+HaTtsVoice s_ttsVoice;
+String s_ttsErr;
 std::deque<Call> s_calls;
 struct Failure {
   String entity, message;
@@ -110,6 +114,8 @@ struct Pending {
 };
 std::vector<Pending> s_pending;
 bool s_everConnected = false;
+uint32_t s_ttsId = 0, s_ttsFor = 0;  // pipeline request in flight, and the s_ttsAsked it answers
+uint32_t s_ttsSentMs = 0;
 
 // --- History store and worker handle, guarded by s_lock ---
 struct HistoryData {
@@ -628,6 +634,7 @@ void handleText(const uint8_t* payload, size_t len) {
     s_subIds.clear();
     s_timeId = 0;
     s_timeDue = true;  // the clock again on every connection
+    s_ttsId = 0;       // an unanswered pipeline request goes again
     setLink(HA_CONNECTED);
     Serial.printf("HA: connected, Home Assistant %s\n", (const char*)(doc["ha_version"] | "?"));
   } else if (!strcmp(type, "auth_invalid")) {
@@ -645,6 +652,18 @@ void handleText(const uint8_t* payload, size_t len) {
     const bool ok = doc["success"] | false;
     if (s_reg && s_reg->waitId == id) {
       regReply(ok, doc);
+      return;
+    }
+    if (s_ttsId && id == s_ttsId) {
+      s_ttsId = 0;
+      JsonObjectConst r = doc["result"];
+      Lock g;
+      s_ttsAnswered = s_ttsFor;
+      s_ttsVoice = {(const char*)(r["tts_engine"] | ""), (const char*)(r["tts_language"] | ""),
+                    (const char*)(r["tts_voice"] | "")};
+      if (!ok) s_ttsErr = String("Home Assistant: ") + (const char*)(doc["error"]["message"] | "request refused");
+      else if (!s_ttsVoice.engine.length()) s_ttsErr = "the preferred Assist pipeline has no text-to-speech";
+      else s_ttsErr = "";
       return;
     }
     if (s_timeId && id == s_timeId) {
@@ -769,6 +788,30 @@ void sendQueuedCalls() {
   }
 }
 
+void ttsStep() {
+  if (s_ttsId && millis() - s_ttsSentMs > 10000) {  // a lost reply must not block the next ones
+    s_ttsId = 0;
+    Lock g;
+    s_ttsAnswered = s_ttsFor;
+    s_ttsErr = "Home Assistant did not answer";
+  }
+  uint32_t asked;
+  {
+    Lock g;
+    if (s_ttsAsked == s_ttsAnswered) return;
+    asked = s_ttsAsked;
+  }
+  // A newer request replaces one still out; its late reply no longer matches the id.
+  if (s_ttsId && s_ttsFor == asked) return;
+  JsonDocument d(psram());
+  s_ttsId = s_nextId++;
+  s_ttsFor = asked;
+  s_ttsSentMs = millis();
+  d["id"] = s_ttsId;
+  d["type"] = "assist_pipeline/pipeline/get";  // no pipeline_id: the preferred one
+  sendJson(d);
+}
+
 volatile bool s_paused = false;
 
 void haTask(void*) {
@@ -855,6 +898,7 @@ void haTask(void*) {
       sendQueuedCalls();
       regStep();
       timeTick();
+      ttsStep();
     }
     vTaskDelay(pdMS_TO_TICKS(5));
   }
@@ -1828,6 +1872,27 @@ bool haOpenRest(HTTPClient& http, const char* path, String& err) {
     return false;
   }
   return openHa(http, path, token, err);
+}
+
+bool haTtsVoice(HaTtsVoice& out, String& err, uint32_t timeoutMs) {
+  if (!s_lock) {
+    err = "Home Assistant is not set up";
+    return false;
+  }
+  uint32_t want;
+  {
+    Lock g;
+    want = ++s_ttsAsked;
+  }
+  for (const uint32_t t0 = millis(); millis() - t0 < timeoutMs; vTaskDelay(pdMS_TO_TICKS(20))) {
+    Lock g;
+    if ((int32_t)(s_ttsAnswered - want) < 0) continue;
+    out = s_ttsVoice;
+    err = s_ttsErr;
+    return !err.length();
+  }
+  err = haLink() == HA_CONNECTED ? "Home Assistant did not answer" : "Home Assistant is not connected";
+  return false;
 }
 
 uint32_t haCredGeneration() {

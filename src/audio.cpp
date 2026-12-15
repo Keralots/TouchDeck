@@ -9,6 +9,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <math.h>
+#include <new>
 
 namespace {
 
@@ -32,20 +33,23 @@ struct Clip {
   int16_t* pcm;  // mono, PSRAM
   uint32_t frames;
   uint32_t rate;
+  void* base = nullptr;  // the allocation pcm points into, when it is not pcm itself
 };
 
-enum ReqType : uint8_t { REQ_SOUND, REQ_TONE, REQ_WARM, REQ_EXCL };
+enum ReqType : uint8_t { REQ_SOUND, REQ_TONE, REQ_WARM, REQ_EXCL, REQ_CLIP };
 
 struct Req {
   ReqType type;
   AudioSound sound;
   bool low;
+  bool clock;  // the clock card's timer melody, which audioStopTimer ends
   uint16_t gain;  // Q15, 32768 = unity
   uint16_t hz, ms;
   uint32_t reqMs;
   char file[AUDIO_FILE_LEN];
   void (*fn)(void*);  // REQ_EXCL
   void* arg;
+  Clip* clip;  // REQ_CLIP, owned by the request
 };
 
 struct CachedFile {
@@ -79,7 +83,7 @@ char s_fileErr[64] = "";
 
 void freeClip(Clip* c) {
   if (!c) return;
-  heap_caps_free(c->pcm);
+  heap_caps_free(c->base ? c->base : c->pcm);
   delete c;
 }
 
@@ -384,6 +388,10 @@ Clip* clipFor(const Req& r, bool& owned) {
     owned = true;
     return renderTone(r.hz, r.ms);
   }
+  if (r.type == REQ_CLIP) {
+    owned = true;
+    return r.clip;
+  }
   if (r.file[0]) {
     const uint32_t gen = s_fileGen;
     if (gen != s_seenGen) {
@@ -452,7 +460,7 @@ bool takeReq(Req& r) {
   if (has) {
     r = s_req;
     s_stop = false;  // a stop after this point cancels this request, also while it loads
-    s_busyTimer = r.type == REQ_SOUND && r.sound == SND_TIMER;
+    s_busyTimer = r.clock;
   }
   s_busy = has;
   s_has = false;
@@ -504,18 +512,33 @@ bool startTask() {
   return true;
 }
 
-bool submit(const Req& r) {
-  if (!startTask()) return false;
+// False when the request was not queued, except for a dropped click. ifIdle: only
+// into an idle task, and the caller keeps r.clip when it is refused.
+bool submit(const Req& r, bool ifIdle = false) {
+  if (!startTask()) {
+    if (!ifIdle) freeClip(r.clip);
+    return false;
+  }
+  Clip* dropped = nullptr;  // freed outside the critical section
+  bool queued;
   portENTER_CRITICAL(&s_mux);
-  // A click never replaces a sound that is playing or waiting.
-  const bool drop = r.low && (s_playing || (s_has && !s_req.low));
-  if (!drop) {
+  if (ifIdle) {
+    queued = !s_has && !s_busy;
+  } else {
+    // A waiting exclusive run is never replaced (the agent waits for it); a click
+    // never replaces a sound that is playing or waiting.
+    queued = !(s_has && s_req.type == REQ_EXCL) && !(r.low && (s_playing || (s_has && !s_req.low)));
+  }
+  if (queued) {
+    if (s_has) dropped = s_req.clip;
     s_req = r;
     s_has = true;
   }
   portEXIT_CRITICAL(&s_mux);
-  if (!drop) xTaskNotifyGive(s_task);
-  return true;
+  freeClip(dropped);
+  if (queued) xTaskNotifyGive(s_task);
+  else if (!ifIdle) freeClip(r.clip);
+  return queued || (r.low && !ifIdle);
 }
 
 Req soundReq(AudioSound s, uint8_t vol, const char* file) {
@@ -538,6 +561,9 @@ const char* eventFile(AudioSound s) {
     default: return "";
   }
 }
+
+// Names for the API and notifications; index = AudioSound.
+const char* const SOUND_NAMES[SND_COUNT] = {"finished", "error", "cooled", "click", "timer"};
 
 bool eventOn(AudioSound s) {
   switch (s) {
@@ -571,12 +597,14 @@ void audioClick() { audioEvent(SND_CLICK); }
 
 bool audioTimer() {
   if (!audioSettings.enabled || !audioSettings.volume || !eventOn(SND_TIMER)) return false;
-  return submit(soundReq(SND_TIMER, audioSettings.volume, eventFile(SND_TIMER)));
+  Req r = soundReq(SND_TIMER, audioSettings.volume, eventFile(SND_TIMER));
+  r.clock = true;
+  return submit(r);
 }
 
 void audioStopTimer() {
   portENTER_CRITICAL(&s_mux);
-  if (s_has && s_req.type == REQ_SOUND && s_req.sound == SND_TIMER) s_has = false;
+  if (s_has && s_req.clock) s_has = false;
   if (s_busyTimer) s_stop = true;
   portEXIT_CRITICAL(&s_mux);
 }
@@ -632,10 +660,58 @@ uint8_t audioVolumeFromLinear(uint8_t linear) {
 }
 
 void audioStop() {
+  Clip* dropped = nullptr;
   portENTER_CRITICAL(&s_mux);
-  s_has = false;
+  // A waiting exclusive run stays: the agent counts on it to start and end.
+  if (s_has && s_req.type != REQ_EXCL) {
+    dropped = s_req.clip;
+    s_has = false;
+  }
   s_stop = true;
   portEXIT_CRITICAL(&s_mux);
+  freeClip(dropped);
+}
+
+bool audioSoundByName(const String& name, AudioSound& s) {
+  for (int i = 0; i < SND_COUNT; i++)
+    if (name == SOUND_NAMES[i]) {
+      s = (AudioSound)i;
+      return true;
+    }
+  return false;
+}
+
+bool audioNotifyAllowed() {
+  return audioSettings.enabled && !(audioSettings.nightMute && nightBrightnessActive());
+}
+
+bool audioNotifyCheck(const String& sound, String& err) {
+  AudioSound s;
+  // Name only: no file access on the loop; a missing file is found when it loads.
+  if (audioSoundByName(sound, s) || audioValidName(sound)) return true;
+  err = "sound must be finished, error, cooled, timer, click or a .wav name";
+  return false;
+}
+
+void audioNotifySound(const String& sound, uint8_t vol) {
+  if (!vol || !audioNotifyAllowed()) return;
+  AudioSound s;
+  if (audioSoundByName(sound, s)) submit(soundReq(s, vol, nullptr));
+  else submit(soundReq(SND_COOLED, vol, sound.c_str()));  // the cooled chime if the file goes missing
+}
+
+AudioPlay audioPlayPcmIfIdle(void* base, int16_t* pcm, uint32_t frames, uint32_t rate, uint8_t vol) {
+  if (!startTask()) return AUDIO_PLAY_FAILED;
+  Clip* c = new (std::nothrow) Clip{pcm, frames, rate, base};
+  if (!c) return AUDIO_PLAY_FAILED;
+  Req r = {};
+  r.type = REQ_CLIP;
+  r.gain = audioGainQ15(vol);
+  r.reqMs = millis();
+  r.clip = c;
+  if (submit(r, true)) return AUDIO_PLAY_STARTED;
+  delete c;  // the caller keeps base
+  return AUDIO_PLAY_BUSY;
 }
 
 const char* audioDir() { return deck::wallOnSd() ? "/touchdeck/sound" : "/sound"; }

@@ -120,6 +120,12 @@ String haBaseUrl();
 bool haEndpoint(String& host, uint16_t& port, String& token, String& err);
 // Opens a REST request to Home Assistant (Bearer token, HTTP/1.0, 8 s timeout). Any task.
 bool haOpenRest(HTTPClient& http, const char* path, String& err);
+// Text-to-speech of the preferred Assist pipeline, asked over the WebSocket.
+// Blocks up to timeoutMs: a worker task only.
+struct HaTtsVoice {
+  String engine, language, voice;
+};
+bool haTtsVoice(HaTtsVoice& out, String& err, uint32_t timeoutMs);
 // Bumps whenever the address or token changes: work that spans requests checks it.
 uint32_t haCredGeneration();
 // ISO 8601 time with "Z" or an offset, as Home Assistant writes it.

@@ -16,6 +16,7 @@
 #include "deck_ths.h"
 #include "encoder.h"
 #include "audio.h"
+#include "audio_say.h"
 #include "agent.h"
 #include "agent_audio.h"
 #include "config.h"
@@ -1755,6 +1756,7 @@ static bool multipartRequest();
 static void handleAudioGet() {
   JsonDocument doc;
   audioStatusJson(doc["status"].to<JsonObject>());
+  audioSayStatusJson(doc["status"].as<JsonObject>());
   doc["dir"] = audioDir();
   doc["onSd"] = deck::wallOnSd();
   doc["free"] = deck::wallFreeBytes();

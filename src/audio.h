@@ -22,6 +22,16 @@ bool audioBusy();  // a sound is waiting, loading or playing
 bool audioTest(AudioSound s, uint8_t vol, const String& file, String& err);
 bool audioPlayTone(uint16_t hz, uint16_t ms, uint8_t vol);
 void audioStop();
+bool audioSoundByName(const String& name, AudioSound& s);
+// Notification sound and speech: the enabled switch and night mute apply.
+bool audioNotifyAllowed();
+// sound = a built-in name (finished, error, cooled, timer, click) or a file from "Your sounds".
+bool audioNotifyCheck(const String& sound, String& err);
+void audioNotifySound(const String& sound, uint8_t vol);
+// Plays mono PCM from PSRAM when nothing plays or waits, and frees base when done.
+// Busy or failed: the caller still owns base.
+enum AudioPlay : uint8_t { AUDIO_PLAY_STARTED, AUDIO_PLAY_BUSY, AUDIO_PLAY_FAILED };
+AudioPlay audioPlayPcmIfIdle(void* base, int16_t* pcm, uint32_t frames, uint32_t rate, uint8_t vol);
 // Runs fn on the audio task with the speaker channel closed; other sounds wait.
 bool audioRunExclusive(void (*fn)(void*), void* arg);
 // Volume 0..100: 0 = silent, 1..100 = -49.5..0 dB in 0.5 dB steps, under the

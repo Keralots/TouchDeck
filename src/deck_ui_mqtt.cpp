@@ -98,7 +98,11 @@ void mqttUiCommand(MqttObject object, const String& payload) {
     if (json.startsWith("{")) {
       JsonDocument doc(psramJson());
       String err;
-      if (!deserializeJson(doc, json) && deckNotify(doc.as<JsonVariantConst>(), err)) return;
+      if (!deserializeJson(doc, json)) {
+        // A refused notification is not shown as raw JSON: it may carry text meant only to be spoken.
+        if (!deckNotify(doc.as<JsonVariantConst>(), err)) Serial.printf("MQTT notification refused: %s\n", err.c_str());
+        return;
+      }
     }
     deckPresenceWake();
     deckToastShow(messageText(payload).c_str(), 6000);
