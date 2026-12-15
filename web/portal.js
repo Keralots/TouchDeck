@@ -311,7 +311,10 @@
       entityListsLoaded = false;
     }
   }
+  /* A Hardware card of a module that is off folds to one line: its title and the enable box. */
+  const hwFold = (card, on) => $(card).classList.toggle("hw-off", !on);
   function updateLedFields() {
+    hwFold("ledCard", $("ledEnabled").checked);
     $("ledFields").classList.toggle("hidden", !$("ledEnabled").checked);
     $("ledNightFields").classList.toggle("hidden", !$("ledNightEnabled").checked);
   }
@@ -347,14 +350,17 @@
   });
   $("ledNightEnabled").addEventListener("change", updateLedFields);
   function updateHapticFields() {
+    hwFold("hapticCard", $("hapticEnabled").checked);
     $("hapticFields").classList.toggle("hidden", !$("hapticEnabled").checked);
   }
   $("hapticEnabled").addEventListener("change", updateHapticFields);
   function updateTofFields() {
+    hwFold("tofCard", $("tofEnabled").checked);
     $("tofFields").classList.toggle("hidden", !$("tofEnabled").checked);
   }
   $("tofEnabled").addEventListener("change", updateTofFields);
   function updateThsFields() {
+    hwFold("thsCard", $("thsEnabled").checked);
     $("thsFields").classList.toggle("hidden", !$("thsEnabled").checked);
   }
   $("thsEnabled").addEventListener("change", updateThsFields);
@@ -459,8 +465,10 @@
 
   // Speaker (Hardware page): sound pickers, Test buttons, WAV files.
   const AUDIO_PICKS = ["audioFileFinished", "audioFileError", "audioFileCooled", "audioFileTimer"];
-  let audioFiles = [];
+  let audioFiles = [],
+    agentVoice = false; /* the agent's voice uses the speaker volume even with the speaker off */
   function updateAudioFields() {
+    hwFold("audioCard", $("audioEnabled").checked || agentVoice);
     $("audioFields").classList.toggle("hidden", !$("audioEnabled").checked);
   }
   $("audioEnabled").addEventListener("change", updateAudioFields);
@@ -805,10 +813,11 @@
     setCheck("audioCooled", au.cooled !== false);
     setCheck("audioTimer", au.timer !== false);
     fillAudioPicks([au.fileFinished, au.fileError, au.fileCooled, au.fileTimer]);
-    updateAudioFields();
     $("audioState").textContent = au.enabled ? "on" : "disabled";
     const ag = c.agent || {};
     $("audioVolumeAgent").classList.toggle("hidden", !ag.mic);
+    agentVoice = !!(ag.mic && ag.enabled);
+    updateAudioFields();
     setCheck("agentEnabled", ag.enabled);
     setVal("agentBackend", ag.backend === "ha" ? "ha" : "xiaozhi");
     setVal("agentPipeline", ag.pipeline || "");

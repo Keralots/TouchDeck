@@ -513,6 +513,27 @@ a {
 .card-head .card-title {
   margin-right: auto;
 }
+/* Hardware module that is off: one line, title then the enable box (portal.js hwFold). */
+.card.hw-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+.card.hw-off > * {
+  display: none;
+}
+.card.hw-off > .card-head {
+  display: flex;
+  flex: 0 0 240px;
+  margin: 0;
+}
+.card.hw-off > .check-row {
+  display: flex;
+  flex: 1 1 260px;
+}
 .screen-shell {
   width: min(100%, 420px);
   aspect-ratio: var(--shell-ar, 1);
