@@ -89,6 +89,9 @@
 // the glass tint in Glass), "onColor" (fill while on, default "color"),
 // "onTextColor", and in Glass "opacity" / "onOpacity" (0..100 %, else the
 // display's Tile opacity / On opacity; auto text may still darken the glass).
+// "clear": true (tiles and frames, Glass only) bakes no glass: the sharp picture
+// shows under it, with a theme tint only where auto text would not read ("bgColor"
+// and "opacity" unused).
 // A cover tile takes "fillOpacity" (0..100 %) for its position shade; 0 hides it.
 // Frames: a page's "frames": [{ "id": "f1", "bgColor", "opacity" }] and
 // "frame": "f1" on tiles draw one card behind those tiles, which then lose
@@ -284,6 +287,7 @@ struct TileDef {
   bool hasIconColor = false, hasOnIconColor = false;
   uint32_t iconColor = 0, onIconColor = 0;
   int8_t opacity = -1, onOpacity = -1;  // Glass, %, -1 = the display setting
+  bool clear = false;                   // Glass: no glass of its own
   int8_t fillOpacity = -1;              // TILE_COVER shade, %, -1 = the theme default
   TilePos pos[2];
   TileAction tap, hold;
@@ -335,6 +339,7 @@ struct FrameDef {
   bool hasBgColor = false;
   uint32_t bgColor = 0;
   int8_t opacity = -1;  // Glass, %, -1 = the display setting
+  bool clear = false;   // Glass: no glass
   uint8_t dividers = 0;  // FRAME_DIV_*
   uint8_t divWidth = 1;  // px, 1..3
   int8_t divOpa = -1;    // %, -1 = 15 with the auto colour, else 100

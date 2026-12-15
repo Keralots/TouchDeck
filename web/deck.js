@@ -579,13 +579,18 @@
   }
   const secH = (name) => '<div class="dk-sec">' + name + "</div>";
   /* o: sw (swatches, default SW), warn (beside the label), extra (buttons before Auto). */
+  /* "opacity" also offers No glass ("clear": true), which greys Background and Opacity. */
+  const GREY = "opacity:.4;pointer-events:none",
+    clearOn = (t) => !!t.clear && (document.getElementById("theme") || {}).value === "2";
   function colRow(t, i, k, label, auto, hint, o = {}) {
     const c = (t[k] || auto).toLowerCase(),
       on = (t[k] || "").toLowerCase();
     return (
       '<div class="field wide">' +
       lbl(label, hint, o.warn) +
-      '<div class="dk-row dk-sw"><input type="color" data-co="' +
+      '<div class="dk-row dk-sw"' +
+      (o.off ? ' style="' + GREY + '"' : "") +
+      '><input type="color" data-co="' +
       i +
       '" data-ck="' +
       k +
@@ -721,28 +726,40 @@
     const e = document.getElementById(id);
     return e && e.value !== "" ? +e.value : def;
   };
+  const CLEAR_HINT =
+    " No glass: the picture shows sharp under it; a tint comes back only where auto text would not read.";
   function opRow(t, i, k, label, gid, def, hint) {
     const set = t[k] != null,
-      v = set ? t[k] : glassPct(gid, def);
+      v = set ? t[k] : glassPct(gid, def),
+      cl = k === "opacity",
+      off = cl && clearOn(t);
     return (
       '<div class="field wide">' +
-      lbl(label, hint) +
-      '<div class="dk-row"><div class="range-row" style="flex:1"><input type="range" min="0" max="100" step="5" data-op="' +
+      lbl(label, hint + (cl ? CLEAR_HINT : "")) +
+      '<div class="dk-row"><div class="range-row" style="flex:1' +
+      (off ? ";" + GREY : "") +
+      '"><input type="range" min="0" max="100" step="5" data-op="' +
       i +
       '" data-ok="' +
       k +
       '" value="' +
       v +
-      '"><span class="range-val">' +
+      '"' +
+      (off ? " disabled" : "") +
+      '><span class="range-val">' +
       v +
       "%</span></div>" +
       '<button type="button" class="btn' +
       (set ? "" : " on") +
-      '" data-oa="' +
+      '"' +
+      (off ? ' style="' + GREY + '"' : "") +
+      ' data-oa="' +
       i +
       '" data-ok="' +
       k +
-      '">Auto</button></div></div>'
+      '">Auto</button>' +
+      (cl ? '<button type="button" class="btn' + (off ? " on" : "") + '" data-oc="' + i + '">No glass</button>' : "") +
+      "</div></div>"
     );
   }
   const themeBg = () => {
@@ -760,8 +777,8 @@
         themeBg(),
         "The tile background" +
           (canOn(t) ? " while it is off" : "") +
-          "; in Glass the tint of its glass. Auto uses the theme.",
-        { sw: ["#1A1D23", "#0B0E13", "#FFFFFF"].concat(SW) },
+          "; in Glass the tint of its glass, not used with No glass. Auto uses the theme.",
+        { sw: ["#1A1D23", "#0B0E13", "#FFFFFF"].concat(SW), off: clearOn(t) },
       ) +
       opRow(
         t,
@@ -3348,7 +3365,7 @@
           miss.join(" or ") +
           ": there these tiles do not touch or another tile sits between them.</span>"
         : "";
-    ["bgColor", "opacity", "color", "textColor"].forEach((k) => {
+    ["bgColor", "opacity", "clear", "color", "textColor"].forEach((k) => {
       if (!mixed(k) && ts[0][k] !== undefined) f[k] = ts[0][k];
     });
     const mx = (k) => (mixed(k) ? "Mixed" : ""),
@@ -3391,10 +3408,11 @@
         "bgColor",
         gframe ? "Frame background" : "Background",
         themeBg(),
-        "The " + (gframe ? "frame" : "tile") + " background; in Glass the tint of its glass. Auto uses the theme.",
+        "The " + (gframe ? "frame" : "tile") + " background; in Glass the tint of its glass, not used with No glass. Auto uses the theme.",
         {
           sw: ["#1A1D23", "#0B0E13", "#FFFFFF"].concat(SW),
           warn: gframe ? "" : mx("bgColor"),
+          off: clearOn(bo),
         },
       ) +
         opRow(
@@ -4564,11 +4582,22 @@
     el.querySelectorAll("[data-oa]").forEach(
       (x) =>
         (x.onclick = () => {
-          tg(x.dataset.oa).forEach((t) => delete t[x.dataset.ok]);
+          tg(x.dataset.oa).forEach((t) => {
+            delete t[x.dataset.ok];
+            if (x.dataset.ok === "opacity") delete t.clear;
+          });
           setDirty(true);
           renderPage();
         }),
     );
+    el.querySelectorAll("[data-oc]").forEach((x) => {
+      const on = x.classList.contains("on");
+      x.onclick = () => {
+        tg(x.dataset.oc).forEach((t) => (on ? delete t.clear : (t.clear = true)));
+        setDirty(true);
+        renderPage();
+      };
+    });
     $("dkAddToggle").onclick = () => setTilePickerOpen(!tilePickerOpen());
     $("dkAddPanel").addEventListener(
       "click",
