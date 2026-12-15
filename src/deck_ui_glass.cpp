@@ -33,7 +33,9 @@ std::vector<uint32_t> glassKey(Page& p) {
     const TileRt* r = tileOf(t);
     const FrameRt* f = r ? nullptr : frameOf(t);
     key.push_back(r ? tileBg(*r->def) : f ? frameBg(*f->def) : C_TILE);
-    key.push_back(r ? (uint32_t)tileTint(*r->def) | (r->frameObj ? 0x100u : 0) : f ? frameTint(*f->def) : dispSettings.glassTint);
+    key.push_back(r   ? (uint32_t)tileTint(*r->def) | (r->frameObj ? 0x100u : 0) | (r->def->clear ? 0x200u : 0)
+                  : f ? (uint32_t)frameTint(*f->def) | (f->def->clear ? 0x200u : 0)
+                      : dispSettings.glassTint);
   }
   return key;
 }
@@ -91,6 +93,7 @@ struct GlassTile {
   uint8_t base;    // tint percent
   uint8_t mode;    // auto text: 0 off, 1 on, 2 printer tile (stays light)
   bool hit;        // inside the baked area
+  bool clear;      // no glass: the sharp picture, tinted only if the text needs it
   uint32_t bg;
   uint32_t child;  // index in the page grid
   AutoPick pick;
@@ -106,12 +109,14 @@ struct GlassPlan {
 
 // Light text if it reads, else dark text, else glass darkened until light
 // text reads. Printer tiles and tiles with their own text colour stay light.
-AutoPick pickFor(const GlassTile& t, const lv_image_dsc_t* blur) {
+// A clear tile reads the sharp picture and starts with no glass.
+AutoPick pickFor(const GlassTile& t, const lv_image_dsc_t* blur, const lv_image_dsc_t* sharp) {
   const int base = t.base;
   AutoPick pk = {(lv_opa_t)(base * 255 / 100), C_TEXT, false};
-  if (!t.mode || !blur) return pk;
+  const lv_image_dsc_t* under = t.clear ? sharp : blur;
+  if (!t.mode || !under) return pk;
   int lo, hi;
-  lumaRange(blur, {t.x1, t.y1, t.x2, t.y2}, lo, hi);
+  lumaRange(under, {t.x1, t.y1, t.x2, t.y2}, lo, hi);
   const int tint = luma(t.bg);
   auto glassed = [&](int v) { return (v * (100 - base) + tint * base) / 100; };
   pk.set = true;
@@ -148,7 +153,9 @@ GlassTile glassTile(lv_obj_t* t, const lv_area_t& a, uint32_t child) {
   g.radius = lv_obj_get_style_radius(t, LV_PART_MAIN);
   g.base = f ? frameTint(*f->def) : r ? tileTint(*r->def) : dispSettings.glassTint;
   g.mode = !dispSettings.glassAutoText || !r || r->def->hasTextColor ? 0 : r->def->type == TILE_PRINTER ? 2 : 1;
-  g.bg = f ? frameBg(*f->def) : r ? tileBg(*r->def) : C_TILE;
+  g.clear = f ? f->def->clear : r && r->def->clear;
+  g.bg = g.clear ? C_TILE : f ? frameBg(*f->def) : r ? tileBg(*r->def) : C_TILE;
+  if (g.clear) g.base = 0;
   g.child = child;
   g.frame = -1;
   return g;
@@ -192,7 +199,7 @@ void autoTextPage(Page& p) {
     lv_area_t tc;
     lv_obj_get_coords(t, &tc);
     lv_area_move(&tc, -rc.x1, -rc.y1);
-    applyAutoPick(*r, pickFor(glassTile(t, tc, i), wallBlur()));
+    applyAutoPick(*r, pickFor(glassTile(t, tc, i), wallBlur(), wallSharp()));
   }
   autoHeader(p);
 }
@@ -244,7 +251,7 @@ void glassRender(GlassPlan& pl, uint8_t* out, uint32_t stride, const lv_area_t& 
   for (GlassTile& t : pl.tiles) {
     t.hit = !(t.x2 < a.x1 || t.x1 > a.x2 || t.y2 < a.y1 || t.y1 > a.y2);
     if (t.frame >= 0) t.hit = pl.tiles[t.frame].hit;  // its text reads against all of the frame
-    if (t.hit) t.pick = pickFor(t, pl.blur);
+    if (t.hit) t.pick = pickFor(t, pl.blur, pl.sharp);
     if (cancel && cancel->load()) return;
   }
   // A frame darkens as far as the tile in it that needs the most.
@@ -262,8 +269,23 @@ void glassRender(GlassPlan& pl, uint8_t* out, uint32_t stride, const lv_area_t& 
       const int opa = t.pick.opa, ia = 255 - opa;
       const int tr = (int)(t.bg >> 16 & 0xFF) * opa, tg = (int)(t.bg >> 8 & 0xFF) * opa,
                 tb = (int)(t.bg & 0xFF) * opa;
-      const bool edgeRow = ly < e || ly >= th - e, lineRow = ly < BW || ly >= th - BW;
       const int xl = std::max<int>(t.x1, a.x1), xr = std::min<int>(t.x2, a.x2);
+      if (t.clear) {  // no blur and no hairline: only the tint auto text asked for
+        if (!opa) continue;
+        const bool cornerRow = ly < r || ly >= th - r;
+        for (int x = xl; x <= xr; x++) {
+          const int lx = x - t.x1;
+          const float co = cornerRow && (lx < r || lx >= tw - r) ? cornerCov(lx, ly, tw, th, r) : 1;
+          if (co <= 0) continue;
+          const int k = (int)(opa * co + 0.5f), ik = 255 - k;
+          const uint16_t q = d[x];
+          const int pr = (q >> 8 & 0xF8) | q >> 13, pg = (q >> 3 & 0xFC) | (q >> 9 & 0x03), pb = (q << 3 & 0xF8) | (q >> 2 & 0x07);
+          d[x] = wallDither565((pr * ik + (int)(t.bg >> 16 & 0xFF) * k) / 255, (pg * ik + (int)(t.bg >> 8 & 0xFF) * k) / 255,
+                               (pb * ik + (int)(t.bg & 0xFF) * k) / 255, x, y);
+        }
+        continue;
+      }
+      const bool edgeRow = ly < e || ly >= th - e, lineRow = ly < BW || ly >= th - BW;
       for (int x = xl; x <= xr; x++) {
         const uint8_t* s = brow + x * 3;
         int R = (s[2] * ia + tr) / 255, G = (s[1] * ia + tg) / 255, B = (s[0] * ia + tb) / 255;

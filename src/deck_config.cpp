@@ -394,6 +394,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         }
       f.hasBgColor = parseColor(fv["bgColor"] | (const char*)nullptr, f.bgColor);
       if (fv["opacity"].is<int>()) f.opacity = (int8_t)constrain(fv["opacity"].as<int>(), 0, 100);
+      f.clear = fv["clear"] | false;
       const String div = fv["dividers"] | "";
       f.dividers = div == "short" ? FRAME_DIV_SHORT : div == "full" ? FRAME_DIV_FULL : FRAME_DIV_OFF;
       f.divWidth = (uint8_t)constrain(fv["dividerWidth"] | 1, 1, 3);
@@ -460,6 +461,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       t.hasIconColor = parseColor(tv["iconColor"] | (const char*)nullptr, t.iconColor);
       t.hasOnIconColor = parseColor(tv["onIconColor"] | (const char*)nullptr, t.onIconColor);
       if (tv["opacity"].is<int>()) t.opacity = (int8_t)constrain(tv["opacity"].as<int>(), 0, 100);
+      t.clear = tv["clear"] | false;
       if (tv["onOpacity"].is<int>()) t.onOpacity = (int8_t)constrain(tv["onOpacity"].as<int>(), 0, 100);
       if (tv["fillOpacity"].is<int>()) t.fillOpacity = (int8_t)constrain(tv["fillOpacity"].as<int>(), 0, 100);
       parsePos(tv["pos"]["landscape"], t.pos[ORIENT_LANDSCAPE]);
