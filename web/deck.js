@@ -1034,6 +1034,36 @@
       (s.state === "RUNNING" ? " " + s.progress + "%" : "")
     );
   }
+  /* Setup guide for a printer with no page or tile yet: details, connection, then its page. */
+  const prnUsed = (id) =>
+    deck.pages.some((p) => p.printer === id || p.tiles.some((t) => t.type === "printer" && t.printer === id));
+  function prnGuide(d, s) {
+    if (prnUsed(d.id)) return 0;
+    const ha = d.source === "ha",
+      sec = prnSec.get(d) || {};
+    let n, t;
+    if (!prnStat[d.id] || !s.secret) {
+      n = 1;
+      t = (ha ? d.serial : d.ip && (s.secret || (sec.s && sec.c)))
+        ? 'Press "Save printer settings" at the bottom of the page to connect it.'
+        : ha
+          ? "Pick the printer in Home Assistant."
+          : "Enter its IP address, serial and access code.";
+    } else if (s.link !== "online" || !s.state) {
+      n = 2;
+      t = !s.powered
+        ? "The printer is off: it connects once " + (d.plug ? "its plug is on." : "it is powered.")
+        : s.link === "failed"
+          ? "No connection" +
+            (s.err ? " (" + s.err + ")" : "") +
+            (ha ? ". Check the printer in Home Assistant." : ". Check the IP address, serial and access code.")
+          : "Waiting for the printer to report...";
+    } else {
+      n = 3;
+      t = "Online. Create its page to show it on the deck.";
+    }
+    return { n: n, html: '<div class="note wide" style="margin:0"><span class="note-k">Step ' + n + " of 3</span><span>" + esc(t) + "</span></div>" };
+  }
   async function printersStatus() {
     if (!prnOn()) return;
     try {
@@ -1057,6 +1087,9 @@
     $("dkPrnCard").classList.toggle("hidden", !prnOn());
     const ps = deck.printers || [];
     prnTag();
+    /* MAX_PRINTERS in deck_config.h: the device refuses a deck with more. */
+    $("dkPrnAdd").disabled = ps.length >= 2;
+    $("dkPrnAdd").title = ps.length >= 2 ? "Two printers at most" : "";
     if (
       ps.some(
         (d, i) =>
@@ -1070,7 +1103,8 @@
       ps
         .map((d, i) => {
           const s = prnStat[d.id] || {};
-          const ha = d.source === "ha";
+          const ha = d.source === "ha",
+            g = prnGuide(d, s);
           if (ha && haPrn === null) setTimeout(loadHaPrinters);
           const haList = (haPrn || []).slice();
           if (d.serial && !haList.some((p) => p.serial === d.serial))
@@ -1079,6 +1113,7 @@
             '<div class="dk-more" data-prb="' +
             i +
             '" style="margin-bottom:10px">' +
+            (g ? g.html : "") +
             '<div class="field"><label class="field-label">Source</label><select data-prsrc="' +
             i +
             '">' +
@@ -1131,7 +1166,9 @@
                 (s.secret ? "saved - leave empty to keep" : "LAN access code") +
                 '" autocomplete="off"></div>') +
             '<div class="field wide"><div class="dk-row">' +
-            '<button type="button" class="btn" data-prp="' +
+            '<button type="button" class="btn' +
+            (g && g.n === 3 ? " btn-accent" : "") +
+            '" data-prp="' +
             i +
             '">Create printer page</button><button type="button" class="btn btn-danger" data-prx="' +
             i +
@@ -6027,6 +6064,8 @@
     deck.printers.push({ id: "printer" + n, name: "Printer " + n, ip: "" });
     setDirty(true);
     renderPrinters();
+    const ip = document.querySelector('[data-pr="' + (deck.printers.length - 1) + '"][data-prk="ip"]');
+    if (ip) ip.focus();
   };
   (async function init() {
     const host = document.getElementById("prnListHost");
