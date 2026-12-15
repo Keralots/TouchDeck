@@ -1649,7 +1649,7 @@ String prnPageId(const String& id) {
 
 String s_followFrom;  // the page shown before the first followed print start
 constexpr uint32_t FOLLOW_BACK_MS = 60000;
-constexpr uint32_t FOLLOW_MAX_MS = 30 * 60000;  // back even if the bed never gets that cool  // back even if the bed never gets that cool
+constexpr uint32_t FOLLOW_MAX_MS = 30 * 60000;  // back even if the bed never gets that cool
 
 void prnFollowStart(PrnTrack& t) {
   t.endMs = t.cooledMs = 0;
@@ -1657,12 +1657,11 @@ void prnFollowStart(PrnTrack& t) {
   const String to = prnPageId(t.id), cur = activePageId();
   if (!to.length()) return;
   prnWake();
-  t.follow = true;
-  if (to == cur) return;
   bool other = false;
   for (const PrnTrack& o : s_track) other |= &o != &t && o.follow;
-  if (!other) s_followFrom = cur;
-  autoNavTo(to);
+  if (!other) s_followFrom = cur;  // also when already shown: a second printer's end comes back here
+  t.follow = true;
+  if (to != cur) autoNavTo(to);
 }
 
 bool printerFollowHolds(const String& pageId) {
@@ -1695,7 +1694,7 @@ void printerFollowTick() {
         break;
       }
     }
-    if (pageIndexOf(to) >= 0) autoNavTo(to);
+    if (to != pid && pageIndexOf(to) >= 0) autoNavTo(to);
   }
   if (!any) s_followFrom = "";
   // Several printers printing: their pages take turns (printerSettings.followTurnS) while
@@ -1712,18 +1711,20 @@ void printerFollowTick() {
       now - s_turnMs < turn || now - touchLastActivity() < turn) return;
   String pages[MAX_PRINTERS];
   int n = 0, at = -1;
+  bool stuck = false;  // the shown page is a followed print that went offline
   for (const PrnTrack& t : s_track) {
     if (!t.follow || t.endMs) continue;
     const PrinterState* s = printerFor(t.id);
+    if (prnPageId(t.id) == cur && (!s || s->link != PRN_ONLINE)) stuck = true;  // paused stays shown
     if (!prnPrinting(s) || s->link != PRN_ONLINE) continue;  // Skip offline printers during tile grace.
     const String pid = prnPageId(t.id);
     if (!pid.length() || pageIndexOf(pid) < 0) continue;
     if (pid == cur) at = n;
     pages[n++] = pid;
   }
-  if (n < 2 || at < 0) return;
+  if (at >= 0 ? n < 2 : !(stuck && n)) return;
   s_turnMs = now;  // a slide that does not start is not retried every pass
-  autoNavTo(pages[(at + 1) % n], true);
+  autoNavTo(pages[at >= 0 ? (at + 1) % n : 0], true);
 }
 
 // Job start / end edges (energy, bed cooled alert, follow) and new errors,

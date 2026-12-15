@@ -560,7 +560,7 @@ void report(void* context, const char* topic, const uint8_t* payload, size_t len
           for (int z = 0; z < AMS_ZONES; z++) {
             if ((listed >> z & 1) || !zones[z].seen) continue;
             zones[z] = AmsZone{};
-            if (z == 0) unit.dryRemainMin = c.dryLongest[index] = c.drySet[index] = 0;
+            if (z == 0) unit.dryRemainMin = c.dryLongest[index] = c.drySet[index] = unit.dryTemp = 0;
           }
         }
         unit.dryMask = unit.dryRemainMin && zones[0].seen ? zones[0].slots : 0;

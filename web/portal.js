@@ -4,6 +4,7 @@
     qa = (s, r = document) => Array.from(r.querySelectorAll(s));
   let config = null,
     dirty = false,
+    saving = false /* a save in flight: the page stays until it ends */,
     previewBusy = false,
     toastTimer = 0,
     populating = false,
@@ -108,6 +109,7 @@
       $("navToggle").setAttribute("aria-expanded", "false");
       return true;
     }
+    if (saving) return false;
     if (dirty) {
       if (!confirm("Discard unsaved changes on this page?")) return false;
       if (!(await loadConfig())) return false;
@@ -313,8 +315,10 @@
   }
   /* A Hardware card of a module that is off folds to one line: its title and the enable box. */
   const hwFold = (card, on) => $(card).classList.toggle("hw-off", !on);
+  /* An entity the save refuses keeps the card open, so the field it names can be seen. */
+  const ledEntityBad = () => /^(?!input_boolean\.|input_number\.|light\.)./.test($("ledEntity").value.trim());
   function updateLedFields() {
-    hwFold("ledCard", $("ledEnabled").checked);
+    hwFold("ledCard", $("ledEnabled").checked || ledEntityBad());
     $("ledFields").classList.toggle("hidden", !$("ledEnabled").checked);
     $("ledNightFields").classList.toggle("hidden", !$("ledNightEnabled").checked);
   }
@@ -1052,10 +1056,16 @@
   /* URLSearchParams, NOT FormData: a multipart POST goes through the ESP32 WebServer's _parseForm, which allocates a FIXED RequestArgument[32] for post args and drops the connection past it (ERR_EMPTY_RESPONSE, no crash). The layout form alone posts 42 fields for 8 slots. Urlencoded uses _parseArguments, which sizes itself from the body. Keep this urlencoded, and keep file uploads (backup import, OTA) on their own handlers. */
   async function saveActive() {
     const f = activeForm();
-    if (!f) return false;
+    if (!f || saving) return false;
+    /* Unloaded fields would post as empty and switch things off. */
+    if (!config) {
+      showToast("Settings are not loaded yet. Reload the page.", true);
+      return false;
+    }
     const x = pageExtra(),
       xDirty = !!(x && x.dirty());
     try {
+      saving = true;
       $("saveBtn").disabled = true;
       if (xDirty && !(await x.save())) return false;
       if (xDirty && !dirty) {
@@ -1082,6 +1092,7 @@
       showToast(e.message, true);
       return false;
     } finally {
+      saving = false;
       $("saveBtn").disabled = false;
     }
   }

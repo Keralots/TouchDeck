@@ -244,7 +244,7 @@
     );
   }
   function pcList() {
-    if (!pcs.length) return "";
+    if (!pcs.length || !window.snPc) return "";
     return (
       '<p class="field-hint">PCs: ' +
       pcs
@@ -1037,12 +1037,19 @@
   /* Setup guide for a printer with no page or tile yet: details, connection, then its page. */
   const prnUsed = (id) =>
     deck.pages.some((p) => p.printer === id || p.tiles.some((t) => t.type === "printer" && t.printer === id));
+  /* How each printer connects as the device has it; its status is about that, not unsaved edits. */
+  let prnSaved = {};
+  const prnKey = (d) => [d.source || "lan", d.ip || "", d.serial || ""].join("|");
+  function notePrnSaved(ps) {
+    prnSaved = {};
+    (ps || []).forEach((d) => (prnSaved[d.id] = prnKey(d)));
+  }
   function prnGuide(d, s) {
     if (prnUsed(d.id)) return 0;
     const ha = d.source === "ha",
       sec = prnSec.get(d) || {};
     let n, t;
-    if (!prnStat[d.id] || !s.secret) {
+    if (!prnStat[d.id] || !s.secret || prnSaved[d.id] !== prnKey(d)) {
       n = 1;
       t = (ha ? d.serial : d.ip && (s.secret || (sec.s && sec.c)))
         ? 'Press "Save printer settings" at the bottom of the page to connect it.'
@@ -2434,7 +2441,10 @@
     const i = (e || "").indexOf(".");
     return i > 0 ? e.slice(0, i) : "";
   };
+  /* deckRev counts edits: a save clears dirty only if nothing changed while it was sent. */
+  let deckRev = 0;
   function setDirty(v) {
+    if (v) deckRev++;
     dirty = v;
     $("dkMsg").textContent = v ? "Unsaved changes" : "Saved";
     if (window.snSaveBarUpdate) window.snSaveBarUpdate();
@@ -2593,7 +2603,7 @@
               : "busy");
       $("dkHaState").textContent = l + (s.error ? " - " + s.error : "");
       $("dkHaVer").textContent = s.version ? "HA " + s.version : "-";
-      $("dkHaNote").classList.toggle("hidden", l === "connected");
+      $("dkHaNote").classList.toggle("hidden", l === "connected" || !window.snHa);
     } catch (e) {
       $("dkHaState").textContent = "status unavailable";
     }
@@ -3582,7 +3592,12 @@
           )
         : "") +
       (prnOn() && (deck.printers || []).length ? group("Printers", entry("dkAddPrinter", "Printer tile")) : "") +
-      group("Media", entry("dkAddMedia", "Now playing") + entry("dkAddViz", "Visualizer")) +
+      (window.snPc || window.snHa
+        ? group(
+            "Media",
+            entry("dkAddMedia", "Now playing") + (window.snPc ? entry("dkAddViz", "Visualizer") : ""),
+          )
+        : "") +
       group("Clock &amp; weather", entry("dkAddClock", "Clock") + entry("dkAddWeather", "Weather")) +
       group(
         "Other",
@@ -4675,13 +4690,15 @@
           setDirty(true);
         }),
     );
-    $("dkAddMedia").onclick = () => {
-      const t = { id: "np" + Date.now().toString(36), type: "media" };
-      setSize(t, "2x2");
-      addTile(p, t);
-      setDirty(true);
-      renderPage();
-    };
+    if ($("dkAddMedia"))
+      $("dkAddMedia").onclick = () => {
+        const t = { id: "np" + Date.now().toString(36), type: "media" };
+        setSize(t, "2x2");
+        addTile(p, t);
+        setDirty(true);
+        renderPage();
+        if (!window.snPc) openPicker(p.tiles.indexOf(t)); /* PC off: a Home Assistant player */
+      };
     if ($("dkAddAgent"))
       $("dkAddAgent").onclick = () => {
         const t = { id: "ai" + Date.now().toString(36), type: "agent" };
@@ -4690,13 +4707,14 @@
         setDirty(true);
         renderPage();
       };
-    $("dkAddViz").onclick = () => {
-      const t = { id: "z" + Date.now().toString(36), type: "viz" };
-      setSize(t, "2x1");
-      addTile(p, t);
-      setDirty(true);
-      renderPage();
-    };
+    if ($("dkAddViz"))
+      $("dkAddViz").onclick = () => {
+        const t = { id: "z" + Date.now().toString(36), type: "viz" };
+        setSize(t, "2x1");
+        addTile(p, t);
+        setDirty(true);
+        renderPage();
+      };
     el.querySelectorAll("[data-sky]").forEach(
       (x) =>
         (x.onchange = () => {
@@ -5969,13 +5987,16 @@
 
   /* save; the Printers page saves the same deck from its save bar */
   async function saveDeck() {
+    const rev = deckRev,
+      body = JSON.stringify(deck);
     try {
       await api("/api/deck", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(deck),
+        body: body,
       });
-      setDirty(false);
+      notePrnSaved(JSON.parse(body).printers);
+      if (rev === deckRev) setDirty(false);
       pagesSync();
       return true;
     } catch (e) {
@@ -5989,18 +6010,23 @@
       const v = prnSec.get(d);
       return d.source !== "ha" && v && (v.s || v.c);
     });
-  async function storeSecrets() {
-    const ps = typedSecrets();
-    for (const d of ps) {
-      const v = prnSec.get(d),
-        q = new URLSearchParams();
-      q.set("id", d.id);
-      q.set("serial", v.s || "");
-      q.set("code", v.c || "");
+  /* Taken before the deck is sent, so each secret goes to the id that deck holds. */
+  const secretSnap = () =>
+    typedSecrets().map((d) => {
+      const v = prnSec.get(d);
+      return { d: d, id: d.id, s: v.s || "", c: v.c || "" };
+    });
+  async function storeSecrets(list) {
+    for (const x of list) {
+      const q = new URLSearchParams();
+      q.set("id", x.id);
+      q.set("serial", x.s);
+      q.set("code", x.c);
       await api("/api/printers/secret", { method: "POST", body: q });
-      prnSec.delete(d);
+      const v = prnSec.get(x.d); /* retyped while it was sent: keep the newer one */
+      if (v && (v.s || "") === x.s && (v.c || "") === x.c) prnSec.delete(x.d);
     }
-    if (ps.length) {
+    if (list.length) {
       renderPrinters();
       printersStatus();
     }
@@ -6012,9 +6038,10 @@
     dirty: () => dirty || typedSecrets().length > 0,
     async save() {
       /* The device must know the printer before its serial and code apply. */
+      const snap = secretSnap();
       if (dirty && !(await saveDeck())) return false;
       try {
-        await storeSecrets();
+        await storeSecrets(snap);
         return true;
       } catch (e) {
         alert("Serial and code not saved: " + e.message);
@@ -6039,6 +6066,7 @@
     deck = r.deck;
     deck.pages = deck.pages.filter((p) => p.type !== "metrics");
     headerOn = r.header !== false;
+    notePrnSaved(deck.printers);
   }
   /* Revert on the Printers page: the deck as stored, so unsaved editor changes go too. */
   async function loadDeck() {
