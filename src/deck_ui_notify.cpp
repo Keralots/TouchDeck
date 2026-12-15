@@ -1,6 +1,8 @@
 // Notifications from REST or MQTT (#15): a banner over the live page, or the
 // whole screen. One at a time; the rest wait in a short queue.
 #include "deck_ui_int.h"
+#include "audio.h"
+#include "audio_say.h"
 #include <Preferences.h>
 
 namespace deckui {
@@ -471,6 +473,36 @@ bool deckNotify(JsonVariantConst in, String& err) {
     err = "look must be banner or full";
     return false;
   }
+  const String sound = in["sound"] | "";
+  if ((!in["sound"].isNull() && !in["sound"].is<const char*>()) || (sound.length() && !audioNotifyCheck(sound, err))) {
+    if (!err.length()) err = "sound must be a name";
+    return false;
+  }
+  const String say = in["say"] | "";
+  if ((!in["say"].isNull() && !in["say"].is<const char*>()) || say.length() > AUDIO_SAY_MAX) {
+    err = "say must be text up to " + String(AUDIO_SAY_MAX) + " bytes";
+    return false;
+  }
+  if (say.length() && !deck::haHasToken()) {
+    err = "say needs the Home Assistant connection";
+    return false;
+  }
+  int vol = -1;  // -1 also from the message: a template that always sends the field
+  if (!in["volume"].isNull()) {
+    vol = in["volume"] | -2;
+    if (!in["volume"].is<int>() || vol < -1 || vol > 100) {
+      err = "volume must be -1 (the speaker volume) or 0 to 100";
+      return false;
+    }
+  }
+  if (vol < 0) vol = audioSettings.volume;
+  // Plays on arrival, also for a notice that waits; an update stays silent.
+  // False only when the speech could not be queued.
+  auto play = [&] {
+    if (!audioNotifyAllowed() || !vol) return true;
+    if (sound.length()) audioNotifySound(sound, (uint8_t)vol);
+    return !say.length() || audioSay(say, (uint8_t)vol, err);
+  };
 
   // Expired but not yet closed by notifyTick: close it, so an update shows as new.
   if (s_open && s_holdMs && millis() - s_shownMs >= s_holdMs) closeOpen(true);
@@ -498,9 +530,13 @@ bool deckNotify(JsonVariantConst in, String& err) {
   if (timeoutS >= 0) n.timeoutS = timeoutS;
   if (look >= 0) n.look = look;
   if (!n.title.length() && !n.message.length()) {
-    err = "A title or a message is needed";
+    if (sound.length() || say.length()) {  // sound only, nothing on screen
+      return play();
+    }
+    err = "A title, a message, a sound or say is needed";
     return false;
   }
+  if (at < 0) play();  // a refused line leaves the notice; say_error has the reason
   // An update only wakes the screen when it asks: a live value must not keep it lit.
   if (in["wake"] | (at < 0)) deckPresenceWake();
 
