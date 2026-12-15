@@ -874,17 +874,40 @@
   /* The clock tile: no entity or actions, just its size and colours. */
   /* Bambu printers: deck.printers is saved with the deck; serial and code go
    straight to the device and are never read back. */
+  /* "temp" is a portal group: the tile stores nozzle / bed / chamber (PTEMP). */
   const PSHOW = [
     ["hero", "Progress"],
-    ["nozzle", "Nozzle"],
-    ["bed", "Bed"],
-    ["chamber", "Chamber"],
+    ["temp", "Temperature"],
+    ["fan", "Fan"],
     ["filament", "Filament"],
     ["layer", "Layer"],
     ["light", "Light"],
     ["ams", "AMS unit"],
+    ["ams_climate", "AMS climate"],
     ["slots", "All slots"],
     ["summary", "Summary"],
+  ];
+  const PTEMP = [
+    ["nozzle", "Nozzle (right / only)"],
+    ["nozzle_left", "Left nozzle"],
+    ["nozzle_auto", "Active nozzle"],
+    ["bed", "Bed"],
+    ["chamber", "Chamber"],
+  ];
+  const isTempShow = (s) => s === "nozzle" || s === "bed" || s === "chamber";
+  const prnTemp = (t) => (t.show === "nozzle" && t.nozzle ? "nozzle_" + t.nozzle : t.show);
+  const PFAN = [
+    ["part", "Part"],
+    ["aux", "Aux (left)"],
+    ["chamber", "Chamber"],
+    ["heatbreak", "Heatbreak"],
+    ["exhaust", "Exhaust (LAN)"],
+    ["aux_right", "Right aux (LAN)"],
+  ];
+  const PVIEW = [
+    ["humidity", "Humidity"],
+    ["temp", "Temperature"],
+    ["drying", "Drying"],
   ];
   let prnStat = {};
   let haPrn = null; /* printers in HA's Bambu Lab integration, null = not asked yet */
@@ -911,9 +934,17 @@
     return d ? d.name || d.id : id;
   };
   function prnTileName(t) {
-    const s = PSHOW.find((x) => x[0] === (t.show || "hero"));
+    const s = isTempShow(t.show)
+      ? PTEMP.find((x) => x[0] === prnTemp(t))
+      : PSHOW.find((x) => x[0] === (t.show || "hero"));
+    const fan = t.show === "fan" ? PFAN.find((x) => x[0] === (t.fan || "part")) : null;
+    const view = t.show === "ams_climate" ? PVIEW.find((x) => x[0] === (t.view || "humidity")) : null;
     return (
-      prnName(t.printer) + " " + (s ? s[1] : "") + (t.show === "nozzle" && t.nozzle === "left" ? " L" : "")
+      prnName(t.printer) +
+      " " +
+      (s ? s[1] : "") +
+      (fan ? " " + fan[1] : "") +
+      (view ? " " + (t.unit === 0 ? "Auto" : t.unit || 1) + " " + view[1] : "")
     );
   }
   function printerRow(t, i) {
@@ -928,21 +959,39 @@
       '</select><select data-psh="' +
       i +
       '">' +
-      PSHOW.map(([v, l]) => opt(v, l, (t.show || "hero") === v)).join("") +
+      PSHOW.map(([v, l]) => opt(v, l, (isTempShow(t.show) ? "temp" : t.show || "hero") === v)).join("") +
       "</select>" +
-      (t.show === "nozzle"
-        ? '<select data-pnz="' +
+      (isTempShow(t.show)
+        ? '<select data-ptemp="' +
           i +
           '">' +
-          opt("right", "Right / only", t.nozzle !== "left") +
-          opt("left", "Left", t.nozzle === "left") +
+          PTEMP.map(([v, l]) => opt(v, l, prnTemp(t) === v)).join("") +
           "</select>"
         : "") +
-      (t.show === "ams"
+      (t.show === "ams" || t.show === "ams_climate"
         ? '<select data-pau="' +
           i +
+          '"' +
+          (t.show === "ams_climate"
+            ? ' title="Auto shows the unit that is drying (several take turns every minute), else the most humid one."'
+            : "") +
+          ">" +
+          (t.show === "ams_climate" ? opt(0, "Auto", t.unit === 0) : "") +
+          [1, 2, 3, 4, 5, 6].map((n) => opt(n, "Unit " + n, (t.unit ?? 1) === n)).join("") +
+          "</select>"
+        : "") +
+      (t.show === "ams_climate"
+        ? '<select data-pav="' +
+          i +
           '">' +
-          [1, 2, 3, 4, 5, 6].map((n) => opt(n, "Unit " + n, (t.unit || 1) === n)).join("") +
+          PVIEW.map(([v, l]) => opt(v, l, (t.view || "humidity") === v)).join("") +
+          "</select>"
+        : "") +
+      (t.show === "fan"
+        ? '<select data-pfan="' +
+          i +
+          '" title="Exhaust and right aux come from printers over LAN only (H2C, X2D, H3C); Home Assistant does not report them.">' +
+          PFAN.map(([v, l]) => opt(v, l, (t.fan || "part") === v)).join("") +
           "</select>"
         : "") +
       "</div></div>" +
@@ -957,7 +1006,18 @@
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
       '" title="Remove">&#215;</button></div>' +
-      (i === more ? '<div class="dk-more">' + whenField(t, i) + "</div>" : "") +
+      (i === more
+        ? '<div class="dk-more">' +
+          (t.show === "ams_climate" && t.view !== "drying"
+            ? '<label class="check-row standalone" title="While the unit dries, the tile shows the drying time left and its progress instead."><input type="checkbox" data-pdry="' +
+              i +
+              '"' +
+              (t.drying !== false ? " checked" : "") +
+              '><span class="check-box"></span><span class="check-text"><strong>Show drying while it dries</strong></span></label>'
+            : "") +
+          whenField(t, i) +
+          "</div>"
+        : "") +
       "</div>"
     );
   }
@@ -1140,24 +1200,12 @@
     el.querySelectorAll("[data-prs]").forEach(
       (b) =>
         (b.onclick = async () => {
-          const i = +b.dataset.prs,
-            d = ps[i],
-            q = new URLSearchParams();
-          q.set("id", d.id);
-          q.set("serial", $("dkPrS" + i).value.trim());
-          q.set("code", $("dkPrC" + i).value.trim());
-          if (
-            dirty &&
-            !confirm(
-              "Save the deck first, or the device will not know this printer yet. Store the serial and code anyway?",
-            )
-          )
-            return;
+          if (dirty) {
+            /* The device must know the printer before its serial and code apply. */
+            if (!(await saveDeck())) return;
+          }
           try {
-            await api("/api/printers/secret", { method: "POST", body: q });
-            $("dkPrS" + i).value = "";
-            $("dkPrC" + i).value = "";
-            printersStatus();
+            await storeSecrets();
           } catch (e) {
             alert(e.message);
           }
@@ -1199,77 +1247,78 @@
         }),
     );
   }
-  /* Progress and temperatures, with an AMS page stacked below. */
+  /* Progress and temperatures, with an AMS page stacked below. Tiles are placed in
+     order on a 4-column landscape and a 2-column portrait grid. */
   function printerPage(d, s) {
     const id = d.id,
       u = Date.now().toString(36).slice(-4);
-    const t = (show, x, y, w, ex) =>
+    const t = (show, w, ex, h) =>
       Object.assign(
-        {
-          id: show + ((ex && (ex.nozzle || ex.unit)) || "") + u,
-          type: "printer",
-          printer: id,
-          show: show,
-          pos: { landscape: { x: x, y: y, w: w, h: 1 } },
-        },
+        { id: show + ((ex && (ex.nozzle || ex.unit)) || "") + u, type: "printer", printer: id, show: show, pos: {}, w: w, h: h || 1 },
         ex || {},
       );
-    const tiles = [t("hero", 0, 0, 4)];
+    /* First free spot, row by row; returns the rows used. flat: every tile one row high. */
+    const place = (tiles, ori, cols, flat) => {
+      const used = [];
+      const free = (x, y, w, h) => {
+        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (used[j] && used[j][i]) return false;
+        return true;
+      };
+      let rows = 0;
+      tiles.forEach((tl) => {
+        const w = Math.min(tl.w, cols),
+          h = flat ? 1 : tl.h;
+        let x = 0,
+          y = 0;
+        for (; ; y++) {
+          for (x = 0; x + w <= cols && !free(x, y, w, h); x++);
+          if (x + w <= cols) break;
+        }
+        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) (used[j] = used[j] || [])[i] = true;
+        tl.pos[ori] = { x: x, y: y, w: w, h: h };
+        rows = Math.max(rows, y + h);
+      });
+      return rows;
+    };
+    /* Past the board's grid the last tiles would be hidden: tall tiles go one row high. */
+    const fit = (tiles, ori, cols) => {
+      const rows = place(tiles, ori, cols);
+      return rows > scr.gridMax ? place(tiles, ori, cols, true) : rows;
+    };
+    const page = (tiles) => {
+      const rows = { landscape: fit(tiles, "landscape", 4), portrait: fit(tiles, "portrait", 2) };
+      tiles.forEach((tl) => {
+        delete tl.w;
+        delete tl.h;
+      });
+      return { landscape: { cols: 4, rows: rows.landscape }, portrait: { cols: 2, rows: rows.portrait } };
+    };
+    const tiles = [t("hero", 4)];
     if (s.dual)
       tiles.push(
-        t("nozzle", 0, 1, 1, { nozzle: "left" }),
-        t("nozzle", 1, 1, 1),
-        t("bed", 2, 1, 1),
-        t("chamber", 3, 1, 1),
-        t("filament", 0, 2, 2),
-        t("layer", 2, 2, 1),
-        t("light", 3, 2, 1),
+        t("nozzle", 1, { nozzle: "left" }),
+        t("nozzle", 1),
+        t("bed", 1),
+        t("chamber", 1),
+        t("filament", 2),
+        t("layer", 1),
+        t("light", 1),
       );
-    else if (s.chamber)
-      tiles.push(
-        t("nozzle", 0, 1, 1),
-        t("bed", 1, 1, 1),
-        t("chamber", 2, 1, 1),
-        t("layer", 3, 1, 1),
-        t("filament", 0, 2, 3),
-        t("light", 3, 2, 1),
-      );
-    else
-      tiles.push(
-        t("nozzle", 0, 1, 1),
-        t("bed", 1, 1, 1),
-        t("layer", 2, 1, 1),
-        t("light", 3, 1, 1),
-        t("filament", 0, 2, 4),
-      );
+    else if (s.chamber) tiles.push(t("nozzle", 1), t("bed", 1), t("chamber", 1), t("layer", 1), t("filament", 3), t("light", 1));
+    else tiles.push(t("nozzle", 1), t("bed", 1), t("layer", 1), t("light", 1), t("filament", 4));
     let pid = "prn_" + id,
       n = 2;
     while (deck.pages.some((p) => p.id === pid || p.id === pid + "_ams")) pid = "prn_" + id + "_" + n++;
+    /* AMS HT 1x1, a four-slot AMS 2x1, the nine-slot AMS 3H 2x2. */
     const ams = [],
       count = Math.max(0, Math.min(6, Math.floor(+s.ams) || 0));
-    for (let i = 0; i < count; i++) ams.push(t("ams", (i % 2) * 2, Math.floor(i / 2), 2, { unit: i + 1 }));
-    const amsRows = Math.ceil(count / 2);
-    return [
-      {
-        id: pid,
-        name: d.name || id,
-        group: pid,
-        printer: id,
-        layouts: { landscape: { cols: 4, rows: 3 } },
-        tiles: tiles,
-      },
-    ].concat(
+    for (let i = 0; i < count; i++) {
+      const slots = (s.slots || [])[i] || 4;
+      ams.push(t("ams", slots === 1 ? 1 : 2, { unit: i + 1 }, slots > 4 ? 2 : 1));
+    }
+    return [{ id: pid, name: d.name || id, group: pid, printer: id, layouts: page(tiles), tiles: tiles }].concat(
       count
-        ? [
-            {
-              id: pid + "_ams",
-              name: (d.name || id) + " AMS",
-              group: pid,
-              printer: id,
-              layouts: { landscape: { cols: 4, rows: amsRows } },
-              tiles: ams,
-            },
-          ]
+        ? [{ id: pid + "_ams", name: (d.name || id) + " AMS", group: pid, printer: id, layouts: page(ams), tiles: ams }]
         : [],
     );
   }
@@ -3812,19 +3861,28 @@
       (x) =>
         (x.onchange = () => {
           const t = p.tiles[+x.dataset.psh];
-          t.show = x.value;
-          if (x.value !== "nozzle") delete t.nozzle;
+          if (x.value !== "temp") t.show = x.value;
+          else if (!isTempShow(t.show)) t.show = "nozzle";
+          if (t.show !== "nozzle") delete t.nozzle;
           if (x.value === "ams") t.unit = t.unit || 1;
+          else if (x.value === "ams_climate") t.unit = t.unit ?? 1;
           else delete t.unit;
+          if (x.value !== "fan") delete t.fan;
+          if (x.value !== "ams_climate") {
+            delete t.view;
+            delete t.drying;
+          }
           setDirty(true);
           renderPage();
         }),
     );
-    el.querySelectorAll("[data-pnz]").forEach(
+    el.querySelectorAll("[data-ptemp]").forEach(
       (x) =>
         (x.onchange = () => {
-          const t = p.tiles[+x.dataset.pnz];
-          if (x.value === "left") t.nozzle = "left";
+          const t = p.tiles[+x.dataset.ptemp];
+          t.show = x.value.startsWith("nozzle") ? "nozzle" : x.value;
+          if (x.value === "nozzle_left") t.nozzle = "left";
+          else if (x.value === "nozzle_auto") t.nozzle = "auto";
           else delete t.nozzle;
           setDirty(true);
           renderPage();
@@ -3834,6 +3892,37 @@
       (x) =>
         (x.onchange = () => {
           p.tiles[+x.dataset.pau].unit = +x.value;
+          setDirty(true);
+          renderPage();
+        }),
+    );
+    el.querySelectorAll("[data-pfan]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          const t = p.tiles[+x.dataset.pfan];
+          if (x.value === "part") delete t.fan;
+          else t.fan = x.value;
+          setDirty(true);
+          renderPage();
+        }),
+    );
+    el.querySelectorAll("[data-pav]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          const t = p.tiles[+x.dataset.pav];
+          if (x.value === "humidity") delete t.view;
+          else t.view = x.value;
+          if (x.value === "drying") delete t.drying;
+          setDirty(true);
+          renderPage();
+        }),
+    );
+    el.querySelectorAll("[data-pdry]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          const t = p.tiles[+x.dataset.pdry];
+          if (x.checked) delete t.drying;
+          else t.drying = false;
           setDirty(true);
           renderPage();
         }),
@@ -5795,7 +5884,7 @@
     );
 
   /* save; the Printers page has its own button for the same deck */
-  $("dkSave").onclick = $("dkPrnSave").onclick = async () => {
+  async function saveDeck() {
     try {
       await api("/api/deck", {
         method: "POST",
@@ -5804,10 +5893,55 @@
       });
       setDirty(false);
       pagesSync();
+      return true;
     } catch (e) {
       alert("Not saved: " + e.message);
+      return false;
+    }
+  }
+  /* Serial and code typed on the Printers page are stored by any of its save buttons:
+   they are easy to type and then save with the wrong one. Empty fields keep what is stored. */
+  async function storeSecrets() {
+    const ps = deck.printers || [];
+    let n = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const s = $("dkPrS" + i),
+        c = $("dkPrC" + i);
+      if (!s || !c || (!s.value.trim() && !c.value.trim())) continue;
+      const q = new URLSearchParams();
+      q.set("id", ps[i].id);
+      q.set("serial", s.value.trim());
+      q.set("code", c.value.trim());
+      await api("/api/printers/secret", { method: "POST", body: q });
+      s.value = "";
+      c.value = "";
+      n++;
+    }
+    if (n) printersStatus();
+    return n;
+  }
+  $("dkSave").onclick = saveDeck;
+  $("dkPrnSave").onclick = async () => {
+    if (!dirty || (await saveDeck())) {
+      try {
+        await storeSecrets();
+      } catch (e) {
+        alert("Serial and code not saved: " + e.message);
+      }
     }
   };
+  /* The page's own save bar ("Save printer settings") stores typed secrets too. */
+  const saveBar = document.getElementById("saveBtn");
+  if (saveBar)
+    saveBar.addEventListener("click", async () => {
+      const page = document.querySelector(".page.active");
+      if (!page || page.dataset.page !== "printers") return;
+      try {
+        await storeSecrets();
+      } catch (e) {
+        alert("Serial and code not saved: " + e.message);
+      }
+    });
   window.addEventListener("beforeunload", (e) => {
     if (dirty) {
       e.preventDefault();

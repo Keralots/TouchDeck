@@ -53,6 +53,18 @@ struct PrnFx {
   uint32_t rgb, oldRgb, swapMs;  // swapMs: the change started, while swap
   float angle, level, flow, phase;
   uint32_t lastMs;
+  // Fan; the AMS climate tile's drying waves use the same picture
+  lv_obj_t* fan;
+  lv_draw_buf_t* fbuf;
+  float* fanTab;           // per pixel: radius, angle from the centre
+  int fanN;                // size fanTab was made for
+  float fanAngle, fanSpeed;  // rad, rad/s
+  uint8_t fanPct;
+  uint32_t fanRgb;
+  lv_opa_t fanOpa;
+  bool fanDirty;
+  bool dryOn;
+  float dryPhase;          // rad
 };
 
 void fxDrawEvent(lv_event_t* e) {
@@ -161,7 +173,7 @@ bool isTempTile(const TileDef& d) { return d.show == PS_NOZZLE || d.show == PS_B
 
 void prnFxMake(TileRt& r, lv_obj_t* t) {
   const TileDef& d = *r.def;
-  if (!isTempTile(d) && d.show != PS_FILAMENT) return;
+  if (!isTempTile(d) && d.show != PS_FILAMENT && d.show != PS_FAN && d.show != PS_AMS_CLIMATE) return;
   PrnFx* f = (PrnFx*)lv_malloc_zeroed(sizeof(PrnFx));
   if (!f) return;
   new (f) PrnFx();
@@ -169,6 +181,15 @@ void prnFxMake(TileRt& r, lv_obj_t* t) {
   f->shown = INT_MIN;
   f->goal = f->target = NAN;
   f->level = f->flow = 1;
+  if (d.show == PS_FAN || d.show == PS_AMS_CLIMATE) {  // before the name in the header row
+    f->fan = fxObj(lv_obj_get_parent(r.name), &f->fbuf);
+    lv_obj_move_to_index(f->fan, 0);
+    lv_obj_set_size(f->fan, 24, 24);
+    f->fanRgb = d.show == PS_FAN ? C_TEXT : C_PRN_HEAT;
+    f->fanOpa = d.show == PS_FAN ? LV_OPA_60 : LV_OPA_COVER;
+    f->fanDirty = true;
+    return;
+  }
   if (d.show == PS_FILAMENT) {
     f->spool = fxObj(t, &f->sbuf);
     lv_obj_move_to_index(f->spool, lv_obj_get_index(r.chip) + 1);
@@ -192,6 +213,8 @@ void prnFxFree(PrnFx* f) {
   if (f->buf) lv_draw_buf_destroy(f->buf);
   if (f->sbuf) lv_draw_buf_destroy(f->sbuf);
   if (f->hbuf) lv_draw_buf_destroy(f->hbuf);
+  if (f->fbuf) lv_draw_buf_destroy(f->fbuf);
+  if (f->fanTab) lv_free(f->fanTab);
   if (f->tables) lv_free(f->tables);
   if (f->sbase) lv_free(f->sbase);
   if (f->hbase) lv_free(f->hbase);
@@ -241,6 +264,13 @@ void prnTempSet(TileRt& r, float now, float target, float scale, uint32_t color)
   }
   f->state = st;
   tempShow(r, *f);
+}
+
+void prnTempJump(TileRt& r) {
+  if (!r.pfx) return;
+  r.pfx->shown = INT_MIN;
+  r.pfx->state = TS_IDLE;
+  r.pfx->reach = false;
 }
 
 // Glow from below and frost from above, as alpha per pixel (CSS-like radial
@@ -769,6 +799,139 @@ bool filamentTick(TileRt& r, PrnFx& f, uint32_t now, bool shown, bool on, bool f
   return drew;
 }
 
+// --- Fan ----------------------------------------------------------------------------------
+// Three blades swept back toward rounded tips around a hub, n x n. The polar
+// tables are made once per size; each frame repaints the blades at the angle.
+void fanTables(PrnFx& f, int n) {
+  if (f.fanTab && f.fanN == n) return;
+  if (f.fanTab) lv_free(f.fanTab);
+  f.fanTab = (float*)lv_malloc((size_t)n * n * 2 * sizeof(float));
+  f.fanN = f.fanTab ? n : 0;
+  if (!f.fanTab) return;
+  const float c = n / 2.0f;
+  for (int y = 0; y < n; y++)
+    for (int x = 0; x < n; x++) {
+      const float dx = x + 0.5f - c, dy = y + 0.5f - c;
+      f.fanTab[(y * n + x) * 2] = sqrtf(dx * dx + dy * dy);
+      f.fanTab[(y * n + x) * 2 + 1] = atan2f(dy, dx);
+    }
+}
+
+void fanPaint(PrnFx& f) {
+  const int n = f.fanN;
+  const float R = n / 2.0f - 0.5f, hub = R * 0.22f, third = 2.0944f;
+  const uint8_t cb = f.fanRgb & 0xFF, cg = (f.fanRgb >> 8) & 0xFF, cr = (f.fanRgb >> 16) & 0xFF;
+  for (int y = 0; y < n; y++) {
+    uint8_t* p = f.fbuf->data + y * f.fbuf->header.stride;
+    for (int x = 0; x < n; x++, p += 4) {
+      const float r = f.fanTab[(y * n + x) * 2], th = f.fanTab[(y * n + x) * 2 + 1];
+      float cov = clamp1(hub + 0.5f - r);
+      if (r > hub - 1 && r < R + 0.5f) {
+        const float k = r / R;
+        float a = fmodf(th - f.fanAngle - 0.7f * k, third);  // to the nearest blade's centre line
+        if (a < 0) a += third;
+        if (a > third / 2) a -= third;
+        float hw = R * (0.06f + 0.28f * k);
+        if (k > 0.72f) hw *= sqrtf(clamp1(1 - (k - 0.72f) * (k - 0.72f) / (0.28f * 0.28f)));
+        cov = LV_MAX(cov, clamp1(hw + 0.5f - fabsf(a) * r));
+      }
+      p[0] = cb;
+      p[1] = cg;
+      p[2] = cr;
+      p[3] = (uint8_t)(cov255(cov) * f.fanOpa / 255);
+    }
+  }
+}
+
+void prnFanFit(TileRt& r, int size) {
+  if (!r.pfx || !r.pfx->fan || size <= 0) return;
+  lv_obj_set_size(r.pfx->fan, size, size);
+  r.pfx->fanDirty = true;
+}
+
+void prnFanSet(TileRt& r, uint8_t pct, uint32_t rgb, lv_opa_t opa) {
+  PrnFx* f = r.pfx;
+  if (!f || !f->fan) return;
+  if (f->fanRgb != rgb || f->fanOpa != opa) f->fanDirty = true;
+  f->fanPct = pct > 100 ? 0 : pct;
+  f->fanRgb = rgb;
+  f->fanOpa = opa;
+}
+
+// Spins at the fan's speed (1.2 turns a second at 100 %), easing up and down;
+// still with the effects off. A frame every refresh while it turns: at 15 fps
+// the blades jumped about 17 degrees a frame (measured).
+bool fanTick(TileRt& r, PrnFx& f, uint32_t now, bool shown, bool on) {
+  setShown(f.fan, true);
+  const float dt = LV_MIN(0.1f, (now - f.lastMs) / 1000.0f);
+  f.lastMs = now;
+  const float goal = on && shown ? f.fanPct * 0.0754f : 0;
+  f.fanSpeed = shown && on ? f.fanSpeed + (goal - f.fanSpeed) * LV_MIN(1.0f, dt * 1.5f) : goal;
+  if (f.fanSpeed < 0.02f && goal == 0) f.fanSpeed = 0;
+  f.fanAngle = fmodf(f.fanAngle + f.fanSpeed * dt, 6.2832f);
+  if (!shown || !(f.fanDirty || f.fanSpeed > 0)) return false;
+  const int n = lv_obj_get_width(f.fan);
+  fanTables(f, n);
+  if (!f.fanTab || !fxBuf(f.fbuf, n, n)) return false;
+  fanPaint(f);
+  lv_obj_invalidate(f.fan);
+  f.fanDirty = false;
+  return true;
+}
+
+// --- Drying -------------------------------------------------------------------------------
+// Three heat waves rising, n x n, fading toward the top.
+void dryPaint(PrnFx& f, int n) {
+  const float amp = n * 0.07f, k = 6.2832f / (n * 0.6f), hw = LV_MAX(0.75f, n * 0.05f);
+  const float y0 = n * 0.08f, y1 = n * 0.92f;
+  const uint8_t cb = f.fanRgb & 0xFF, cg = (f.fanRgb >> 8) & 0xFF, cr = (f.fanRgb >> 16) & 0xFF;
+  for (int y = 0; y < n; y++) {
+    uint8_t* p = f.fbuf->data + y * f.fbuf->header.stride;
+    const float yy = y + 0.5f;
+    const float ends = clamp1(yy - y0) * clamp1(y1 - yy) * (0.3f + 0.7f * clamp1((yy - y0) / (y1 - y0)));
+    float xc[3], sc[3];
+    for (int i = 0; i < 3; i++) {
+      const float ph = k * yy + f.dryPhase + i * 0.5f;
+      const float slope = amp * k * cosf(ph);
+      xc[i] = n * (0.2f + 0.3f * i) + amp * sinf(ph);
+      sc[i] = 1 / sqrtf(1 + slope * slope);
+    }
+    for (int x = 0; x < n; x++, p += 4) {
+      float cov = 0;
+      for (int i = 0; i < 3; i++) cov = LV_MAX(cov, clamp1(hw + 0.5f - fabsf(x + 0.5f - xc[i]) * sc[i]));
+      p[0] = cb;
+      p[1] = cg;
+      p[2] = cr;
+      p[3] = (uint8_t)(cov255(cov * ends) * f.fanOpa / 255);
+    }
+  }
+}
+
+bool prnDrySet(TileRt& r, bool on, uint32_t rgb) {
+  PrnFx* f = r.pfx;
+  if (!f || !f->fan) return false;
+  if (f->dryOn != on || f->fanRgb != rgb) f->fanDirty = true;
+  f->dryOn = on;
+  f->fanRgb = rgb;
+  setShown(f->fan, on);
+  return on;
+}
+
+// Rises every refresh like the fan turns; still with the effects off.
+bool dryTick(PrnFx& f, uint32_t now, bool shown, bool on) {
+  const float dt = LV_MIN(0.1f, (now - f.lastMs) / 1000.0f);
+  f.lastMs = now;
+  if (!f.dryOn || !shown) return false;
+  if (on) f.dryPhase = fmodf(f.dryPhase + 4.4f * dt, 6.2832f);
+  else if (!f.fanDirty) return false;
+  const int n = lv_obj_get_width(f.fan);
+  if (!fxBuf(f.fbuf, n, n)) return false;
+  dryPaint(f, n);
+  lv_obj_invalidate(f.fan);
+  f.fanDirty = false;
+  return true;
+}
+
 // Steps every printer effect on the shown page; true when something was drawn.
 // Every other frame one temperature tile repaints, the tiles that need it take
 // turns (one heating tile gets about 15 fps, three about 5 each); the frames
@@ -793,9 +956,22 @@ bool prnFxTick(uint32_t now, bool lit) {
       const bool had = token;
       drew |= tempTick(r, f, now, shown, on, token, n % 2 == 0);
       if (had && !token) s_turn = i + 1;
-    } else drew |= filamentTick(r, f, now, shown, on, n % 2 == 1);
+    } else if (r.def->show == PS_FILAMENT) drew |= filamentTick(r, f, now, shown, on, n % 2 == 1);
   }
   s_on = on;
+  return drew;
+}
+
+// Fans and drying waves, every refresh; true when one was drawn.
+bool prnFanTick(uint32_t now, bool lit) {
+  const bool on = dispSettings.printerFx;
+  bool drew = false;
+  for (TileRt& r : s_tiles) {
+    if (r.def->type != TILE_PRINTER || !r.pfx || !r.pfx->fan) continue;
+    const bool shown = lit && r.page == sh.active && !r.off;
+    if (r.def->show == PS_FAN) drew |= fanTick(r, *r.pfx, now, shown, on);
+    else if (r.def->show == PS_AMS_CLIMATE) drew |= dryTick(*r.pfx, now, shown, on);
+  }
   return drew;
 }
 

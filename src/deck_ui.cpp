@@ -1231,6 +1231,13 @@ void printerSync() {
     printerFreeHidden();
     if (!s_prnFree) return;
   }
+  // Auto AMS climate tiles take turns between drying units each minute.
+  static uint32_t s_prnMinute = 0;
+  if (millis() / 60000 != s_prnMinute) {
+    s_prnMinute = millis() / 60000;
+    for (TileRt& r : s_tiles)
+      if (r.def->type == TILE_PRINTER && r.def->show == PS_AMS_CLIMATE && !r.def->amsUnit) applyPrinterToTile(r);
+  }
   const uint32_t v = printersVersion();
   const bool graceOver = s_prnGraceAt && (int32_t)(millis() - s_prnGraceAt) >= 0;
   if (v == s_prnSeen && !graceOver) return;
@@ -2270,6 +2277,8 @@ String deckPrintersJson() {
     o["dual"] = s->dualNozzle;
     o["chamber"] = isfinite(s->chamber);
     o["ams"] = s->amsCount;
+    JsonArray slots = o["slots"].to<JsonArray>();  // per unit, for the printer page template
+    for (int u = 0; u < s->amsCount && u < PRN_AMS_UNITS; u++) slots.add(s->ams[u].slots);
   }
   heap_caps_free(s);
   String out;

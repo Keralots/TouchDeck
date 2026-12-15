@@ -15,7 +15,8 @@ enum Field : uint8_t {
   F_STATUS, F_STAGE, F_PROGRESS, F_REMAIN, F_LAYER, F_LAYERS, F_TASK, F_SPEED,
   F_NOZZLE, F_NOZZLE_T, F_LNOZ, F_LNOZ_T, F_RNOZ, F_RNOZ_T, F_BED, F_BED_T, F_CHAMBER,
   F_ONLINE, F_LIGHT, F_WEIGHT, F_SIDE, F_HMS, F_PERR, F_DOOR,
-  F_HUM, F_ATEMP, F_DRY, F_TRAY,  // per AMS unit
+  F_FAN_PART, F_FAN_AUX, F_FAN_CHAMBER, F_FAN_HB,  // PrinterFan order
+  F_HUM, F_ATEMP, F_DRY, F_DRY_TOTAL, F_DRY_TEMP, F_TRAY,  // per AMS unit
   F_EXT,
 };
 
@@ -37,11 +38,15 @@ const KeyField kPrinterKeys[] = {
     {"chamber_light", "light", F_LIGHT},        {"print_weight", "sensor", F_WEIGHT},
     {"active_nozzle", "sensor", F_SIDE},        {"hms", "binary_sensor", F_HMS},
     {"print_error", "binary_sensor", F_PERR},   {"door_open", "binary_sensor", F_DOOR},
+    {"cooling_fan_speed", "sensor", F_FAN_PART}, {"aux_fan_speed", "sensor", F_FAN_AUX},
+    {"chamber_fan_speed", "sensor", F_FAN_CHAMBER}, {"heatbreak_fan_speed", "sensor", F_FAN_HB},
 };
 const KeyField kAmsKeys[] = {
     {"humidity", "sensor", F_HUM},
     {"temperature", "sensor", F_ATEMP},
     {"remaining_drying_time", "sensor", F_DRY},
+    {"drying_duration", "sensor", F_DRY_TOTAL},
+    {"drying_temperature", "sensor", F_DRY_TEMP},
 };
 
 // pybambu's CURRENT_STAGE_IDS, index = stg_cur.
@@ -105,6 +110,8 @@ struct Printer {
   // Fields the state has no room for.
   bool trayActive[PRN_AMS_UNITS][PRN_AMS_SLOTS] = {};
   bool extActive = false;
+  // Drying total per unit: drying_duration, else the longest time left seen.
+  uint16_t drySet[PRN_AMS_UNITS] = {}, dryLongest[PRN_AMS_UNITS] = {};
   bool online = false;
   float actTemp = NAN, actTarget = NAN;
   int8_t side = -1;  // active_nozzle entity, -1 = absent or unknown
@@ -158,6 +165,8 @@ void resetState(Printer& p) {
   }
   memset(p.trayActive, 0, sizeof(p.trayActive));
   p.extActive = false;
+  memset(p.drySet, 0, sizeof(p.drySet));
+  memset(p.dryLongest, 0, sizeof(p.dryLongest));
   p.online = false;
   p.actTemp = p.actTarget = NAN;
   p.side = -1;
@@ -296,7 +305,7 @@ void lookupDone(uint32_t tag, bool ok, const HaRegEntry* list, size_t count, con
       } else {
         continue;
       }
-      if (b.field == F_DRY) b.scale = 60;  // hours unless the unit says otherwise
+      if (b.field == F_DRY || b.field == F_DRY_TOTAL) b.scale = 60;  // hours unless the unit says otherwise
       binds[n++] = b;
     }
     heap_caps_free(p.binds);
@@ -489,7 +498,7 @@ void jobMap(Printer& p, JsonObjectConst a, bool full, JsonArrayConst removed) {
     s.mapCount = 0;
     for (JsonVariantConst e : m.as<JsonArrayConst>()) {
       const int unit = e["ams"] | -1, tray = e["tray"] | -1;
-      if (!((unit >= 0 && unit <= 3) || (unit >= 128 && unit <= 135)) || tray < 0 || tray >= PRN_AMS_SLOTS) continue;
+      if (!((unit >= 0 && unit <= 3) || unit == 32 || (unit >= 128 && unit <= 135)) || tray < 0 || tray >= PRN_AMS_SLOTS) continue;  // 32: AMS 3H
       if (s.mapCount < PRN_MAP_MAX) s.map[s.mapCount++] = (uint16_t)((unit << 8) | tray);
     }
     p.jobMap = s.mapCount > 0;  // [] = not known
@@ -515,7 +524,7 @@ void apply(Printer& p, Bind& b, JsonObjectConst ev, bool full) {
     a = ev["+"]["a"];
     removed = ev["-"]["a"];
   }
-  if (!a.isNull() && (b.field == F_REMAIN || b.field == F_DRY)) {
+  if (!a.isNull() && (b.field == F_REMAIN || b.field == F_DRY || b.field == F_DRY_TOTAL)) {
     const char* u = a["unit_of_measurement"] | "";
     if (!strcmp(u, "h")) b.scale = 60;
     else if (!strcmp(u, "min")) b.scale = 1;
@@ -587,7 +596,27 @@ void apply(Printer& p, Bind& b, JsonObjectConst ev, bool full) {
       break;
     case F_HUM: if (st) s.ams[b.unit].humidity = isfinite(v) && v >= 0 && v <= 100 ? (uint8_t)v : 255; break;
     case F_ATEMP: if (st) s.ams[b.unit].temp = v; break;
-    case F_DRY: if (st) s.ams[b.unit].dryRemainMin = isfinite(v) && v > 0 ? (uint16_t)lroundf(v * b.scale) : 0; break;
+    case F_DRY:
+    case F_DRY_TOTAL: {
+      if (!st) break;
+      PrinterAmsUnit& u = s.ams[b.unit];
+      const uint16_t m = isfinite(v) && v > 0 && v * b.scale < 65535 ? (uint16_t)lroundf(v * b.scale) : 0;
+      if (b.field == F_DRY_TOTAL) p.drySet[b.unit] = m;
+      else {
+        if (!m) p.dryLongest[b.unit] = 0;
+        else if (!u.dryRemainMin || m > p.dryLongest[b.unit]) p.dryLongest[b.unit] = m;
+        u.dryRemainMin = m;
+      }
+      u.dryTotalMin = printerDryTotal(u.dryRemainMin, p.drySet[b.unit], p.dryLongest[b.unit]);
+      break;
+    }
+    case F_DRY_TEMP: if (st) s.ams[b.unit].dryTemp = isfinite(v) && v > 0 && v < 256 ? (uint8_t)lroundf(v) : 0; break;
+    case F_FAN_PART:
+    case F_FAN_AUX:
+    case F_FAN_CHAMBER:
+    case F_FAN_HB:
+      if (st) s.fan[b.field - F_FAN_PART] = isfinite(v) ? (uint8_t)constrain(lroundf(v), 0L, 100L) : PRN_FAN_NONE;
+      break;
     case F_TRAY:
       applyTray(s.ams[b.unit].tray[b.slot], p.trayActive[b.unit][b.slot], st, a);
       activeTray(p);
