@@ -71,10 +71,9 @@
   sec.innerHTML = `<div class="page-header"><h1 class="page-h1">Pages &amp; tiles</h1><p class="page-lede">What the deck shows. Changes apply on Save without a restart.</p></div>
 <div class="note hidden" id="dkHaNote"><span class="note-k">Setup</span><span>Home Assistant is not connected. <a href="#" data-page="ha">Set it up</a> to add its lights, switches and sensors.</span></div>
 <div class="card" id="dkPrnCard"><div class="card-head"><h2 class="card-title">Printers</h2><span class="tag" id="dkPrnTag">Bambu Lab</span></div>
-<p class="field-hint">Source Printer LAN talks to the printer directly (no LAN mode needed): give its IP, serial and access code, stored only on the device. Source Home Assistant reads a printer already added to the Bambu Lab integration (ha-bambulab) - nothing else to enter. With a plug (an HA switch), the printer's pages show only while the plug is on. Printers and pages apply on "Save to device" below; Save serial and code applies at once.</p>
+<p class="field-hint">Source Printer LAN talks to the printer directly (no LAN mode needed): give its IP, serial and access code, stored only on the device. Source Home Assistant reads a printer already added to the Bambu Lab integration (ha-bambulab) - nothing else to enter. With a plug (an HA switch), the printer's pages show only while the plug is on. The save bar at the bottom stores the printers, their serial and code and the settings below.</p>
 <div id="dkPrnBody">
-<div id="dkPrn"></div><div class="dk-row"><button type="button" class="btn" id="dkPrnAdd">+ Add printer</button></div></div>
-<div class="dk-save"><span class="dk-msg" id="dkPrnMsg">No changes</span><button type="button" class="btn btn-accent" id="dkPrnSave">Save to device</button></div></div>
+<div id="dkPrn"></div><div class="dk-row"><button type="button" class="btn" id="dkPrnAdd">+ Add printer</button></div></div></div>
 <div class="card" id="dkPagesCard"><div class="card-head"><h2 class="card-title">Editor</h2></div>
 <div class="dk-tabs" id="dkTabs"></div><div id="dkPage"><p class="dk-empty">Loading, please wait...</p></div>
 <div class="dk-save"><span class="dk-msg" id="dkMsg">No changes</span><button type="button" class="btn btn-accent" id="dkSave">Save to device</button></div></div>
@@ -154,6 +153,8 @@
     lock: "#9DB8FF",
     cover: "#9DB8FF",
   };
+  /* Serial and code typed per printer object, until the Printers save bar stores them. */
+  const prnSec = new WeakMap();
   let deck = null,
     headerOn = true /* the top bar, set on the General page */,
     cur = 0,
@@ -1119,18 +1120,17 @@
               .join("") +
             (ha
               ? ""
-              : '<div class="field"><label class="field-label">Serial</label><input type="text" id="dkPrS' +
+              : '<div class="field"><label class="field-label">Serial</label><input type="text" data-prsec="' +
                 i +
-                '" placeholder="' +
+                '" data-prsk="s" placeholder="' +
                 (s.secret ? "saved - leave empty to keep" : "printer serial number") +
                 '" autocomplete="off" spellcheck="false"></div>' +
-                '<div class="field"><label class="field-label">Access code</label><input type="password" id="dkPrC' +
+                '<div class="field"><label class="field-label">Access code</label><input type="password" data-prsec="' +
                 i +
-                '" placeholder="' +
+                '" data-prsk="c" placeholder="' +
                 (s.secret ? "saved - leave empty to keep" : "LAN access code") +
                 '" autocomplete="off"></div>') +
             '<div class="field wide"><div class="dk-row">' +
-            (ha ? "" : '<button type="button" class="btn" data-prs="' + i + '">Save serial and code</button>') +
             '<button type="button" class="btn" data-prp="' +
             i +
             '">Create printer page</button><button type="button" class="btn btn-danger" data-prx="' +
@@ -1198,20 +1198,18 @@
           loadHaPrinters();
         }),
     );
-    el.querySelectorAll("[data-prs]").forEach(
-      (b) =>
-        (b.onclick = async () => {
-          if (dirty) {
-            /* The device must know the printer before its serial and code apply. */
-            if (!(await saveDeck())) return;
-          }
-          try {
-            await storeSecrets();
-          } catch (e) {
-            alert(e.message);
-          }
-        }),
-    );
+    /* Typed serial and code live in prnSec: the status poll rebuilds this list every 3 s. */
+    el.querySelectorAll("[data-prsec]").forEach((x) => {
+      const d = ps[+x.dataset.prsec],
+        k = x.dataset.prsk;
+      x.value = (prnSec.get(d) || {})[k] || "";
+      x.oninput = () => {
+        const v = prnSec.get(d) || {};
+        v[k] = x.value.trim();
+        prnSec.set(d, v);
+        if (window.snSaveBarUpdate) window.snSaveBarUpdate();
+      };
+    });
     el.querySelectorAll("[data-prp]").forEach(
       (b) =>
         (b.onclick = () => {
@@ -2401,7 +2399,8 @@
   };
   function setDirty(v) {
     dirty = v;
-    $("dkMsg").textContent = $("dkPrnMsg").textContent = v ? "Unsaved changes" : "Saved";
+    $("dkMsg").textContent = v ? "Unsaved changes" : "Saved";
+    if (window.snSaveBarUpdate) window.snSaveBarUpdate();
   }
   /* Printers off (General page, window.snPrn from portal.js): printer pages and
    tiles stay in deck.json but are left out here, as the firmware does. */
@@ -5931,7 +5930,7 @@
       deck.pages.filter((p) => p.type !== "metrics").map((p, i) => ({ id: p.id || "page" + (i + 1), name: p.name })),
     );
 
-  /* save; the Printers page has its own button for the same deck */
+  /* save; the Printers page saves the same deck from its save bar */
   async function saveDeck() {
     try {
       await api("/api/deck", {
@@ -5947,55 +5946,79 @@
       return false;
     }
   }
-  /* Serial and code typed on the Printers page are stored by any of its save buttons:
-   they are easy to type and then save with the wrong one. Empty fields keep what is stored. */
+  /* Typed serial and code of LAN printers; empty fields keep what is stored. */
+  const typedSecrets = () =>
+    (deck && deck.printers ? deck.printers : []).filter((d) => {
+      const v = prnSec.get(d);
+      return d.source !== "ha" && v && (v.s || v.c);
+    });
   async function storeSecrets() {
-    const ps = deck.printers || [];
-    let n = 0;
-    for (let i = 0; i < ps.length; i++) {
-      const s = $("dkPrS" + i),
-        c = $("dkPrC" + i);
-      if (!s || !c || (!s.value.trim() && !c.value.trim())) continue;
-      const q = new URLSearchParams();
-      q.set("id", ps[i].id);
-      q.set("serial", s.value.trim());
-      q.set("code", c.value.trim());
+    const ps = typedSecrets();
+    for (const d of ps) {
+      const v = prnSec.get(d),
+        q = new URLSearchParams();
+      q.set("id", d.id);
+      q.set("serial", v.s || "");
+      q.set("code", v.c || "");
       await api("/api/printers/secret", { method: "POST", body: q });
-      s.value = "";
-      c.value = "";
-      n++;
+      prnSec.delete(d);
     }
-    if (n) printersStatus();
-    return n;
+    if (ps.length) {
+      renderPrinters();
+      printersStatus();
+    }
   }
   $("dkSave").onclick = saveDeck;
-  $("dkPrnSave").onclick = async () => {
-    if (!dirty || (await saveDeck())) {
+  /* The Printers page's save bar (portal.js) also stores the printer list and typed secrets. */
+  window.snPageSave = window.snPageSave || {};
+  window.snPageSave.printers = {
+    dirty: () => dirty || typedSecrets().length > 0,
+    async save() {
+      /* The device must know the printer before its serial and code apply. */
+      if (dirty && !(await saveDeck())) return false;
       try {
         await storeSecrets();
+        return true;
       } catch (e) {
         alert("Serial and code not saved: " + e.message);
+        return false;
       }
-    }
+    },
+    async revert() {
+      if (dirty) await loadDeck();
+      else
+        (deck && deck.printers ? deck.printers : []).forEach((d) => prnSec.delete(d));
+      renderPrinters();
+      if (window.snSaveBarUpdate) window.snSaveBarUpdate();
+    },
   };
-  /* The page's own save bar ("Save printer settings") stores typed secrets too. */
-  const saveBar = document.getElementById("saveBtn");
-  if (saveBar)
-    saveBar.addEventListener("click", async () => {
-      const page = document.querySelector(".page.active");
-      if (!page || page.dataset.page !== "printers") return;
-      try {
-        await storeSecrets();
-      } catch (e) {
-        alert("Serial and code not saved: " + e.message);
-      }
-    });
   window.addEventListener("beforeunload", (e) => {
-    if (dirty) {
+    if (dirty || typedSecrets().length) {
       e.preventDefault();
       e.returnValue = "";
     }
   });
+  function useDeck(r) {
+    deck = r.deck;
+    deck.pages = deck.pages.filter((p) => p.type !== "metrics");
+    headerOn = r.header !== false;
+  }
+  /* Revert on the Printers page: the deck as stored, so unsaved editor changes go too. */
+  async function loadDeck() {
+    try {
+      useDeck(await api("/api/deck"));
+    } catch (e) {
+      alert("Not reloaded: " + e.message);
+      return;
+    }
+    sel = more = -1;
+    moreFrame = null;
+    msel.clear();
+    cur = Math.max(0, Math.min(cur, pages().length - 1));
+    setDirty(false);
+    render();
+    pagesSync();
+  }
 
   $("dkPrnAdd").onclick = () => {
     deck.printers = deck.printers || [];
@@ -6020,9 +6043,7 @@
     try {
       const [r] = await Promise.all([api("/api/deck"), loadPc()]);
       ori = ori || "landscape";
-      deck = r.deck;
-      deck.pages = deck.pages.filter((p) => p.type !== "metrics");
-      headerOn = r.header !== false;
+      useDeck(r);
       render();
       pagesSync();
     } catch (e) {

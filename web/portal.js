@@ -84,14 +84,23 @@
     const page = document.querySelector(".page.active");
     return page ? page.querySelector(".portal-form") : null;
   }
+  /* State a page keeps outside its form, saved by the same bar: window.snPageSave[page] =
+     { dirty(), save(), revert() }, set by deck.js for the Printers page. */
+  function pageExtra() {
+    const page = document.querySelector(".page.active");
+    return (page && window.snPageSave && window.snPageSave[page.dataset.page]) || null;
+  }
   function updateSaveBar() {
     const f = activeForm();
     $("saveBar").classList.toggle("hidden", !f);
     if (!f) return;
+    const x = pageExtra(),
+      d = dirty || !!(x && x.dirty());
     $("saveBtnText").textContent = f.dataset.saveLabel || "Save settings";
-    $("saveMeta").classList.toggle("clean", !dirty);
-    $("saveMeta").querySelector(".txt").textContent = dirty ? "Unsaved changes" : "All saved";
+    $("saveMeta").classList.toggle("clean", !d);
+    $("saveMeta").querySelector(".txt").textContent = d ? "Unsaved changes" : "All saved";
   }
+  window.snSaveBarUpdate = updateSaveBar;
   async function showPage(name) {
     const current = document.querySelector(".page.active")?.dataset.page;
     if (current === name) {
@@ -1026,8 +1035,16 @@
   async function saveActive() {
     const f = activeForm();
     if (!f) return false;
+    const x = pageExtra(),
+      xDirty = !!(x && x.dirty());
     try {
       $("saveBtn").disabled = true;
+      if (xDirty && !(await x.save())) return false;
+      if (xDirty && !dirty) {
+        updateSaveBar();
+        showToast("Settings saved", false);
+        return true;
+      }
       const data = await getJson(f.dataset.endpoint, {
         method: "POST",
         body: new URLSearchParams(new FormData(f)),
@@ -1051,7 +1068,11 @@
     }
   }
   $("saveBtn").addEventListener("click", saveActive);
-  $("revertBtn").addEventListener("click", loadConfig);
+  $("revertBtn").addEventListener("click", async () => {
+    const x = pageExtra();
+    if (x) await x.revert();
+    await loadConfig();
+  });
   $("pinRemove").addEventListener("change", (e) => $("pinNewFields").classList.toggle("hidden", e.target.checked));
   $("signOut").addEventListener("click", async () => {
     try {
