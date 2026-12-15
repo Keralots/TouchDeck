@@ -15,7 +15,7 @@ namespace {
 constexpr size_t JPG_CAP = 512 * 1024;      // largest JPEG one frame may be: battery-cam cached stills measured up to ~330 KB, and a truncated JPEG decodes as partial garbage (HA ffmpeg frames run ~25 KB)
 constexpr uint32_t GAP_MS = 30000;          // quiet live connection is idle not dead: battery cams stream in slow bursts (#24)
 constexpr uint32_t FIRST_GRACE_MS = 30000;  // only for connections that delivered a jpeg part and then stalled mid-stream (#24)
-constexpr uint32_t NO_BYTES_MS = 8000;      // 200 but no body bytes this long after the GET: frameless, abort (#24)
+constexpr uint32_t NO_BYTES_MS = 15000;     // 200 but no body bytes this long after the GET: frameless, abort (#24). An HA ffmpeg camera behind an RTSP bridge needs ~10 s to the first byte (spawn + probe, measured 9.7 s); 8 s killed every stream attempt just before it landed.
 constexpr uint32_t NO_JPEG_MS = 15000;      // bytes flow but no image/jpeg part this long: frameless, abort (#24)
 constexpr uint32_t BACKOFF_MAX_MS = 30000;  // reconnect waits 1, 2, 4 ... up to here
 
