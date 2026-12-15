@@ -565,6 +565,12 @@ a {
   margin: 0 0 8px;
   color: var(--dim);
 }
+.field-off {
+  opacity: 0.45;
+}
+.field-off select {
+  cursor: not-allowed;
+}
 .field-hint {
   color: var(--dim);
   font-size: 12px;

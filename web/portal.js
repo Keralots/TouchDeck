@@ -364,6 +364,14 @@
     $("thsFields").classList.toggle("hidden", !$("thsEnabled").checked);
   }
   $("thsEnabled").addEventListener("change", updateThsFields);
+  /* Page turns only matter while follow is on: greyed, not hidden, so the card keeps its layout.
+     A disabled select is not posted and the device keeps its stored value. */
+  function updatePrnFollow() {
+    const on = $("prnFollow").checked;
+    $("prnFollowTurn").disabled = !on;
+    $("prnFollowTurn").closest(".field").classList.toggle("field-off", !on);
+  }
+  $("prnFollow").addEventListener("change", updatePrnFollow);
   $("hapticTest").addEventListener("click", async () => {
     const fd = new URLSearchParams();
     ["hapticPin", "hapticStrength", "hapticMs"].forEach((id) => fd.append(id, $(id).value));
@@ -912,6 +920,7 @@
       setCheck("prnErrorWake", pr.errorWake !== false);
       setCheck("prnFollow", !!pr.follow);
       setVal("prnFollowTurn", String(pr.followTurn || 0));
+      updatePrnFollow();
       setCheck("prnCool", pr.coolAlert !== false);
       setVal("prnCoolTemp", pr.coolTemp || 35);
       setVal("prnKwhPrice", pr.kwhPrice ? String(pr.kwhPrice) : "");
