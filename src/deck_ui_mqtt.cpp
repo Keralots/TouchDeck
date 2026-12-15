@@ -71,6 +71,8 @@ void mqttUiSnapshot(MqttSnapshot& out) {
     out.state[MQ_TEMP] = String(thsTempC(), 1);
     out.state[MQ_HUM] = String(thsHum(), 0);
   }
+  out.speaker = audioSettings.enabled;
+  out.state[MQ_VOLUME] = String(audioSettings.volume);
 }
 
 void mqttUiCommand(MqttObject object, const String& payload) {
@@ -106,6 +108,19 @@ void mqttUiCommand(MqttObject object, const String& payload) {
     }
     deckPresenceWake();
     deckToastShow(messageText(payload).c_str(), 6000);
+  } else if (object == MQ_VOLUME) {
+    // The Hardware page's volume, so it is saved like the quick panel slider.
+    // Home Assistant may send "37" or "37.0".
+    const char* p = payload.c_str();
+    char* end = nullptr;
+    const long v = strtol(p, &end, 10);
+    if (end == p || !isdigit((unsigned char)*p)) return;
+    if (*end == '.' && end[1] == '0')
+      for (end++; *end == '0'; end++) {}
+    if (end != p + payload.length() || v > 100 || !audioSettings.enabled || v == audioSettings.volume) return;
+    audioSettings.volume = (uint8_t)v;
+    qpSyncValues();
+    saveSettings();
   } else if (object == MQ_SCREEN || object == MQ_LED) {
     JsonDocument doc(psramJson());
     if (deserializeJson(doc, payload) || !doc.is<JsonObject>()) return;

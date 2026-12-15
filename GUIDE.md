@@ -183,6 +183,7 @@ On the **Home Assistant** page, enable **Connect to an MQTT broker**, enter its 
 - **RSSI (sensor):** WiFi signal strength in dBm, every 60 seconds.
 - **IP (sensor):** the current IP address, updated on change.
 - **Restart (button):** restart the deck after about half a second.
+- **Volume (number):** the speaker volume, 0 to 100, the same value as on the Hardware page; only while the speaker is on.
 - **Temperature (sensor):** air temperature in °C with one decimal, every 30 s; only when the optional temperature/humidity sensor is enabled. See [Temperature and humidity](#temperature-and-humidity).
 - **Humidity (sensor):** relative humidity in % as an integer, every 30 s; only when the optional temperature/humidity sensor is enabled. See [Temperature and humidity](#temperature-and-humidity).
 
