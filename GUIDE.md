@@ -406,7 +406,7 @@ The portal keeps `rows` when a tile is edited but has no editor for them yet; ad
 
 ## Camera streams
 
-A tile bound to a Home Assistant `camera.*` entity becomes a camera tile: it keeps the latest still on the tile, and a tap opens a full-screen live view. Camera tiles stream through Home Assistant's camera proxy (`/api/camera_proxy_stream/<entity>`) with the stored access token; HA converts any source format (RTSP, ONVIF and others) into MJPEG (`multipart/x-mixed-replace`), so the deck only ever receives JPEG/MJPEG over plain http, like every other request it makes.
+A tile bound to a Home Assistant `camera.*` entity becomes a camera tile: it keeps the latest still on the tile, and a tap opens a full-screen live view. Camera tiles stream through Home Assistant's camera proxy (`/api/camera_proxy_stream/<entity>`) with the stored access token, so the deck only ever receives JPEG/MJPEG (`multipart/x-mixed-replace`) over plain http, like every other request it makes. See "Getting the camera into Home Assistant" below for the entity setup verified to serve real MJPEG there.
 
 Add an **action** tile with a `camera.*` entity; its tap defaults to "Open its card". Under **Camera**:
 
@@ -417,7 +417,23 @@ The live card decodes frames scaled down to the panel size, so a big sensor cost
 
 Battery cameras (Eufy and similar) may refuse live streams to protect their charge: Home Assistant's proxy answers but never delivers a picture part. The deck then falls back on its own to "Stills mode", refreshing the latest picture every few seconds, with updates arriving when motion or a doorbell wakes the camera. Raise such a camera's tile snapshot interval to cut log noise; the fetch itself is cheap when the bridge serves from cache.
 
-For smooth video on mains-powered cameras, expose the source through [go2rtc](https://github.com/AlexxIT/go2rtc) or an ffmpeg-backed generic camera entity so Home Assistant's proxy_stream carries real MJPEG; no deck-side setting exists or is needed.
+### Getting the camera into Home Assistant
+
+The deck is verified end to end against entities from Home Assistant's **ffmpeg camera platform**, whose proxy endpoints stream real MJPEG. Add the camera in `configuration.yaml` and reload (or restart) Home Assistant:
+
+```yaml
+camera:
+  - platform: ffmpeg
+    name: Front Door
+    input: rtsp://192.168.1.10:554/stream1
+    extra_arguments: "-vf scale=640:-2 -q:v 6"
+```
+
+- `extra_arguments` is one string, not a list.
+- Keep the scaled width at 640 or above: small JPEGs can be rejected as too small for the full-screen card.
+- The first picture takes a few seconds: Home Assistant starts an ffmpeg for each new connection, and the deck waits up to 15 seconds before it gives the stream a first try. After that the video is continuous.
+- `input` can be any RTSP source. Cameras without RTSP need a bridge that speaks RTSP first, such as [go2rtc](https://github.com/AlexxIT/go2rtc) or [Neolink](https://github.com/QuantumEntangledAndy/neolink) for Reolink cameras that only expose their proprietary protocol.
+- Other camera integrations may serve the proxy endpoints too, but they are untested with the deck: if a live card stays in Stills mode, an ffmpeg-platform entity is the known-good route.
 
 From an automation over MQTT: send a notification with a `camera` field (the tile's id or its `camera.*` entity) to `touchdeck/<id>/message/set`: it wakes the deck and pops that camera's live card in place of the banner, closing when the notice times out or is dismissed - a doorbell that shows who rang:
 
