@@ -24,6 +24,10 @@
 #include "deck_mqtt.h"
 #include "deck_daily.h"
 #include "deck_sd.h"
+#include "board.h"
+#if defined(BOARD_WIFI_ESP_HOSTED)
+#include "hosted_core.h"
+#endif
 
 // Loop-task watchdog: an indefinite block in loop() panics after
 // WDT_TIMEOUT_S with a backtrace and reboots (/api/status then reports
@@ -45,6 +49,9 @@ void setup() {
   crashLogBegin();
   // The core keeps mallocs up to 4 KB internal; 128 B doubles free internal RAM.
   heap_caps_malloc_extmem_enable(128);
+#if defined(BOARD_WIFI_ESP_HOSTED)
+  hostedMemoryBegin();
+#endif
 
   loadSettings();
   pinInit();
