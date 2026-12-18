@@ -368,14 +368,30 @@
     $("thsFields").classList.toggle("hidden", !$("thsEnabled").checked);
   }
   $("thsEnabled").addEventListener("change", updateThsFields);
-  /* Page turns only matter while follow is on: greyed, not hidden, so the card keeps its layout.
-     A disabled select is not posted and the device keeps its stored value. */
+  /* These only matter while follow is on: greyed, not hidden, so the card keeps its layout.
+     A disabled field is not posted and the device keeps its stored value. */
   function updatePrnFollow() {
     const on = $("prnFollow").checked;
-    $("prnFollowTurn").disabled = !on;
-    $("prnFollowTurn").closest(".field").classList.toggle("field-off", !on);
+    const use = (id, v) => {
+      $(id).disabled = !v;
+      $(id).closest(".field").classList.toggle("field-off", !v);
+    };
+    use("prnFollowTurn", on);
+    use("prnBack", on);
+    use("prnBackMin", on && $("prnBack").value === "min");
   }
   $("prnFollow").addEventListener("change", updatePrnFollow);
+  $("prnBack").addEventListener("change", updatePrnFollow);
+  /* The device takes whole numbers in range: show what it will store. */
+  [
+    ["prnFollowTurn", 5, 600, true],
+    ["prnBackMin", 1, 240, false],
+  ].forEach(([id, min, max, zero]) =>
+    $(id).addEventListener("change", (e) => {
+      const n = Math.round(+e.target.value) || 0;
+      e.target.value = zero && n <= 0 ? 0 : Math.max(min, Math.min(max, n));
+    }),
+  );
   $("hapticTest").addEventListener("click", async () => {
     const fd = new URLSearchParams();
     ["hapticPin", "hapticStrength", "hapticMs"].forEach((id) => fd.append(id, $(id).value));
@@ -925,6 +941,8 @@
       setCheck("prnErrorWake", pr.errorWake !== false);
       setCheck("prnFollow", !!pr.follow);
       setVal("prnFollowTurn", String(pr.followTurn || 0));
+      setVal("prnBack", pr.followBack ? "min" : "cool");
+      setVal("prnBackMin", String(pr.followBack || 5));
       updatePrnFollow();
       setCheck("prnCool", pr.coolAlert !== false);
       setVal("prnCoolTemp", pr.coolTemp || 35);

@@ -34,7 +34,8 @@ struct PrnTrack {
   String id;
   bool seen = false, job = false, cool = false, loaded = false;
   bool startLive = false;  // this session saw the job start (its name may follow the state)
-  bool follow = false;     // its print start showed the printer page (printerSettings.follow)
+  bool follow = false;     // its print shows the printer page (printerSettings.follow)
+  uint32_t goMs = 0;       // follow: when the slide to its page was asked for, 0 = done
   uint32_t endMs = 0;      // follow: when the job ended, 0 = still running
   uint32_t cooledMs = 0;   // follow: when the bed was cool after the job, 0 = not yet
   uint32_t jobMs = 0;      // last time a job was seen, 0 = none since boot
@@ -43,6 +44,12 @@ struct PrnTrack {
   uint8_t nAnnounced = 0;
 };
 PrnTrack s_track[MAX_PRINTERS];
+
+// A timestamp that is never 0 (= unset) and never ahead of millis().
+uint32_t prnStamp() {
+  const uint32_t ms = millis();
+  return ms ? ms : UINT32_MAX;
+}
 String s_prnToast;  // waits for the photo frame to end
 
 const PrnTrack* prnTrack(const String& id) {
@@ -1650,18 +1657,38 @@ String prnPageId(const String& id) {
 String s_followFrom;  // the page shown before the first followed print start
 constexpr uint32_t FOLLOW_BACK_MS = 60000;
 constexpr uint32_t FOLLOW_MAX_MS = 30 * 60000;  // back even if the bed never gets that cool
+constexpr uint32_t FOLLOW_GO_MS = 30000;  // a page shown only while printing appears after the start
+constexpr uint32_t FOLLOW_TOUCH_MS = 15000;  // a touch holds the page at least this long
 
+// Has a page in the config, shown now or not.
+bool prnHasPage(const String& id) {
+  for (const PageDef& pd : s_cfg.pages)
+    if (pd.printer == id) return true;
+  return false;
+}
+
+bool prnOnline(const String& id) {
+  const PrinterState* s = printerFor(id);
+  return s && s->link == PRN_ONLINE;
+}
+
+// printerFollowTick slides to the page once it is there.
 void prnFollowStart(PrnTrack& t) {
-  t.endMs = t.cooledMs = 0;
-  if (!printerSettings.follow) return;
-  const String to = prnPageId(t.id), cur = activePageId();
-  if (!to.length()) return;
+  t.endMs = t.cooledMs = t.goMs = 0;
+  if (!printerSettings.follow || !prnHasPage(t.id)) return;
   prnWake();
-  bool other = false;
-  for (const PrnTrack& o : s_track) other |= &o != &t && o.follow;
-  if (!other) s_followFrom = cur;  // also when already shown: a second printer's end comes back here
+  bool held = t.follow;  // its last print is still shown: the way back stays
+  for (const PrnTrack& o : s_track) held |= &o != &t && o.follow && (o.goMs || prnPageId(o.id).length());
+  if (!held) s_followFrom = activePageId();  // also when already shown: a second printer's end comes back here
   t.follow = true;
-  if (to != cur) autoNavTo(to);
+  t.goMs = prnStamp();
+}
+
+// The followed print is over and its page was up long enough.
+bool prnFollowOver(const PrnTrack& t, uint32_t now) {
+  if (!t.endMs) return false;
+  if (printerSettings.followBackMin) return now - t.endMs >= printerSettings.followBackMin * 60000UL;
+  return (t.cooledMs && now - t.cooledMs >= FOLLOW_BACK_MS) || now - t.endMs >= FOLLOW_MAX_MS;
 }
 
 bool printerFollowHolds(const String& pageId) {
@@ -1671,34 +1698,58 @@ bool printerFollowHolds(const String& pageId) {
 }
 
 // A followed print goes back a minute after its bed cooled (30 min after the
-// job at the latest), unless the user left the printer page; to a printer
-// still printing first.
+// job at the latest), or to the home page followBackMin after the job, unless
+// the user left the printer page; to a printer still printing first.
 void printerFollowTick() {
+  if (!printerSettings.follow) {
+    for (PrnTrack& t : s_track) {
+      t.follow = false;
+      t.goMs = 0;
+    }
+    s_followFrom = "";
+    return;
+  }
   bool any = false;
+  // Follow switched on, or the page made, with the print already running.
+  for (PrnTrack& t : s_track)
+    if (t.job && !t.follow && prnOnline(t.id)) prnFollowStart(t);
   const uint32_t now = millis();
   for (PrnTrack& t : s_track) {
     if (!t.follow) continue;
     const String pid = prnPageId(t.id);
-    const bool back = (t.cooledMs && now - t.cooledMs >= FOLLOW_BACK_MS) || (t.endMs && now - t.endMs >= FOLLOW_MAX_MS);
-    if (printerSettings.follow && pid.length() && !back) {
+    if (t.goMs && (pid.length() || now - t.goMs >= FOLLOW_GO_MS)) {
+      t.goMs = 0;
+      if (pid.length() && pid != activePageId()) autoNavTo(pid);
+    }
+    // The page goes while its printer is offline: the job is still followed when it returns.
+    const bool page = pid.length() || (t.job && prnHasPage(t.id));
+    if (page && !prnFollowOver(t, now)) {
       any = true;
       continue;
     }
     t.follow = false;
+    t.goMs = 0;
     if (!pid.length() || activePageId() != pid) continue;
     String to = s_followFrom;
+    if (printerSettings.followBackMin) {
+      const int home = homePage();
+      to = home < s_count && s_pages[home].def ? s_pages[home].def->id : String();
+    }
+    bool printing = false;
     for (const PrnTrack& o : s_track) {
-      const String op = o.follow && !o.endMs ? prnPageId(o.id) : String();
-      if (op.length()) {
-        to = op;
-        break;
-      }
+      if (printing || !o.follow) continue;
+      // Timed: one that finished too gets the rest of its time.
+      if (o.endMs ? !printerSettings.followBackMin || prnFollowOver(o, now) : !prnOnline(o.id)) continue;
+      const String op = prnPageId(o.id);
+      if (!op.length()) continue;
+      to = op;
+      printing = !o.endMs;
     }
     if (to != pid && pageIndexOf(to) >= 0) autoNavTo(to);
   }
   if (!any) s_followFrom = "";
   // Several printers printing: their pages take turns (printerSettings.followTurnS) while
-  // one of them is shown, holding a full turn after a touch.
+  // one of them is shown, holding a full turn (FOLLOW_TOUCH_MS at least) after a touch.
   static String s_turnPage;
   static uint32_t s_turnMs = 0;
   const String cur = activePageId();
@@ -1707,8 +1758,8 @@ void printerFollowTick() {
     s_turnMs = now;
   }
   const uint32_t turn = printerSettings.followTurnS * 1000UL;
-  if (!turn || !printerSettings.follow || autoNavPending() ||
-      now - s_turnMs < turn || now - touchLastActivity() < turn) return;
+  if (!turn || autoNavPending() ||
+      now - s_turnMs < turn || now - touchLastActivity() < max(turn, FOLLOW_TOUCH_MS)) return;
   String pages[MAX_PRINTERS];
   int n = 0, at = -1;
   bool stuck = false;  // the shown page is a followed print that went offline
@@ -1759,7 +1810,7 @@ void printerEvents() {
       prnEnergySave(t);
       t.startLive = t.seen;
       t.cool = false;
-      if (t.seen) prnFollowStart(t);
+      prnFollowStart(t);  // also a job found running after a restart
     } else if (job && t.startLive && t.energy.startHash != hash) {
       t.energy.startHash = hash;
       prnEnergySave(t);
@@ -1779,10 +1830,10 @@ void printerEvents() {
     }
     t.seen = true;
     t.job = job;
-    if (job) t.jobMs = millis() | 1;
-    if (t.follow && !job && !t.endMs) t.endMs = millis() | 1;
+    if (job) t.jobMs = prnStamp();
+    if (t.follow && !job && !t.endMs) t.endMs = prnStamp();
     if (t.follow && !job && !t.cooledMs && !(isfinite(s->bed) && s->bed > printerSettings.coolTemp))
-      t.cooledMs = millis() | 1;
+      t.cooledMs = prnStamp();
     if (t.cool && (!printerSettings.coolAlert || job)) t.cool = false;
     if (t.cool && isfinite(s->bed) && s->bed <= printerSettings.coolTemp) {
       t.cool = false;

@@ -114,12 +114,18 @@ struct PrinterSettings {
   bool errorWake = true;   // a new error wakes the deck and shows the printer page
   bool follow = false;     // a print start shows the printer page, back once the bed has cooled
   uint16_t followTurnS = 0;  // several printing: their pages take turns this often, 0 = stay on the last started
+  uint8_t followBackMin = 0; // after a print: home page this many minutes later, 0 = back once the bed has cooled
   bool coolAlert = true;   // after a print, say when the bed has cooled
   uint8_t coolTemp = 35;   // C
   float kwhPrice = 0;      // per kWh, 0 = energy without a cost
   char currency[8] = "";
 };
 constexpr uint8_t PRN_COOL_MIN = 20, PRN_COOL_MAX = 80;
+constexpr uint16_t PRN_TURN_MIN = 5, PRN_TURN_MAX = 600;  // s
+constexpr uint8_t PRN_BACK_MAX = 240;                     // min
+inline uint16_t printerTurnClamp(long s) {
+  return s <= 0 ? 0 : s < PRN_TURN_MIN ? PRN_TURN_MIN : s > PRN_TURN_MAX ? PRN_TURN_MAX : s;
+}
 
 // Vibration motor module on a GPIO (portal Hardware page); NVS scalars.
 struct HapticSettings {

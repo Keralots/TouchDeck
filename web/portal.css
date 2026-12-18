@@ -568,7 +568,8 @@ a {
 .field-off {
   opacity: 0.45;
 }
-.field-off select {
+.field-off select,
+.field-off input {
   cursor: not-allowed;
 }
 .field-hint {

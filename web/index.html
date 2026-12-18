@@ -261,23 +261,35 @@
                     ><span class="check-text"
                       ><strong>Show the printer page while it prints</strong
                       ><span class="ct-hint"
-                        >A print start wakes the deck and slides it to that printer's page. When the print is
-                        over, the deck goes back to the page it showed before, a minute after the bed is down
-                        to the bed cooled temperature below, or 30 minutes after the print at the latest. If
-                        you leave the printer page yourself, it stays where you are.</span
+                        >A print start, or a print already running, wakes the deck and slides it to that
+                        printer's page. If you leave the printer page yourself, it stays where you are.</span
                       ></span
                     ></label
                   >
                   <div class="grid-2">
                     <div class="field">
-                      <label class="field-label" for="prnFollowTurn">When several print</label>
-                      <select id="prnFollowTurn" name="prnFollowTurn" title="Their pages take turns while one of them is shown; a touch holds the page for one turn.">
-                        <option value="0">Stay on the last started</option>
-                        <option value="30">Take turns every 30 s</option>
-                        <option value="60">Take turns every minute</option>
-                        <option value="120">Take turns every 2 minutes</option>
-                        <option value="300">Take turns every 5 minutes</option>
+                      <label class="field-label" for="prnBack">After the print</label>
+                      <select id="prnBack" name="prnBack">
+                        <option value="cool">Go back once the bed has cooled</option>
+                        <option value="min">Go to the home page after a set time</option>
                       </select>
+                      <p class="field-hint" data-tip>
+                        Bed cooled: back to the page shown before, a minute after the bed is down to the bed
+                        cooled temperature below, or 30 minutes after the print at the latest. Set time: the
+                        finished print stays up that long. A printer still printing is shown first.
+                      </p>
+                    </div>
+                    <div class="field">
+                      <label class="field-label" for="prnBackMin">Show the finished print for (minutes)</label>
+                      <input type="number" id="prnBackMin" name="prnBackMin" min="1" max="240" step="1" value="5" />
+                    </div>
+                    <div class="field">
+                      <label class="field-label" for="prnFollowTurn">When several print, switch every (seconds)</label>
+                      <input type="number" id="prnFollowTurn" name="prnFollowTurn" min="0" max="600" step="1" value="0" />
+                      <p class="field-hint" data-tip>
+                        Their pages take turns while one of them is shown, 5 to 600 seconds each. 0 = stay on the
+                        last started. A touch holds the page for one turn, at least 15 seconds.
+                      </p>
                     </div>
                   </div>
                 </div>

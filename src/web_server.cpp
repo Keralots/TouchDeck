@@ -711,6 +711,7 @@ static void printerSettingsJson(JsonObject o) {
   o["errorWake"] = printerSettings.errorWake;
   o["follow"] = printerSettings.follow;
   o["followTurn"] = printerSettings.followTurnS;
+  o["followBack"] = printerSettings.followBackMin;
   o["coolAlert"] = printerSettings.coolAlert;
   o["coolTemp"] = printerSettings.coolTemp;
   o["kwhPrice"] = printerSettings.kwhPrice;
@@ -1132,7 +1133,10 @@ static void handleConfigImport() {
     READ_BOOL(prnIn, "errorsAll", nextPrn.errorsAll);
     READ_BOOL(prnIn, "errorWake", nextPrn.errorWake);
     READ_BOOL(prnIn, "follow", nextPrn.follow);
-    if (!prnIn["followTurn"].isNull()) READ_INT(prnIn, "followTurn", 0, 600, nextPrn.followTurnS, uint16_t);
+    if (!prnIn["followTurn"].isNull()) READ_INT(prnIn, "followTurn", 0, PRN_TURN_MAX, nextPrn.followTurnS, uint16_t);
+    nextPrn.followTurnS = printerTurnClamp(nextPrn.followTurnS);
+    if (!prnIn["followBack"].isNull())
+      READ_INT(prnIn, "followBack", 0, PRN_BACK_MAX, nextPrn.followBackMin, uint8_t);
     READ_BOOL(prnIn, "coolAlert", nextPrn.coolAlert);
     READ_INT(prnIn, "coolTemp", PRN_COOL_MIN, PRN_COOL_MAX, nextPrn.coolTemp, uint8_t);
     JsonVariantConst price = prnIn["kwhPrice"], cur = prnIn["currency"];
@@ -1988,7 +1992,11 @@ static void handleSavePrinters() {
   next.errorsAll = server.hasArg("prnErrorsAll");
   next.errorWake = server.hasArg("prnErrorWake");
   next.follow = server.hasArg("prnFollow");
-  next.followTurnS = (uint16_t)clampedArg("prnFollowTurn", next.followTurnS, 0, 600);
+  next.followTurnS = printerTurnClamp(clampedArg("prnFollowTurn", next.followTurnS, 0, PRN_TURN_MAX));
+  // Both are greyed, so not posted, while follow is off: the stored value stays.
+  if (server.arg("prnBack") == "cool") next.followBackMin = 0;
+  else if (server.arg("prnBack") == "min")
+    next.followBackMin = (uint8_t)clampedArg("prnBackMin", max<int>(next.followBackMin, 1), 1, PRN_BACK_MAX);
   next.coolAlert = server.hasArg("prnCool");
   next.coolTemp = (uint8_t)clampedArg("prnCoolTemp", next.coolTemp, PRN_COOL_MIN, PRN_COOL_MAX);
   if (!parsePrice(server.arg("prnKwhPrice"), next.kwhPrice)) {

@@ -347,7 +347,8 @@ void loadSettings() {
   printerSettings.errorsAll = prefs.getBool("perrall", false);
   printerSettings.errorWake = prefs.getBool("pwake", true);
   printerSettings.follow = prefs.getBool("pfollow", false);
-  printerSettings.followTurnS = min<uint16_t>(prefs.getUShort("pturn", 0), 600);
+  printerSettings.followTurnS = printerTurnClamp(prefs.getUShort("pturn", 0));
+  printerSettings.followBackMin = min<uint8_t>(prefs.getUChar("pback", 0), PRN_BACK_MAX);
   printerSettings.coolAlert = prefs.getBool("pcool", true);
   printerSettings.coolTemp = constrain(prefs.getUChar("pcoolt", 35), PRN_COOL_MIN, PRN_COOL_MAX);
   printerSettings.kwhPrice = prefs.isKey("pkwh") ? prefs.getFloat("pkwh", 0) : 0;  // getFloat logs a missing key
@@ -523,6 +524,7 @@ void saveSettings() {
   prefs.putBool("pwake", printerSettings.errorWake);
   prefs.putBool("pfollow", printerSettings.follow);
   prefs.putUShort("pturn", printerSettings.followTurnS);
+  prefs.putUChar("pback", printerSettings.followBackMin);
   prefs.putBool("pcool", printerSettings.coolAlert);
   prefs.putUChar("pcoolt", printerSettings.coolTemp);
   prefs.putFloat("pkwh", printerSettings.kwhPrice);
