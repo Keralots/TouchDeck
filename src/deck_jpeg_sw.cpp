@@ -65,9 +65,9 @@ JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const 
   return res;
 }
 
-bool jpegEncode(const uint8_t* rgb, int w, int h, int quality, JpegWriteFn write, void* ctx) {
+bool jpegEncode(const uint8_t* bgr, int w, int h, int quality, JpegWriteFn write, void* ctx) {
   Enc e = {write, ctx};
-  return fmt2jpg_cb((uint8_t*)rgb, (size_t)w * h * 3, w, h, PIXFORMAT_RGB888, quality, encOut, &e);
+  return fmt2jpg_cb((uint8_t*)bgr, (size_t)w * h * 3, w, h, PIXFORMAT_RGB888, quality, encOut, &e);
 }
 
 }  // namespace deck

@@ -28,15 +28,8 @@ struct JpegSink {
 // two where the decoder can).
 JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const JpegSink& sink);
 
-// The encoder takes RGB888 in B, G, R order when this is true.
-#if SOC_JPEG_CODEC_SUPPORTED
-constexpr bool JPEG_ENCODE_BGR = false;
-#else
-constexpr bool JPEG_ENCODE_BGR = true;
-#endif
-
-// Encode w x h RGB888 at quality 1..100 through `write`.
-bool jpegEncode(const uint8_t* rgb, int w, int h, int quality, JpegWriteFn write, void* ctx);
+// Encode w x h pixels, 3 bytes each in B, G, R order, at quality 1..100 through `write`.
+bool jpegEncode(const uint8_t* bgr, int w, int h, int quality, JpegWriteFn write, void* ctx);
 
 }  // namespace deck
 

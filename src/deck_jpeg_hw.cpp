@@ -13,7 +13,8 @@
 namespace deck {
 namespace {
 
-constexpr size_t MAX_FILE = 8 * 1024 * 1024;
+constexpr size_t CHUNK = 256 * 1024;
+constexpr int MAX_CHUNKS = 32;  // 8 MB
 constexpr int TIMEOUT_MS = 2000;
 constexpr int STRIP_ROWS = 16;
 
@@ -30,26 +31,50 @@ bool isProgressive(const uint8_t* p, size_t n) {
   return false;
 }
 
-// The whole stream into PSRAM; nullptr when it does not fit.
-uint8_t* readAll(JpegReadFn read, void* ctx, size_t& len) {
-  size_t cap = 256 * 1024;
-  len = 0;
-  uint8_t* buf = (uint8_t*)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
-  while (buf) {
-    if (len == cap) {
-      if (cap >= MAX_FILE) break;
-      uint8_t* more = (uint8_t*)heap_caps_realloc(buf, cap * 2, MALLOC_CAP_SPIRAM);
-      if (!more) break;
-      buf = more;
-      cap *= 2;
+// The whole file in PSRAM, in chunks: a 4K Spotlight is over 2 MB and free
+// PSRAM rarely has that in one piece next to the other buffers.
+struct JpegFile {
+  uint8_t* chunk[MAX_CHUNKS] = {};
+  size_t len = 0;
+  ~JpegFile() { clear(); }
+  void clear() {
+    for (auto& c : chunk) {
+      heap_caps_free(c);
+      c = nullptr;
     }
-    const size_t want = cap - len;
-    const size_t got = read(ctx, buf + len, want);
-    len += got;
-    if (got < want) return buf;  // short read = end of stream
+    len = 0;
   }
-  free(buf);
-  return nullptr;
+  // False when it does not fit.
+  bool load(JpegReadFn read, void* ctx) {
+    for (auto& c : chunk) {
+      c = (uint8_t*)heap_caps_malloc(CHUNK, MALLOC_CAP_SPIRAM);
+      if (!c) return false;
+      const size_t got = read(ctx, c, CHUNK);
+      len += got;
+      if (got < CHUNK) return true;  // short read = end of stream
+    }
+    return false;
+  }
+  size_t copy(size_t at, uint8_t* out, size_t n) const {
+    n = at < len ? std::min(n, len - at) : 0;
+    for (size_t done = 0; done < n;) {
+      const size_t in = (at + done) % CHUNK, part = std::min(n - done, CHUNK - in);
+      memcpy(out + done, chunk[(at + done) / CHUNK] + in, part);
+      done += part;
+    }
+    return n;
+  }
+};
+
+int32_t swRead(JPEGFILE* f, uint8_t* buf, int32_t n) {
+  const size_t got = n > 0 ? ((const JpegFile*)f->fHandle)->copy(f->iPos, buf, n) : 0;
+  f->iPos += got;
+  return got;
+}
+
+int32_t swSeek(JPEGFILE* f, int32_t pos) {
+  f->iPos = constrain(pos, 0, f->iSize - 1);
+  return f->iPos;
 }
 
 struct SwDecode {
@@ -88,7 +113,7 @@ int swDraw(JPEGDRAW* d) {
 
 // Software decode at the smallest power-of-two scale that still covers
 // minW x minH; JPEG_NO_MEMORY when even that is not smaller than full size.
-JpegResult swDecode(uint8_t* file, size_t len, int fullW, int fullH, int minW, int minH, const JpegSink& sink) {
+JpegResult swDecode(JpegFile& file, int fullW, int fullH, int minW, int minH, const JpegSink& sink) {
   int div = 1;
   while (div < 8 && fullW / (div * 2) >= minW && fullH / (div * 2) >= minH) div *= 2;
   if (div == 1) return JPEG_NO_MEMORY;
@@ -99,7 +124,7 @@ JpegResult swDecode(uint8_t* file, size_t len, int fullW, int fullH, int minW, i
   s->w = fullW / div;
   s->h = fullH / div;
   JpegResult r = JPEG_BAD;
-  if (s->dec.openRAM(file, (int)len, swDraw)) {
+  if (s->dec.open(&file, (int)file.len, nullptr, swRead, swSeek, swDraw)) {
     // RGB565 bands smooth gradients before the resample. A grayscale JPEG gives
     // 16-bit pixels whatever the type in JPEGDEC 1.8.5, so it gets 8-bit gray.
     s->gray = s->dec.getBpp() == 8;
@@ -118,41 +143,28 @@ JpegResult swDecode(uint8_t* file, size_t len, int fullW, int fullH, int minW, i
 }  // namespace
 
 JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const JpegSink& sink) {
-  size_t len = 0;
-  uint8_t* file = readAll(read, readCtx, len);
-  if (!file) return JPEG_NO_MEMORY;
-  if (len < 4 || file[0] != 0xFF || file[1] != 0xD8) {
-    free(file);
-    return len ? JPEG_BAD : JPEG_CUT;
-  }
-  if (isProgressive(file, len)) {
-    free(file);
-    return JPEG_PROGRESSIVE;
-  }
+  JpegFile file;
+  if (!file.load(read, readCtx)) return JPEG_NO_MEMORY;
+  const uint8_t* head = file.chunk[0];  // holds every marker before the scan
+  const size_t headLen = std::min(file.len, CHUNK), len = file.len;
+  if (len < 4 || head[0] != 0xFF || head[1] != 0xD8) return len ? JPEG_BAD : JPEG_CUT;
+  if (isProgressive(head, headLen)) return JPEG_PROGRESSIVE;
   jpeg_decode_picture_info_t info = {};
-  if (jpeg_decoder_get_info(file, len, &info) != ESP_OK) {
-    free(file);
-    return JPEG_BAD;
-  }
-  if ((int)info.width < minW || (int)info.height < minH) {
-    free(file);
-    return JPEG_TOO_SMALL;
-  }
+  if (jpeg_decoder_get_info(head, headLen, &info) != ESP_OK) return JPEG_BAD;
+  if ((int)info.width < minW || (int)info.height < minH) return JPEG_TOO_SMALL;
   // The engine writes whole MCUs: room for 16-aligned rows and columns.
   const uint32_t aw = (info.width + 15) & ~15u, ah = (info.height + 15) & ~15u;
   jpeg_decode_memory_alloc_cfg_t inCfg = {JPEG_DEC_ALLOC_INPUT_BUFFER};
   jpeg_decode_memory_alloc_cfg_t outCfg = {JPEG_DEC_ALLOC_OUTPUT_BUFFER};
   size_t inSize = 0, outSize = 0;
-  uint8_t* in = (uint8_t*)jpeg_alloc_decoder_mem(len, &inCfg, &inSize);
-  uint8_t* px = in ? (uint8_t*)jpeg_alloc_decoder_mem((size_t)aw * ah * 3, &outCfg, &outSize) : nullptr;
-  if (!px) {
-    free(in);
-    const JpegResult r = swDecode(file, len, info.width, info.height, minW, minH, sink);
-    free(file);
-    return r;
+  uint8_t* px = (uint8_t*)jpeg_alloc_decoder_mem((size_t)aw * ah * 3, &outCfg, &outSize);
+  uint8_t* in = px ? (uint8_t*)jpeg_alloc_decoder_mem(len, &inCfg, &inSize) : nullptr;
+  if (!in) {
+    free(px);
+    return swDecode(file, info.width, info.height, minW, minH, sink);
   }
-  memcpy(in, file, len);
-  free(file);
+  file.copy(0, in, len);
+  file.clear();
   jpeg_decoder_handle_t dec = nullptr;
   jpeg_decode_engine_cfg_t eng = {};
   eng.timeout_ms = TIMEOUT_MS;
@@ -185,21 +197,13 @@ JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const 
   return JPEG_OK;
 }
 
-bool jpegEncode(const uint8_t* rgb, int w, int h, int quality, JpegWriteFn write, void* ctx) {
-  jpeg_encode_memory_alloc_cfg_t inCfg = {JPEG_ENC_ALLOC_INPUT_BUFFER};
+bool jpegEncode(const uint8_t* bgr, int w, int h, int quality, JpegWriteFn write, void* ctx) {
   jpeg_encode_memory_alloc_cfg_t outCfg = {JPEG_ENC_ALLOC_OUTPUT_BUFFER};
   const size_t rawSize = (size_t)w * h * 3;
-  size_t inSize = 0, outSize = 0;
-  uint8_t* in = (uint8_t*)jpeg_alloc_encoder_mem(rawSize, &inCfg, &inSize);
-  uint8_t* out = in ? (uint8_t*)jpeg_alloc_encoder_mem(rawSize / 2, &outCfg, &outSize) : nullptr;
+  size_t outSize = 0;
+  uint8_t* out = (uint8_t*)jpeg_alloc_encoder_mem(rawSize / 2, &outCfg, &outSize);
   bool ok = false;
   if (out) {
-    // The encoder reads RGB888 input as B, G, R (IDF JPEG docs).
-    for (size_t i = 0; i < rawSize; i += 3) {
-      in[i] = rgb[i + 2];
-      in[i + 1] = rgb[i + 1];
-      in[i + 2] = rgb[i];
-    }
     jpeg_encoder_handle_t enc = nullptr;
     jpeg_encode_engine_cfg_t eng = {};
     eng.timeout_ms = TIMEOUT_MS;
@@ -211,12 +215,11 @@ bool jpegEncode(const uint8_t* rgb, int w, int h, int quality, JpegWriteFn write
     cfg.image_quality = quality;
     uint32_t len = 0;
     esp_err_t e = jpeg_new_encoder_engine(&eng, &enc);
-    if (e == ESP_OK) e = jpeg_encoder_process(enc, &cfg, in, rawSize, out, outSize, &len);
+    if (e == ESP_OK) e = jpeg_encoder_process(enc, &cfg, bgr, rawSize, out, outSize, &len);
     if (enc) jpeg_del_encoder_engine(enc);
     if (e != ESP_OK) Serial.printf("JPEG: encode %dx%d failed: %s\n", w, h, esp_err_to_name(e));
     ok = e == ESP_OK && write(ctx, out, len) == len;
   }
-  free(in);
   free(out);
   return ok;
 }

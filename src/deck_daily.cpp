@@ -239,10 +239,10 @@ void foldBand(Decode& d, int top, int bottom) {
       for (int i = 0; i < d.tw * 3; i++) d.acc[i] += w * row[i];
     }
     if (d.sy < end) break;
-    // Decoded as R, G, B; out in the encoder's order.
+    // Decoded as R, G, B; the encoder takes B, G, R.
     uint8_t* out = d.out + (size_t)d.y * d.tw * 3;
     for (int i = 0; i < d.tw * 3; i++) {
-      const float v = d.acc[JPEG_ENCODE_BGR ? i - i % 3 + 2 - i % 3 : i] / d.fy;
+      const float v = d.acc[i - i % 3 + 2 - i % 3] / d.fy;
       out[i] = v <= 0 ? 0 : v >= 255 ? 255 : (uint8_t)(v + 0.5f);
     }
     if ((d.y & 15) == 15) vTaskDelay(1);
@@ -269,7 +269,7 @@ bool beginDecode(void* ctx, int w, int h, int bandH) {
   d.sy = (int)d.cy;
   d.bandW = std::min((int)ceilf(d.cx + (tw - 1) * d.fx + d.fx), w) - d.left;
   d.bottom = std::min((int)ceilf(d.cy + (th - 1) * d.fy + d.fy), h);
-  d.out = (uint8_t*)heap_caps_malloc(tw * th * 3, MALLOC_CAP_SPIRAM);
+  if (!d.out) d.out = (uint8_t*)heap_caps_malloc(tw * th * 3, MALLOC_CAP_SPIRAM);
   d.band = (uint8_t*)heap_caps_malloc((size_t)d.bandW * bandH * 3, MALLOC_CAP_SPIRAM);
   d.acc = (float*)heap_caps_calloc(tw * 3 * 2, sizeof(float), MALLOC_CAP_SPIRAM);
   return d.out && d.band && d.acc;
@@ -402,12 +402,22 @@ void clearDaily(bool portrait) {
 bool fetchImage(const Pick& pick, const String& name, LogEntry& log, bool* offline) {
   const bool p = pick.portrait;
   const int tw = screenW(p), th = screenH(p);
+  Decode d = {};
+#if SOC_JPEG_CODEC_SUPPORTED
+  // This decoder holds the whole file: take the biggest block before it does.
+  d.out = (uint8_t*)heap_caps_malloc(tw * th * 3, MALLOC_CAP_SPIRAM);
+  if (!d.out) {
+    strlcpy(log.error, "no PSRAM", sizeof(log.error));
+    return false;
+  }
+#endif
   WiFiClientSecure tls;
   tls.setCACert(ROOT_CA);
   HTTPClient http;
   http.useHTTP10(true);
   http.setTimeout(15000);
   if (!http.begin(tls, pick.url)) {
+    free(d.out);
     strlcpy(log.error, "bad address", sizeof(log.error));
     return false;
   }
@@ -415,11 +425,11 @@ bool fetchImage(const Pick& pick, const String& name, LogEntry& log, bool* offli
   sampleRam();
   if (code != 200) {
     http.end();
+    free(d.out);
     *offline = code < 0;
     snprintf(log.error, sizeof(log.error), "HTTP %d", code);
     return false;
   }
-  Decode d = {};
   d.stream = http.getStreamPtr();
   d.tw = tw;
   d.th = th;
