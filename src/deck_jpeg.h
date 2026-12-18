@@ -25,8 +25,9 @@ struct JpegSink {
 };
 
 // Decode the stream to at least minW x minH pixels (scaled down by a power of
-// two where the decoder can).
-JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const JpegSink& sink);
+// two where the decoder can). reserve: PSRAM to leave free; when set, a chip decoder
+// whose output does not fit gives way to software, at full size if need be.
+JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const JpegSink& sink, size_t reserve = 0);
 
 // Encode w x h pixels, 3 bytes each in B, G, R order, at quality 1..100 through `write`.
 bool jpegEncode(const uint8_t* bgr, int w, int h, int quality, JpegWriteFn write, void* ctx);

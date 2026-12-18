@@ -480,6 +480,7 @@ void openPanelAnimated();
 // deck_ui_card.cpp
 extern lv_obj_t* s_modalCard;
 extern lv_obj_t* s_modalScrim;
+extern lv_obj_t* s_modalUnder;  // covers the page under a card
 extern lv_draw_buf_t* s_modalGlass;
 extern int s_modalTile;
 extern int8_t s_confirmHold;

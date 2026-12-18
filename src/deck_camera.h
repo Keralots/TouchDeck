@@ -16,11 +16,14 @@ struct CamSource {
   String url, token, stillUrl, entity;
 };
 
-// Start streaming, decoding to at most targetW x targetH at maxFps. One stream deck-
-// wide: starting while one runs replaces it. The task is made here and goes away
-// again a moment after camStop. False only when the task cannot be created.
+// Start streaming, the picture fitted into targetW x targetH (smaller when PSRAM is
+// short) at maxFps. One stream deck-wide: starting while one runs replaces it, and
+// the picture camLatestFrame gave must be off the screen first. False only when the
+// task cannot be created.
 bool camStart(const CamSource& src, int targetW, int targetH, int maxFps);
-void camStop();  // safe when nothing runs; drops the frames with it
+// Voids the frames: take the picture off the screen first. The buffers are freed a
+// moment later. Safe when nothing runs.
+void camStop();
 // The newest complete frame as RGB565 (w x h), nullptr while there is none. gen
 // changes with every new frame; the buffer stays valid until a later call returns
 // another pointer, and until camStop returns.

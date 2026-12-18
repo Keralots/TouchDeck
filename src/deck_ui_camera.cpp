@@ -46,9 +46,16 @@ bool snapshotUrl(const TileDef& d, String& url, String& auth) {
   return true;
 }
 
+// Full screen and opaque: no copy of the page behind it, the frames need that PSRAM.
 void build(TileRt& r, int cw, int ch) {
-  const int w = logicalW(), h = logicalH();
-  s_modalScrim = makeScrim();
+  cardUnderFree();
+  s_modalUnder = lv_obj_create(lv_screen_active());  // keeps the page from being drawn under the card
+  lv_obj_remove_style_all(s_modalUnder);
+  lv_obj_add_flag(s_modalUnder, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
+  lv_obj_remove_flag(s_modalUnder, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+  lv_obj_set_size(s_modalUnder, cw, ch);
+  lv_obj_set_style_bg_color(s_modalUnder, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(s_modalUnder, LV_OPA_COVER, 0);
   lv_obj_t* c = lv_obj_create(lv_layer_top());
   s_modalCard = c;
   lv_obj_remove_style_all(c);
@@ -58,15 +65,12 @@ void build(TileRt& r, int cw, int ch) {
   lv_obj_center(c);
   lv_obj_set_style_bg_color(c, lv_color_black(), 0);
   lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(c, 22, 0);
-  lv_obj_set_style_clip_corner(c, true, 0);
-  if (s_theme == THEME_GLASS && (s_modalGlass = frostedCopy((w - cw) / 2, (h - ch) / 2, cw, ch, 22)))
-    frostStyle(c, s_modalGlass);
 
   // The picture fills the card; the name and close float over it.
   s_cc.img = lv_image_create(c);
   lv_obj_remove_flag(s_cc.img, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_size(s_cc.img, cw, ch);
+  lv_image_set_inner_align(s_cc.img, LV_IMAGE_ALIGN_CENTER);
   showObj(s_cc.img, false);
 
   s_cc.status = lv_label_create(c);
@@ -198,9 +202,7 @@ void openCameraCard(TileRt& r) {
   cleanPage();
   s_cc = CameraCard();
   s_cc.tile = idx;
-  // Ask for card-sized frames: TJpgDec scales the source down to that, so decode
-  // cost follows the panel, not the camera's sensor.
-  const int cw = min(logicalW() - 16, 960), ch = min(logicalH() - 16, 720);
+  const int cw = logicalW(), ch = logicalH();
   build(r, cw, ch);
   s_cc.lastAct = max(millis(), touchLastActivity());
   if (canStream) {
@@ -214,6 +216,7 @@ void openCameraCard(TileRt& r) {
 
 void cameraCardClose() {
   if (s_cc.tile < 0) return;
+  if (s_modalCard) lv_image_set_src(s_cc.img, nullptr);  // camStop voids its frame
   camStop();
   s_cc = CameraCard();
 }
@@ -221,7 +224,7 @@ void cameraCardClose() {
 // The loop: card frames and the tiles' snapshot schedule.
 void cameraTick() {
   const bool awake = getScreenState() == SCREEN_DECK && !manualDisplayOff() && !idleSleepActive();
-  if (s_cc.tile >= 0 && !cameraCardOpen()) s_cc = CameraCard();  // another card replaced it
+  if (s_cc.tile >= 0 && !cameraCardOpen()) cameraCardClose();  // another card replaced it
   // The feed must not keep fetching while the panel sleeps (#24).
   if (cameraCardOpen() && !awake) closeModal();
   if (cameraCardOpen()) {

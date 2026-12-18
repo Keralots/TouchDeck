@@ -112,11 +112,11 @@ int swDraw(JPEGDRAW* d) {
 }
 
 // Software decode at the smallest power-of-two scale that still covers
-// minW x minH; JPEG_NO_MEMORY when even that is not smaller than full size.
-JpegResult swDecode(JpegFile& file, int fullW, int fullH, int minW, int minH, const JpegSink& sink) {
+// minW x minH; JPEG_NO_MEMORY when that is full size and allowFull is off.
+JpegResult swDecode(JpegFile& file, int fullW, int fullH, int minW, int minH, const JpegSink& sink, bool allowFull) {
   int div = 1;
   while (div < 8 && fullW / (div * 2) >= minW && fullH / (div * 2) >= minH) div *= 2;
-  if (div == 1) return JPEG_NO_MEMORY;
+  if (div == 1 && !allowFull) return JPEG_NO_MEMORY;
   void* mem = heap_caps_malloc(sizeof(SwDecode), MALLOC_CAP_SPIRAM);
   if (!mem) return JPEG_NO_MEMORY;
   SwDecode* s = new (mem) SwDecode();
@@ -129,7 +129,7 @@ JpegResult swDecode(JpegFile& file, int fullW, int fullH, int minW, int minH, co
     // 16-bit pixels whatever the type in JPEGDEC 1.8.5, so it gets 8-bit gray.
     s->gray = s->dec.getBpp() == 8;
     s->dec.setPixelType(s->gray ? EIGHT_BIT_GRAYSCALE : RGB8888);
-    if (s->gray) s->dec.setMaxOutputSize(128);  // 4x4 MCUs at 1/2 scale: 2048 px, the rgb buffer
+    if (s->gray) s->dec.setMaxOutputSize(div == 1 ? 32 : 128);  // 2048 px of 8x8 or 4x4 MCUs, the rgb buffer
     s->dec.setUserPointer(s);
     if (!sink.begin(sink.ctx, s->w, s->h, 16)) r = JPEG_NO_MEMORY;
     else if (s->dec.decode(0, 0, div)) r = JPEG_OK;
@@ -142,7 +142,7 @@ JpegResult swDecode(JpegFile& file, int fullW, int fullH, int minW, int minH, co
 
 }  // namespace
 
-JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const JpegSink& sink) {
+JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const JpegSink& sink, size_t reserve) {
   JpegFile file;
   if (!file.load(read, readCtx)) return JPEG_NO_MEMORY;
   const uint8_t* head = file.chunk[0];  // holds every marker before the scan
@@ -157,11 +157,13 @@ JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const 
   jpeg_decode_memory_alloc_cfg_t inCfg = {JPEG_DEC_ALLOC_INPUT_BUFFER};
   jpeg_decode_memory_alloc_cfg_t outCfg = {JPEG_DEC_ALLOC_OUTPUT_BUFFER};
   size_t inSize = 0, outSize = 0;
-  uint8_t* px = (uint8_t*)jpeg_alloc_decoder_mem((size_t)aw * ah * 3, &outCfg, &outSize);
+  const size_t outBytes = (size_t)aw * ah * 3;
+  const bool fits = !reserve || heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >= outBytes + len + reserve;
+  uint8_t* px = fits ? (uint8_t*)jpeg_alloc_decoder_mem(outBytes, &outCfg, &outSize) : nullptr;
   uint8_t* in = px ? (uint8_t*)jpeg_alloc_decoder_mem(len, &inCfg, &inSize) : nullptr;
   if (!in) {
     free(px);
-    return swDecode(file, info.width, info.height, minW, minH, sink);
+    return swDecode(file, info.width, info.height, minW, minH, sink, reserve > 0);
   }
   file.copy(0, in, len);
   file.clear();

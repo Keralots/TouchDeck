@@ -44,7 +44,7 @@ size_t encOut(void* arg, size_t, const void* data, size_t len) {
 
 }  // namespace
 
-JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const JpegSink& sink) {
+JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const JpegSink& sink, size_t) {
   void* pool = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM);
   if (!pool) return JPEG_NO_MEMORY;
   Dec d = {read, readCtx, &sink};
