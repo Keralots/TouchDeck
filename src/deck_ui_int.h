@@ -145,6 +145,13 @@ struct TileRt {
   uint32_t artAttempt;
   String artFailed;       // HA cover that failed (PNG, network): retried after 2 min
   int16_t coverPx;
+  // camera.* tiles: the snapshot preview (#24)
+  lv_obj_t* camSnap;
+  std::shared_ptr<MediaArt> camArt;
+  String camWanted;       // id of the snapshot asked for, "" = none in flight
+  int16_t camPx;          // size it was asked at
+  uint32_t camAsked;      // when that request went out
+  uint32_t camNextMs;     // next snapshot due, 0 = not scheduled yet
   bool mediaFull;
   bool mediaVol;          // the volume row is shown
   bool mediaHa;           // the HA player is the source (auto tiles switch it)
@@ -581,6 +588,13 @@ void playerCardHaChanged(const TileRt& r);
 extern bool s_zonesDirty;
 void fitMedia(TileRt& r, int cw, int ch);
 void fitClock(TileRt& r, int cw, int ch);
+
+// deck_ui_camera.cpp: the live card of a camera.* tile (#24).
+bool cameraCardOpen();
+void openCameraCard(TileRt& r);
+void cameraCardClose();
+void cameraTick();  // live frames to the card, snapshot schedule for the tiles
+void cameraArtTake(const String& id, const std::shared_ptr<MediaArt>& art);  // a snapshot result, via mediaArtTick
 
 // deck_ui_agent.cpp
 String agentTileSub();

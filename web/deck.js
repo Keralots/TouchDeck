@@ -142,6 +142,7 @@
     ["automation", "Automations"],
     ["sensor", "Sensors"],
     ["binary_sensor", "Binary sensors"],
+    ["camera", "Cameras"],
   ];
   const COL = {
     light: "#F6C56B",
@@ -1823,6 +1824,7 @@
     const d = domainOf(t.entity);
     if (t.type === "sensor" || d === "input_number" || d === "number") return "Open its card";
     if (t.type === "toggle" && d === "climate") return "Open its card";
+    if (d === "camera") return "Open its card";
     if (t.type === "cover") return "Open or close, stop while moving";
     return "Toggle";
   }
@@ -2113,6 +2115,7 @@
       (presetTile(t) ? presetField(t, i) : "") +
       (climateTile(t) ? climateField(t, i) : "") +
       (climTile(t) ? climField(t, i) : "") +
+      (cameraTile(t) ? cameraField(t, i) : "") +
       whenField(t, i) +
       iconFields(t, i) +
       colorField(t, i) +
@@ -2256,6 +2259,23 @@
         ck("keys", "- / + keys", "With Big setpoint: keys beside the number; taps in a row are sent as one change.") +
         ck("modes", "Mode chips", "With Big setpoint: a row of modes along the bottom of tiles of about 3x2 or more.") +
         ck("modeIcons", "Chips as icons", "Mode chips as icons (power, fire, snowflake, fan) instead of words."),
+      true,
+    );
+  }
+  const cameraTile = (t) => domainOf(t.entity) === "camera";
+  function cameraField(t, i) {
+    const c = t.camera || {};
+    const num = (k) => (c[k] == null ? "" : String(c[k]));
+    return grp(
+      "Camera",
+      '<p class="field-hint wide" style="margin:0">Streams through Home Assistant - HA converts any camera source (RTSP and others) for the deck.</p>' +
+        '<div class="field">' +
+        lbl("Frames per second", "1..15 for the live card; frames over that are dropped.") +
+        '<input type="number" min="1" max="15" step="1" data-cam="' + i + '" data-ck="fps" value="' + num("fps") + '" placeholder="5"></div>' +
+        '<div class="field">' +
+        lbl("Tile picture every (s)", "A still on the tile, 0..600 seconds, 0 shows no picture. The live card streams instead.") +
+        '<input type="number" min="0" max="600" step="1" data-cam="' + i + '" data-ck="snapSecs" value="' + num("snapSecs") + '" placeholder="10"></div>' +
+        '<div class="field wide"><label class="check-row standalone" title="Play the built-in chime when a doorbell notification opens this camera live."><input type="checkbox" data-cam="' + i + '" data-ck="bellSound"' + (c.bellSound ? " checked" : "") + '><span class="check-box"></span><span class="check-text">Doorbell sound</span></label></div>',
       true,
     );
   }
@@ -4504,6 +4524,34 @@
             .filter((s) => s);
           if (ms.length) t.modes = ms.slice(0, 8);
           else delete t.modes;
+          setDirty(true);
+        }),
+    );
+    el.querySelectorAll("[data-cam]").forEach(
+      (x) =>
+        (x.onchange = (e) => {
+          const t = p.tiles[+x.dataset.cam];
+          const c = Object.assign({}, t.camera || {});
+          const k = x.dataset.ck;
+          if (x.type === "checkbox") {
+            if (e.target.checked) c[k] = true;
+            else delete c[k];
+          } else {
+          const v = e.target.value.trim();
+          if (k === "fps" || k === "snapSecs") {
+            const n = parseInt(v, 10), d = k === "fps" ? 5 : 10;
+            const lo = k === "fps" ? 1 : 0, hi = k === "fps" ? 15 : 600;
+            if (!v || isNaN(n)) delete c[k];
+            else {
+              const q = Math.max(lo, Math.min(hi, n));
+              if (q === d) delete c[k];
+              else c[k] = q;
+            }
+          } else if (v) c[k] = v;
+          else delete c[k];
+          }
+          if (Object.keys(c).length) t.camera = c;
+          else delete t.camera;
           setDirty(true);
         }),
     );

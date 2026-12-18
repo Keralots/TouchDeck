@@ -216,6 +216,7 @@ Clip* render(AudioSound s) {
   static const Note error[] = {{0, 880.0f, 0.18f}, {0.18f, 659.3f, 0.18f}, {0.5f, 880.0f, 0.18f}, {0.68f, 659.3f, 0.25f}};
   static const Note cooled[] = {{0, 784.0f, 0.3f}, {0.15f, 1174.7f, 0.35f}};
   static const Note timer[] = {{0, 659.3f, 0.4f}, {0.22f, 830.6f, 0.4f}, {0.44f, 987.8f, 0.4f}, {0.66f, 1318.5f, 0.5f}, {1.05f, 987.8f, 0.6f}};
+  static const Note doorbell[] = {{0, 659.3f, 0.45f}, {0.42f, 523.3f, 1.05f}};
   static const Note click[] = {{0, 2400.0f, 0.004f}};
   const uint32_t t0 = millis();
   const Note* notes;
@@ -228,6 +229,7 @@ Clip* render(AudioSound s) {
     case SND_COOLED: notes = cooled; nn = 2; p = MARIMBA; np = 3; lenS = 1.2f; break;
     case SND_CLICK: notes = click; nn = 1; p = TICK; np = 2; lenS = 0.03f; peak = 12000.0f; break;
     case SND_TIMER: notes = timer; nn = 5; p = BELL; np = 5; lenS = 2.2f; break;
+    case SND_DOORBELL: notes = doorbell; nn = 2; p = BELL; np = 5; lenS = 1.7f; break;
     default: return nullptr;
   }
   const uint32_t frames = (uint32_t)(lenS * SYNTH_RATE);
@@ -572,6 +574,7 @@ bool eventOn(AudioSound s) {
     case SND_COOLED: return audioSettings.cooled;
     case SND_CLICK: return audioSettings.click;
     case SND_TIMER: return audioSettings.timer;
+    case SND_DOORBELL: return true;  // gated by the per-tile doorbell checkbox, not a global switch
     default: return false;
   }
 }

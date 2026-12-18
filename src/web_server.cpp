@@ -1781,7 +1781,7 @@ static void handleAudioTest() {
     sendJsonMessage(200, true, "Playing.");
     return;
   }
-  static const char* const names[SND_COUNT] = {"finished", "error", "cooled", "click", "timer"};
+  static const char* const names[SND_COUNT] = {"finished", "error", "cooled", "click", "timer", "doorbell"};
   int s = -1;
   for (int i = 0; i < SND_COUNT; i++)
     if (kind == names[i]) s = i;

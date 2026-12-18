@@ -376,6 +376,7 @@ void mediaArtTick() {
     art->dsc.data = pixels;
   }
   playerArtTake(art);
+  cameraArtTake(id, art);  // a camera snapshot result (#24)
   for (TileRt& r : s_tiles) {
     if (r.def->type != TILE_MEDIA || r.coverPx != px) continue;
     if (mediaNow(r).art != id) continue;

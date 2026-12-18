@@ -1866,6 +1866,7 @@ void deckTick() {
   lap(PP_PCSYNC);
   mediaArtTick();
   playerTick();
+  cameraTick();
   pcVolumeTick();
   static bool frameWx = false;
   if (frameWx != wxFrameWanted()) {
