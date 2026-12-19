@@ -32,6 +32,7 @@ bool s_cam = false;        // the open notice is a live camera card (#24)
 int s_shown = 0;  // already shown in this run, for "2 of 3"
 // Elapsed-time checks only, so they hold across the millis() wrap.
 uint32_t s_shownMs = 0, s_holdMs = 0;  // s_holdMs 0 = until tapped
+uint32_t s_touchSeen = 0;              // touchLastActivity() when it was last looked at
 uint32_t s_closedMs = 0, s_gapMs = 0;
 lv_obj_t* s_banner = nullptr;
 lv_obj_t* s_bannerOut = nullptr;  // sliding away, deleted by its animation
@@ -356,6 +357,7 @@ void show(const Notice& n) {
   const uint32_t ms = n.leftMs ? n.leftMs : (uint32_t)secs * 1000;
   s_headShown = true;
   s_shownMs = millis();
+  s_touchSeen = touchLastActivity();
   s_holdMs = ms;
   if (!cam) {
     if (n.look == NOTIFY_FULL) showFull(n);
@@ -451,7 +453,10 @@ void notifyTick() {
   if (s_open) {
     // Touching a camera card gives it its whole time again.
     const uint32_t touch = touchLastActivity();
-    if (s_cam && (int32_t)(touch - s_shownMs) > 0) s_shownMs = touch;
+    if (touch != s_touchSeen) {
+      s_touchSeen = touch;
+      if (s_cam) s_shownMs = now;
+    }
     if (s_holdMs && (int32_t)(now - s_shownMs) >= (int32_t)s_holdMs) closeOpen(true);
     else clockText();
     // Above a card or the editor opened after it, so it can still be tapped away.

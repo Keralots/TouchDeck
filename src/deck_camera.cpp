@@ -366,9 +366,11 @@ bool streamOnce(const Session& ses) {
           st = 0; blen = 0;
           jpegParts++;  // a whole image/jpeg part arrived, decoded or not (#24)
           const uint32_t now = millis();
+          const uint64_t shown = s_lastHash;
           // The fps cap drops whole frames before the decode: work for a frame that would not be shown is wasted twice over.
           if ((int32_t)(now - nextDue) >= 0 && (proven = proven || provenBy(need)) && deliverFrame(ses, s_jpg, need)) {
-            gotFrame = true; lastFrame = now; nextDue = now + frameMs;
+            if (!gotFrame || s_lastHash != shown) lastFrame = now;  // a picture repeated for GAP_MS is no live stream
+            gotFrame = true; nextDue = now + frameMs;
           }
         }
       } else {  // st == 3: audio or other part: skip it by length
@@ -464,6 +466,7 @@ bool stillsMode(const Session& ses, bool everLive) {
     if (millis() - lastTry >= retryMs) {
       setStatus(ses.id, everLive ? CAM_STALLED : CAM_CONNECTING);
       if (streamOnce(ses)) return true;
+      if (!current(ses.id)) return false;
       lastTry = millis();
       retryMs = min(retryMs * 2, STILLS_RETRY_MAX_MS);
     }

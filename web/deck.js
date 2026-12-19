@@ -4545,6 +4545,7 @@
           const c = Object.assign({}, t.camera || {});
           const k = x.dataset.ck;
           const n = Math.max(+x.min, Math.min(+x.max, parseInt(e.target.value, 10)));
+          if (!isNaN(n)) e.target.value = n;
           if (isNaN(n) || n === +x.placeholder) delete c[k];
           else c[k] = n;
           if (Object.keys(c).length) t.camera = c;

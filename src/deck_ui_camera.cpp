@@ -13,11 +13,13 @@ constexpr uint32_t CAM_STALE_MS = 10000;       // no new picture for this long: 
 struct CameraCard {
   String entity;             // "" = no card
   bool held = false;         // a notification owns the card and its time
+  bool pinned = false;       // a tile of this camera has a PIN
   lv_obj_t* img = nullptr;
   lv_obj_t* status = nullptr;
   lv_obj_t* name = nullptr;
   lv_obj_t* stale = nullptr;
-  uint32_t lastAct = 0;      // last touch seen while open
+  uint32_t lastAct = 0;      // opened or last touched
+  uint32_t touchSeen = 0;    // touchLastActivity() then
   uint32_t frameMs = 0;      // when the picture on screen came
   lv_image_dsc_t dsc = {};   // points at the frame slot camLatestFrame handed us
   uint32_t gen = 0;          // frame shown now, 0 = none yet
@@ -143,16 +145,22 @@ void cardFrameTick() {
 
 // Tile snapshots: one at a time through the art worker, like media covers.
 void snapshotTick() {
+  static size_t next = 0;      // the tile after the last one served goes first: a slow camera starves none
+  static uint32_t busyMs = 0;  // when the worker was last found busy
   const uint32_t now = millis();
-  for (TileRt& r : s_tiles) {
+  if (now - busyMs < 100) return;
+  for (size_t k = 0; k < s_tiles.size(); k++) {
+    const size_t i = (next + k) % s_tiles.size();
+    TileRt& r = s_tiles[i];
     if (!r.camSnap || !r.def->entity.startsWith("camera.") || !r.def->camera.snapSecs) continue;
     if (r.off || r.page != sh.active) continue;  // only fetch while the tile is on screen (#24 review)
     if (r.camWanted.length()) {
       // The worker always answers; this only guards against a lost result.
       if ((int32_t)(now - r.camAsked) < 15000) continue;
       r.camWanted = "";
+      r.camNextMs = now;  // due until the worker takes it
     } else if (!r.camNextMs) {  // first pass: spread the tiles' first fetches apart
-      r.camNextMs = now + (uint32_t)((&r - s_tiles.data()) % 8) * 700;
+      r.camNextMs = now + (uint32_t)(i % 8) * 700;
       continue;
     } else if ((int32_t)(now - r.camNextMs) < 0) {
       continue;
@@ -175,12 +183,15 @@ void snapshotTick() {
     }
     const String id = pictureId(src.stillUrl) + "-" + String(w) + "x" + String(h);  // unique per source and size
     if (!httpCameraFetch(src.stillUrl, id.c_str(), w, h, src.token)) {
-      r.camNextMs = now + 300;  // the worker is busy (a cover or another still)
-      continue;
+      next = i;  // busy with a cover or another still: this tile keeps its turn
+      busyMs = now;
+      return;
     }
+    next = i + 1;
     r.camWanted = id;
     r.camAsked = now;
     r.camNextMs = now + (uint32_t)r.def->camera.snapSecs * 1000;
+    return;  // the worker takes one at a time
   }
 }
 
@@ -243,10 +254,12 @@ void openCamera(const CameraPick& cam, const String& text, bool held) {
   s_cc = CameraCard();
   s_cc.entity = c.entity;
   s_cc.held = held;
+  s_cc.pinned = c.pinned;
   const int cw = logicalW(), ch = logicalH();
   build(cw, ch);
   cameraCardText(text);
   s_cc.lastAct = millis();
+  s_cc.touchSeen = touchLastActivity();
   if (canStream) {
     if (!camStart(src, cw, ch, c.fps)) s_cc.failed = true;
   } else {
@@ -258,6 +271,7 @@ void openCamera(const CameraPick& cam, const String& text, bool held) {
 
 void openCameraCard(TileRt& r) {
   CameraPick c;
+  cameraFind(r.def->entity, c);  // for its PIN
   c.entity = r.def->entity;
   c.label = tileLabel(*r.def);
   c.fps = r.def->camera.fps;
@@ -289,13 +303,17 @@ void cameraTick() {
   const bool awake = cameraAwake();
   if (s_cc.entity.length() && !cameraCardOpen()) cameraCardClose();  // another card replaced it
   // The feed must not keep fetching while the panel sleeps (#24).
-  if (cameraCardOpen() && !awake) closeModal();
+  // A PIN card also goes when night turns the light off; a doorbell stays for the touch that wakes the screen.
+  if (cameraCardOpen() && (!awake || (s_cc.pinned && displaySleepingForTouch()))) closeModal();
   if (cameraCardOpen()) {
     cardFrameTick();
     // No touch for a while closes the card by itself; touching keeps it open (#24).
     const uint32_t touch = touchLastActivity();
-    if ((int32_t)(touch - s_cc.lastAct) > 0) s_cc.lastAct = touch;
-    if (!s_cc.held && (int32_t)(millis() - s_cc.lastAct) >= (int32_t)CAM_IDLE_CLOSE_MS) closeModal();
+    if (touch != s_cc.touchSeen) {
+      s_cc.touchSeen = touch;
+      s_cc.lastAct = millis();
+    }
+    if (!s_cc.held && millis() - s_cc.lastAct >= CAM_IDLE_CLOSE_MS) closeModal();
   }
   // A live stream is already using the radio; snapshots wait for the card to close,
   // and so does a sleeping panel.
