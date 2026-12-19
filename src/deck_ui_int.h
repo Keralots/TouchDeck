@@ -698,6 +698,12 @@ void prnTempSet(TileRt& r, float now, float target, float scale, uint32_t color)
 void prnTempJump(TileRt& r);
 void prnFilamentSet(TileRt& r, bool has, uint32_t rgb, bool clear, bool feeding, bool printing,
                     const char* name);
+// The hero's nozzle (r.detail): its colour, and its centre in px from the top of
+// the tile, fractions included. true when that drew something. due: every second
+// refresh; between them only a step of 3/4 px or more is drawn (a tall tile).
+constexpr int HERO_DOT = 22;  // the nozzle's picture, with its glow
+void prnDotSet(TileRt& r, uint32_t rgb);
+bool prnDotMove(TileRt& r, float y, bool due);
 bool prnFxTick(uint32_t now, bool lit);
 bool prnFanTick(uint32_t now, bool lit);
 

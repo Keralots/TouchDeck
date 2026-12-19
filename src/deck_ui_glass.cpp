@@ -108,6 +108,7 @@ struct GlassPlan {
   std::vector<GlassTile> tiles;
   bool liquid;
   float bend;
+  bool degraded;  // no memory for a tile's liquid edge: baked flat, not to be reused
 };
 
 // Light text if it reads, else dark text, else glass darkened until light
@@ -215,6 +216,7 @@ bool makePlan(Page& p, GlassPlan& pl) {
   pl.tiles.clear();
   pl.liquid = dispSettings.glassEdge == 1;
   pl.bend = dispSettings.glassBend;
+  pl.degraded = false;
   if (!pl.sharp || !pl.blur || !p.root || !p.grid) return false;
   lv_obj_update_layout(p.root);
   lv_area_t rc;
@@ -349,7 +351,10 @@ void glassRender(GlassPlan& pl, uint8_t* out, uint32_t stride, const lv_area_t& 
   if (pl.liquid)
     for (GlassTile& t : pl.tiles) {
       const int tw = t.x2 - t.x1 + 1, th = t.y2 - t.y1 + 1;
-      t.edge = t.hit && t.frame < 0 && !t.clear ? liquid.at(tw, th, std::min<int>(t.radius, std::min(tw, th) / 2)) : -1;
+      t.edge = -1;
+      if (!t.hit || t.frame >= 0 || t.clear) continue;
+      t.edge = liquid.at(tw, th, std::min<int>(t.radius, std::min(tw, th) / 2));
+      pl.degraded |= t.edge < 0;
     }
   const int picW = pl.blur->header.w, picH = pl.blur->header.h;
   const auto under = [&](int x, int y, int ch) -> int {  // the blurred picture at any pixel, ch: r, g, b
@@ -391,7 +396,7 @@ void glassRender(GlassPlan& pl, uint8_t* out, uint32_t stride, const lv_area_t& 
         const bool plainRow = cy >= m.band;
         for (int x = xl; x <= xr; x++) {
           const int lx = x - t.x1, rx = tw - 1 - lx, cx = std::min(lx, rx);
-          if (plainRow && cx >= m.band) {
+          if (plainRow && cx >= m.band && (cx >= r || cy >= r)) {  // a corner's band reaches further in
             const uint8_t* s = brow + x * 3;
             d[x] = wallDither565((s[2] * ia + tr) / 255, (s[1] * ia + tg) / 255, (s[0] * ia + tb) / 255, x, y);
             continue;
@@ -506,7 +511,7 @@ bool bakeGlass(Page& p, const lv_area_t* only) {
     lv_obj_invalidate(p.root);
   }
   p.stale = true;
-  p.glassKey.swap(key);
+  if (!pl.degraded) p.glassKey.swap(key);
   return true;
 }
 
@@ -550,7 +555,8 @@ bool glassBakeTake(int& page, uint32_t& ms) {
   lv_obj_set_style_bg_image_src(p.root, p.glass, 0);
   lv_obj_invalidate(p.root);
   p.stale = true;
-  p.glassKey.swap(s_ab.key);
+  p.glassKey.clear();
+  if (!s_ab.plan.degraded) p.glassKey.swap(s_ab.key);
   page = s_ab.page;
   return true;
 }
