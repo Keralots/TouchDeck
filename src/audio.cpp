@@ -491,7 +491,7 @@ void audioTask(void*) {
     }
     if (r.type == REQ_WARM) {
       for (int i = 0; i < SND_COUNT; i++)
-        if (!s_builtin[i] && i != SND_TIMER) s_builtin[i] = render((AudioSound)i);  // the timer on first use
+        if (!s_builtin[i] && i != SND_TIMER && i != SND_DOORBELL) s_builtin[i] = render((AudioSound)i);  // those on first use
       continue;
     }
     bool owned;
@@ -565,7 +565,7 @@ const char* eventFile(AudioSound s) {
 }
 
 // Names for the API and notifications; index = AudioSound.
-const char* const SOUND_NAMES[SND_COUNT] = {"finished", "error", "cooled", "click", "timer"};
+const char* const SOUND_NAMES[SND_COUNT] = {"finished", "error", "cooled", "click", "timer", "doorbell"};
 
 bool eventOn(AudioSound s) {
   switch (s) {
@@ -574,7 +574,7 @@ bool eventOn(AudioSound s) {
     case SND_COOLED: return audioSettings.cooled;
     case SND_CLICK: return audioSettings.click;
     case SND_TIMER: return audioSettings.timer;
-    case SND_DOORBELL: return true;  // gated by the per-tile doorbell checkbox, not a global switch
+
     default: return false;
   }
 }
@@ -692,7 +692,7 @@ bool audioNotifyCheck(const String& sound, String& err) {
   AudioSound s;
   // Name only: no file access on the loop; a missing file is found when it loads.
   if (audioSoundByName(sound, s) || audioValidName(sound)) return true;
-  err = "sound must be finished, error, cooled, timer, click or a .wav name";
+  err = "sound must be finished, error, cooled, timer, click, doorbell or a .wav name";
   return false;
 }
 

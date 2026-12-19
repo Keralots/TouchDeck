@@ -12,7 +12,7 @@ uint8_t s_notifyLook = NOTIFY_BANNER;  // NVS "deckui"/"ntfLook": the look a mes
 namespace {
 struct Notice {
   String id, title, message, icon;  // the key: id, or the title when it has no id
-  String camera;                    // a camera tile's id or entity: its live card is the popup (#24)
+  String camera;                    // a camera.* entity or the id of its tile: the live card is the popup (#24)
   uint32_t color = 0x7DB5FF;
   int32_t timeoutS = -1;  // -1 = the look's default, 0 = until tapped
   uint32_t leftMs = 0;    // set when it was taken down early: the time it had left
@@ -20,6 +20,7 @@ struct Notice {
 };
 constexpr size_t QUEUE_MAX = 5;
 constexpr int32_t BANNER_DEFAULT_S = 15;
+constexpr int32_t CAMERA_DEFAULT_S = 30;
 constexpr uint32_t SLIDE_MS = 260;
 constexpr uint32_t GAP_MS = 400;  // between two notices, so the second reads as new
 
@@ -27,6 +28,7 @@ std::vector<Notice> s_queue;  // [0] is on screen while s_open
 bool s_open = false;
 bool s_replacing = false;
 bool s_headShown = false;  // s_queue[0] has been on screen
+bool s_cam = false;        // the open notice is a live camera card (#24)
 int s_shown = 0;  // already shown in this run, for "2 of 3"
 // Elapsed-time checks only, so they hold across the millis() wrap.
 uint32_t s_shownMs = 0, s_holdMs = 0;  // s_holdMs 0 = until tapped
@@ -89,14 +91,9 @@ void closeBanner(bool slide) {
   lv_anim_start(&a);
 }
 
-static bool s_camByNotify = false;  // the open notice is a camera popup (#24)
-
 void closeOpen(bool slide) {
-  // A bare cameraCardClose left the card drawn with no owner (#24): closeModal
-  // deletes the modal object, and its internals close the card via notifyClosed.
-  if (s_camByNotify) { closeModal(); s_camByNotify = false; }
   if (!s_open) return;
-  if (s_full) {
+  if (s_full || s_cam) {
     closeModal();  // notifyClosed() finishes it
     return;
   }
@@ -104,7 +101,12 @@ void closeOpen(bool slide) {
   finish();
 }
 
-void onTap(lv_event_t*) { closeOpen(true); }
+// A camera notice that shows as text (a PIN, or it came to a dark screen) opens its camera.
+void onTap(lv_event_t*) {
+  const String cam = s_open && !s_queue.empty() && !s_ed.root ? s_queue.front().camera : String();
+  closeOpen(true);
+  if (cam.length()) cameraOpenAsk(cam);
+}
 
 // The colour as a tinted disc with the icon in it; "!" without the icon fonts.
 // px: the banner takes the tile icon size, so it opens no new font size.
@@ -332,36 +334,32 @@ void showFull(const Notice& n) {
   setModalOpen(true);
 }
 
-// The notice's "camera" field: the live card is the popup (#24). True when one opened.
-bool openCameraNotice(const Notice& n) {
-  s_camByNotify = false;
-  if (!n.camera.length()) return false;
-  for (TileRt& r : s_tiles) {
-    if (!r.def->entity.startsWith("camera.")) continue;
-    if (n.camera != r.def->id && n.camera != r.def->entity) continue;
-    deckPresenceWake();
-    hidePanelNow();
-    openCameraCard(r);
-    if (r.def->camera.bellSound) audioEvent(SND_DOORBELL);  // two-tone dong-dong; tile checkbox gates it
-    s_camByNotify = true;
-    return true;
-  }
-  return false;
+String cameraText(const Notice& n) {
+  return n.title.length() && n.message.length() ? n.title + "  \xE2\x80\xA2  " + n.message : n.title + n.message;
+}
+
+// Not past a tile's PIN and not on a dark screen: those show the text.
+bool showCamera(const Notice& n) {
+  CameraPick c;
+  if (!cameraAwake() || !cameraFind(n.camera, c) || c.pinned) return false;
+  hidePanelNow();
+  openCamera(c, cameraText(n), true);
+  return s_cam = true;
 }
 
 void show(const Notice& n) {
-  const int32_t secs = n.timeoutS >= 0 ? n.timeoutS : n.look == NOTIFY_FULL ? 0 : BANNER_DEFAULT_S;
+  const bool cam = showCamera(n);
+  const int32_t secs = n.timeoutS >= 0          ? n.timeoutS
+                       : cam                    ? CAMERA_DEFAULT_S
+                       : n.look == NOTIFY_FULL ? 0
+                                                : BANNER_DEFAULT_S;
   const uint32_t ms = n.leftMs ? n.leftMs : (uint32_t)secs * 1000;
   s_headShown = true;
   s_shownMs = millis();
   s_holdMs = ms;
-  if (!openCameraNotice(n)) {
+  if (!cam) {
     if (n.look == NOTIFY_FULL) showFull(n);
     else showBanner(n);
-  } else if (n.timeoutS < 0) {
-    // #24: no explicit timeout, so the popup lives until the card's own 30 s idle
-    // timer or a tap, not the banner default hold. An explicit timeout still wins.
-    s_holdMs = 0;
   }
   s_open = true;
 }
@@ -373,7 +371,9 @@ void updateOpen(const Notice& n, int64_t restartMs) {
     s_shownMs = millis();
     s_holdMs = (uint32_t)restartMs;
   }
-  if (s_full) {
+  if (s_cam) {
+    cameraCardText(cameraText(n));
+  } else if (s_full) {
     lv_obj_delete(s_fullCol);
     fullContent(s_full, n);
     if (s_fullLine) lv_obj_delete(s_fullLine);
@@ -398,11 +398,13 @@ void dismissAt(size_t i) {
   countText();
 }
 
-int findNotice(const String& id, const String& title) {
-  if (!id.length() && !title.length()) return -1;
+// Without an id, a second ring of one camera is the same notice whatever its text says.
+int findNotice(const String& id, const String& title, const String& camera) {
   for (size_t i = 0; i < s_queue.size(); i++) {
     const Notice& q = s_queue[i];
-    if (id.length() ? q.id == id : (!q.id.length() && q.title == title)) return (int)i;
+    if (id.length() ? q.id == id
+                    : !q.id.length() && ((title.length() && q.title == title) || (camera.length() && q.camera == camera)))
+      return (int)i;
   }
   return -1;
 }
@@ -433,13 +435,12 @@ void notifyHideBanner(bool hide) {
 
 bool notifyBannerShown() { return s_banner || s_bannerOut; }
 
-bool notifyFullOpen() { return s_full != nullptr; }
+bool notifyFullOpen() { return s_full || s_cam; }
 
 // From closeModal, whoever closed it.
 void notifyClosed() {
-  // An X-closed camera popup finishes its notice at once (#24): the queue waits no timeout.
-  if (s_camByNotify) { s_camByNotify = false; finish(); }
-  if (!s_full) return;
+  if (!s_full && !s_cam) return;
+  s_cam = false;
   s_full = s_fullCol = s_fullLine = nullptr;
   s_clock = s_countLbl = nullptr;
   finish();
@@ -448,7 +449,10 @@ void notifyClosed() {
 void notifyTick() {
   const uint32_t now = millis();
   if (s_open) {
-    if (s_holdMs && now - s_shownMs >= s_holdMs) closeOpen(true);
+    // Touching a camera card gives it its whole time again.
+    const uint32_t touch = touchLastActivity();
+    if (s_cam && (int32_t)(touch - s_shownMs) > 0) s_shownMs = touch;
+    if (s_holdMs && (int32_t)(now - s_shownMs) >= (int32_t)s_holdMs) closeOpen(true);
     else clockText();
     // Above a card or the editor opened after it, so it can still be tapped away.
     lv_obj_t* top = lv_layer_top();
@@ -457,7 +461,7 @@ void notifyTick() {
   }
   if (s_queue.empty() || now - s_closedMs < s_gapMs) return;
   if (getScreenState() != SCREEN_DECK || compMode() != COMP_NONE || touchIsDown() || frameLive()) return;
-  if (s_queue.front().look == NOTIFY_FULL && s_ed.root) return;  // waits for the editor to close
+  if ((s_queue.front().look == NOTIFY_FULL || s_queue.front().camera.length()) && s_ed.root) return;  // waits for the editor to close
   show(s_queue.front());
   s_queue.front().leftMs = 0;  // used; a later teardown measures it again
 }
@@ -483,6 +487,10 @@ bool deckNotify(JsonVariantConst in, String& err) {
     return false;
   }
   const String camera = in["camera"] | "";
+  if ((!in["camera"].isNull() && !in["camera"].is<const char*>()) || camera.length() > 128) {
+    err = "camera must be a camera entity or the id of its tile";
+    return false;
+  }
   const char* colorText = in["color"] | "";
   uint32_t color = 0;
   if ((!in["color"].isNull() && !in["color"].is<const char*>()) || (colorText[0] && !deckParseColor(colorText, color))) {
@@ -538,9 +546,9 @@ bool deckNotify(JsonVariantConst in, String& err) {
 
   // Expired but not yet closed by notifyTick: close it, so an update shows as new.
   if (s_open && s_holdMs && millis() - s_shownMs >= s_holdMs) closeOpen(true);
-  const int at = findNotice(id, title);
+  const int at = findNotice(id, title, camera);
   if (in["dismiss"] | false) {
-    if (!id.length() && !title.length()) {
+    if (!id.length() && !title.length() && !camera.length()) {
       err = "dismiss needs the id or the title";
       return false;
     }
@@ -562,11 +570,13 @@ bool deckNotify(JsonVariantConst in, String& err) {
   if (colorText[0]) n.color = color;
   if (timeoutS >= 0) n.timeoutS = timeoutS;
   if (look >= 0) n.look = look;
+  CameraPick pick;
+  if (!n.title.length() && !n.message.length() && cameraFind(n.camera, pick)) n.title = pick.label;
   if (!n.title.length() && !n.message.length()) {
     if (sound.length() || say.length()) {  // sound only, nothing on screen
       return play();
     }
-    err = "A title, a message, a sound or say is needed";
+    err = camera.length() ? "no such camera" : "A title, a message, a camera, a sound or say is needed";
     return false;
   }
   if (at < 0) play();  // a refused line leaves the notice; say_error has the reason
@@ -575,7 +585,7 @@ bool deckNotify(JsonVariantConst in, String& err) {
 
   if (at >= 0) {
     const bool onScreen = at == 0 && s_open;
-    const bool lookChanged = n.look != s_queue[at].look;
+    const bool lookChanged = n.camera != s_queue[at].camera || (n.look != s_queue[at].look && !(onScreen && s_cam));
     if (timeoutS >= 0 || (lookChanged && n.timeoutS < 0)) n.leftMs = 0;
     else if (onScreen) n.leftMs = heldLeftMs();
     s_queue[at] = n;
@@ -585,13 +595,12 @@ bool deckNotify(JsonVariantConst in, String& err) {
       closeOpen(false);
       s_replacing = false;
     } else {
-      updateOpen(n, timeoutS >= 0 ? (int64_t)timeoutS * 1000 : -1);
+      const bool again = s_cam && !(in["update"] | false);  // it rang again: its time starts over
+      updateOpen(n, timeoutS >= 0 ? (int64_t)timeoutS * 1000 : again ? (int64_t)s_holdMs : -1);
     }
     return true;
   }
-  // A camera notice is a doorbell: it must interrupt a sleeping deck. Plain notices wait
-  // until the user is back, and an explicit wake flag asks for the same treatment (#24).
-  if ((n.camera.length() || in["wake"] | false) && getScreenState() != SCREEN_DECK) deckPresenceWake();
+
   if (s_queue.size() >= QUEUE_MAX) s_queue.erase(s_queue.begin() + (s_headShown ? 1 : 0));
   s_queue.push_back(n);
   countText();

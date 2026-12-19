@@ -66,6 +66,7 @@ enum LangKey : uint16_t {
 
   // Camera card (#24).
   L_CAM_NO_SIGNAL,
+  L_CAM_NOT_LIVE,
   L_CAM_UNAVAILABLE,
 
   // Cards.

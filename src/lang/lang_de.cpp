@@ -205,6 +205,7 @@ static const LangEntry kDe[] = {
 
   // Camera card (#24)
   {L_CAM_NO_SIGNAL, "Kein Signal"},
+  {L_CAM_NOT_LIVE, "Nicht live"},
   {L_CAM_UNAVAILABLE, "Kamera nicht verfügbar"},
 
   // Cards

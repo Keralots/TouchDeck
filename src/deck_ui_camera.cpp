@@ -1,5 +1,5 @@
-// Deck UI: the live card of a camera.* tile (#24) and the snapshot previews the
-// tiles keep. The stream itself lives in deck_camera; this file only draws.
+// Deck UI: the live card of a camera.* entity (#24), opened by its tile or a
+// notification, and the snapshot previews the tiles keep. The stream itself lives in deck_camera; this file only draws.
 #include "deck_ui_int.h"
 #include "deck_camera.h"
 
@@ -8,11 +8,17 @@ namespace {
 
 constexpr uint32_t CAM_IDLE_CLOSE_MS = 30000;  // no touch for this long closes the live card (#24)
 
+constexpr uint32_t CAM_STALE_MS = 10000;       // no new picture for this long: say it is not live
+
 struct CameraCard {
-  int tile = -1;
+  String entity;             // "" = no card
+  bool held = false;         // a notification owns the card and its time
   lv_obj_t* img = nullptr;
   lv_obj_t* status = nullptr;
+  lv_obj_t* name = nullptr;
+  lv_obj_t* stale = nullptr;
   uint32_t lastAct = 0;      // last touch seen while open
+  uint32_t frameMs = 0;      // when the picture on screen came
   lv_image_dsc_t dsc = {};   // points at the frame slot camLatestFrame handed us
   uint32_t gen = 0;          // frame shown now, 0 = none yet
   bool live = false;         // a frame has been on screen since the card opened
@@ -20,34 +26,31 @@ struct CameraCard {
 };
 CameraCard s_cc;
 
-TileRt* cardTile() { return s_cc.tile >= 0 && s_cc.tile < (int)s_tiles.size() ? &s_tiles[s_cc.tile] : nullptr; }
-
-// The stream's home: Home Assistant's camera proxy.
-bool cameraSource(const TileDef& d, CamSource& src, String& err) {
-  String host, token;
-  uint16_t port;
-  if (!haEndpoint(host, port, token, err) || !token.length()) return false;
-  src.url = haBaseUrl() + "/api/camera_proxy_stream/" + d.entity;
-  // The same Bearer token covers the still proxy, so fallback mode needs no extra auth (#24).
-  src.stillUrl = haBaseUrl() + "/api/camera_proxy/" + d.entity;
-  src.token = token;
-  src.entity = d.entity;  // the wake service needs it (#24)
-  return true;
-}
-
-// The still's URL: the proxy wants the token in the query (the art worker sends no headers).
-bool snapshotUrl(const TileDef& d, String& url, String& auth) {
+// Home Assistant's camera proxy: one URL streams, the other gives a still.
+bool cameraSource(const String& entity, CamSource& src) {
   String host, token, err;
   uint16_t port;
   if (!haEndpoint(host, port, token, err) || !token.length()) return false;
-  // Bearer header first: recent Home Assistant releases reject query-param tokens.
-  url = haBaseUrl() + "/api/camera_proxy/" + d.entity;
-  auth = "Bearer " + token;
+  src.url = haBaseUrl() + "/api/camera_proxy_stream/" + entity;
+  src.stillUrl = haBaseUrl() + "/api/camera_proxy/" + entity;
+  src.token = token;
   return true;
 }
 
+lv_obj_t* pill(lv_obj_t* parent) {
+  lv_obj_t* l = lv_label_create(parent);
+  lv_obj_set_style_text_font(l, &deck_font_14, 0);
+  lv_obj_set_style_text_color(l, lv_color_white(), 0);
+  lv_obj_set_style_bg_color(l, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(l, LV_OPA_60, 0);
+  lv_obj_set_style_radius(l, 14, 0);
+  lv_obj_set_style_pad_hor(l, 12, 0);
+  lv_obj_set_style_pad_ver(l, 5, 0);
+  return l;
+}
+
 // Full screen and opaque: no copy of the page behind it, the frames need that PSRAM.
-void build(TileRt& r, int cw, int ch) {
+void build(int cw, int ch) {
   cardUnderFree();
   s_modalUnder = lv_obj_create(lv_screen_active());  // keeps the page from being drawn under the card
   lv_obj_remove_style_all(s_modalUnder);
@@ -80,18 +83,13 @@ void build(TileRt& r, int cw, int ch) {
   lv_label_set_text(s_cc.status, tx(L_CONNECTING));
   lv_obj_center(s_cc.status);
 
-  lv_obj_t* name = lv_label_create(c);
-  lv_obj_set_style_text_font(name, &deck_font_14, 0);
-  lv_obj_set_style_bg_color(name, lv_color_black(), 0);
-  lv_obj_set_style_bg_opa(name, LV_OPA_60, 0);
-  lv_obj_set_style_radius(name, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_pad_hor(name, 12, 0);
-  lv_obj_set_style_pad_ver(name, 5, 0);
-  lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_set_width(name, min(cw - 130, textW(tileLabel(*r.def).c_str(), &deck_font_14) + 24));
-  lv_obj_set_style_text_color(name, lv_color_white(), 0);  // over the black pill, like other cards
-  lv_label_set_text(name, tileLabel(*r.def).c_str());
-  lv_obj_align(name, LV_ALIGN_TOP_LEFT, 10, 10);
+  s_cc.name = pill(c);
+  lv_label_set_long_mode(s_cc.name, LV_LABEL_LONG_MODE_DOTS);
+  lv_obj_align(s_cc.name, LV_ALIGN_TOP_LEFT, 10, 10);
+  s_cc.stale = pill(c);
+  lv_label_set_text(s_cc.stale, tx(L_CAM_NOT_LIVE));
+  lv_obj_align(s_cc.stale, LV_ALIGN_BOTTOM_LEFT, 10, -10);
+  showObj(s_cc.stale, false);
 
   lv_obj_t* close = lv_obj_create(c);
   lv_obj_remove_style_all(close);
@@ -130,20 +128,17 @@ void cardFrameTick() {
     showObj(s_cc.img, true);
     s_cc.gen = gen;
     s_cc.live = true;
+    s_cc.frameMs = millis();
   }
+  // Once a picture is on screen it stays; an old one is marked, not covered.
   const char* msg = nullptr;
-  // Stills fallback (#24): while periodic proxy stills are being served, name the mode
-  // over the card body instead of the failure label; the still frames render through the
-  // dsc/gen path above unchanged. A stream frame sets CAM_LIVE again and hides this.
-  if (camStatus() == CAM_STILLS) msg = "Stills mode";
-  // Three failed attempts in a row (or an open that could not try at all): name the
-  // failure over the card body instead of leaving it blank (#24). A delivered frame
-  // clears camStreamFailing() again, so this label disappears by itself.
-  else if (s_cc.failed || camStreamFailing()) msg = tx(L_CAM_UNAVAILABLE);
-  else if (!s_cc.live) msg = tx(camStatus() == CAM_STALLED ? L_CAM_NO_SIGNAL : L_CONNECTING);
-  // Once a frame is on screen it stays: battery cams go quiet for tens of seconds and
-  // painting No-signal or Connecting over the last good picture just flashes (#24).
+  if (!s_cc.live)
+    msg = tx(s_cc.failed || camStreamFailing() ? L_CAM_UNAVAILABLE
+             : camStatus() == CAM_STALLED      ? L_CAM_NO_SIGNAL
+                                               : L_CONNECTING);
   if (setText(s_cc.status, msg ? msg : "")) showObj(s_cc.status, msg != nullptr);
+  const bool stale = s_cc.live && millis() - s_cc.frameMs > CAM_STALE_MS;
+  if (stale == lv_obj_has_flag(s_cc.stale, LV_OBJ_FLAG_HIDDEN)) showObj(s_cc.stale, stale);
 }
 
 // Tile snapshots: one at a time through the art worker, like media covers.
@@ -162,21 +157,28 @@ void snapshotTick() {
     } else if ((int32_t)(now - r.camNextMs) < 0) {
       continue;
     }
-    const int side = min(lv_obj_get_width(r.obj), lv_obj_get_height(r.obj));
-    if (side <= 0) continue;  // not laid out yet
-    const int px = constrain(side, 32, BOARD_MEDIA_ART_MAX);
-    String url, auth;
-    if (!snapshotUrl(*r.def, url, auth)) {
+    int w = lv_obj_get_width(r.obj), h = lv_obj_get_height(r.obj);
+    if (w <= 0 || h <= 0) continue;  // not laid out yet
+    lv_obj_set_size(r.camSnap, w, h);  // the whole tile, past its padding
+    lv_image_set_inner_align(r.camSnap, LV_IMAGE_ALIGN_COVER);
+    const int side = max(w, h);
+    if (side > BOARD_MEDIA_ART_MAX) {  // a smaller picture, scaled up by the tile
+      w = w * BOARD_MEDIA_ART_MAX / side;
+      h = h * BOARD_MEDIA_ART_MAX / side;
+    }
+    w = max(w, 32);
+    h = max(h, 32);
+    CamSource src;
+    if (!cameraSource(r.def->entity, src)) {
       r.camNextMs = now + 60000;  // HA not up: ask again in a minute
       continue;
     }
-    const String id = pictureId(url) + "-" + String(px);  // unique per source and size
-    if (!httpArtFetchJpeg(url, id.c_str(), px, auth.length() ? auth.c_str() : nullptr, true)) {
-      r.camNextMs = now + 10000;  // the worker is busy (a cover or another still): soon
+    const String id = pictureId(src.stillUrl) + "-" + String(w) + "x" + String(h);  // unique per source and size
+    if (!httpCameraFetch(src.stillUrl, id.c_str(), w, h, src.token)) {
+      r.camNextMs = now + 300;  // the worker is busy (a cover or another still)
       continue;
     }
     r.camWanted = id;
-    r.camPx = (int16_t)px;
     r.camAsked = now;
     r.camNextMs = now + (uint32_t)r.def->camera.snapSecs * 1000;
   }
@@ -184,29 +186,69 @@ void snapshotTick() {
 
 }  // namespace
 
-bool cameraCardOpen() { return s_cc.tile >= 0 && s_modalCard; }
+bool cameraCardOpen() { return s_cc.entity.length() && s_modalCard; }
 
-void openCameraCard(TileRt& r) {
-  const int idx = (int)(&r - s_tiles.data());
-  if (cameraCardOpen() && s_cc.tile == idx) {
-    // Only touches keep the card alive; repeated notices must not extend it (#24).
+bool cameraAwake() { return getScreenState() == SCREEN_DECK && !manualDisplayOff() && !idleSleepActive(); }
+
+// Every page counts, also one hidden now: a PIN on any tile of the camera locks it.
+bool cameraFind(const String& sel, CameraPick& out) {
+  out = CameraPick();
+  if (!sel.length()) return false;
+  for (const PageDef& p : s_cfg.pages)
+    for (const TileDef& t : p.tiles) {
+      if (!t.entity.startsWith("camera.") || (sel != t.id && sel != t.entity)) continue;
+      if (out.entity.length()) continue;
+      out.entity = t.entity;
+      out.label = tileLabel(t);
+      out.fps = t.camera.fps;
+    }
+  if (!out.entity.length()) {  // no tile: any camera Home Assistant has
+    if (!sel.startsWith("camera.") || sel.length() < 8) return false;
+    for (size_t i = 7; i < sel.length(); i++)
+      if (!islower((unsigned char)sel[i]) && !isdigit((unsigned char)sel[i]) && sel[i] != '_') return false;
+    out.entity = sel;
+    out.label = sel.substring(7);
+    out.label.replace('_', ' ');
+    return true;
+  }
+  for (const PageDef& p : s_cfg.pages)
+    for (const TileDef& t : p.tiles)
+      if (t.entity == out.entity && tilePinned(t)) out.pinned = true;
+  return true;
+}
+
+void cameraCardText(const String& text) {
+  if (!cameraCardOpen()) return;
+  lv_obj_set_width(s_cc.name, min(logicalW() - 130, textW(text.c_str(), &deck_font_14) + 24));
+  lv_label_set_text(s_cc.name, text.c_str());
+  // Two lines at most, the rest as dots.
+  lv_obj_set_height(s_cc.name, LV_SIZE_CONTENT);
+  lv_obj_update_layout(s_cc.name);
+  const int two = 2 * lv_font_get_line_height(&deck_font_14) + 10;
+  if (lv_obj_get_height(s_cc.name) > two) lv_obj_set_height(s_cc.name, two);
+}
+
+void openCamera(const CameraPick& cam, const String& text, bool held) {
+  if (cameraCardOpen() && s_cc.entity == cam.entity) {
+    s_cc.held |= held;
+    cameraCardText(text);
     return;
   }
   CamSource src;
-  String err;
-  // A camera tile streams through Home Assistant: when the link is down there is nothing
-  // to stream, so open straight into the failure state instead of a blank card (#24).
-  const bool haDown = haLink() != HA_CONNECTED || !haBaseUrl().length();
-  const bool canStream = cameraSource(*r.def, src, err) && !haDown;
+  // With the link down there is nothing to stream: open straight into the failure state (#24).
+  const bool canStream = haLink() == HA_CONNECTED && cameraSource(cam.entity, src);
+  const CameraPick c = cam;  // closeModal may end what it came from
   closeModal();
   cleanPage();
   s_cc = CameraCard();
-  s_cc.tile = idx;
+  s_cc.entity = c.entity;
+  s_cc.held = held;
   const int cw = logicalW(), ch = logicalH();
-  build(r, cw, ch);
-  s_cc.lastAct = max(millis(), touchLastActivity());
+  build(cw, ch);
+  cameraCardText(text);
+  s_cc.lastAct = millis();
   if (canStream) {
-    if (!camStart(src, cw, ch, r.def->camera.fps)) deckToastShow(tx(L_T_BUSY), 1500);
+    if (!camStart(src, cw, ch, c.fps)) s_cc.failed = true;
   } else {
     // No endpoint or HA down: show the label at once and try nothing (#24).
     s_cc.failed = true;
@@ -214,24 +256,46 @@ void openCameraCard(TileRt& r) {
   setModalOpen(true);
 }
 
+void openCameraCard(TileRt& r) {
+  CameraPick c;
+  c.entity = r.def->entity;
+  c.label = tileLabel(*r.def);
+  c.fps = r.def->camera.fps;
+  openCamera(c, c.label, false);
+}
+
+void cameraOpenAsk(const String& sel) {
+  CameraPick c;
+  if (!cameraFind(sel, c)) return;
+  if (c.pinned) pinPadAsk(c.label.c_str(), [c]() { openCamera(c, c.label, false); });
+  else openCamera(c, c.label, false);
+}
+
 void cameraCardClose() {
-  if (s_cc.tile < 0) return;
+  if (!s_cc.entity.length()) return;
   if (s_modalCard) lv_image_set_src(s_cc.img, nullptr);  // camStop voids its frame
   camStop();
   s_cc = CameraCard();
 }
 
+void cameraMakeRoom() {
+  if (cameraCardOpen()) notifyTeardown();
+  if (cameraCardOpen()) closeModal();
+  camWaitFree(1500);
+}
+
 // The loop: card frames and the tiles' snapshot schedule.
 void cameraTick() {
-  const bool awake = getScreenState() == SCREEN_DECK && !manualDisplayOff() && !idleSleepActive();
-  if (s_cc.tile >= 0 && !cameraCardOpen()) cameraCardClose();  // another card replaced it
+  const bool awake = cameraAwake();
+  if (s_cc.entity.length() && !cameraCardOpen()) cameraCardClose();  // another card replaced it
   // The feed must not keep fetching while the panel sleeps (#24).
   if (cameraCardOpen() && !awake) closeModal();
   if (cameraCardOpen()) {
     cardFrameTick();
     // No touch for a while closes the card by itself; touching keeps it open (#24).
-    if ((int32_t)(millis() - max(s_cc.lastAct, touchLastActivity())) >= (int32_t)CAM_IDLE_CLOSE_MS)
-      closeModal();
+    const uint32_t touch = touchLastActivity();
+    if ((int32_t)(touch - s_cc.lastAct) > 0) s_cc.lastAct = touch;
+    if (!s_cc.held && (int32_t)(millis() - s_cc.lastAct) >= (int32_t)CAM_IDLE_CLOSE_MS) closeModal();
   }
   // A live stream is already using the radio; snapshots wait for the card to close,
   // and so does a sleeping panel.
@@ -243,7 +307,7 @@ void cameraArtTake(const String& id, const std::shared_ptr<MediaArt>& art) {
   for (TileRt& r : s_tiles) {
     if (!r.camSnap || r.camWanted != id) continue;
     r.camWanted = "";
-    if (art && art->px == r.camPx) {
+    if (art) {
       r.camArt = art;
       lv_image_set_src(r.camSnap, &art->dsc);
       showObj(r.camSnap, true);

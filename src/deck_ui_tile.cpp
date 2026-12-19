@@ -712,9 +712,7 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
     camSnap = lv_image_create(t);
     lv_obj_remove_flag(camSnap, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(camSnap, LV_OBJ_FLAG_FLOATING);
-    lv_obj_set_size(camSnap, lv_pct(100), lv_pct(100));
-    lv_obj_center(camSnap);
-    lv_image_set_inner_align(camSnap, LV_IMAGE_ALIGN_STRETCH);  // the square snapshot fills the tile
+    lv_obj_center(camSnap);  // its inner align comes later: it lays the tile out before fitEvent listens
     showObj(camSnap, false);
   }
 

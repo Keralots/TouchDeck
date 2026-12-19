@@ -2265,17 +2265,28 @@
   const cameraTile = (t) => domainOf(t.entity) === "camera";
   function cameraField(t, i) {
     const c = t.camera || {};
-    const num = (k) => (c[k] == null ? "" : String(c[k]));
+    const num = (k, lo, hi, dflt) =>
+      '<input type="number" min="' +
+      lo +
+      '" max="' +
+      hi +
+      '" step="1" data-cam="' +
+      i +
+      '" data-ck="' +
+      k +
+      '" value="' +
+      esc(c[k] == null ? "" : String(c[k])) +
+      '" placeholder="' +
+      dflt +
+      '"></div>';
     return grp(
       "Camera",
-      '<p class="field-hint wide" style="margin:0">Streams through Home Assistant - HA converts any camera source (RTSP and others) for the deck.</p>' +
+      '<div class="field">' +
+        lbl("Frames per second", "1 to 15, for the live card, which streams through Home Assistant. Frames over that are dropped.") +
+        num("fps", 1, 15, 5) +
         '<div class="field">' +
-        lbl("Frames per second", "1..15 for the live card; frames over that are dropped.") +
-        '<input type="number" min="1" max="15" step="1" data-cam="' + i + '" data-ck="fps" value="' + num("fps") + '" placeholder="5"></div>' +
-        '<div class="field">' +
-        lbl("Tile picture every (s)", "A still on the tile, 0..600 seconds, 0 shows no picture. The live card streams instead.") +
-        '<input type="number" min="0" max="600" step="1" data-cam="' + i + '" data-ck="snapSecs" value="' + num("snapSecs") + '" placeholder="10"></div>' +
-        '<div class="field wide"><label class="check-row standalone" title="Play the built-in chime when a doorbell notification opens this camera live."><input type="checkbox" data-cam="' + i + '" data-ck="bellSound"' + (c.bellSound ? " checked" : "") + '><span class="check-box"></span><span class="check-text">Doorbell sound</span></label></div>',
+        lbl("Tile picture every (s)", "A still on the tile, every 1 to 600 seconds. 0 shows no picture.") +
+        num("snapSecs", 0, 600, 10),
       true,
     );
   }
@@ -4533,23 +4544,9 @@
           const t = p.tiles[+x.dataset.cam];
           const c = Object.assign({}, t.camera || {});
           const k = x.dataset.ck;
-          if (x.type === "checkbox") {
-            if (e.target.checked) c[k] = true;
-            else delete c[k];
-          } else {
-          const v = e.target.value.trim();
-          if (k === "fps" || k === "snapSecs") {
-            const n = parseInt(v, 10), d = k === "fps" ? 5 : 10;
-            const lo = k === "fps" ? 1 : 0, hi = k === "fps" ? 15 : 600;
-            if (!v || isNaN(n)) delete c[k];
-            else {
-              const q = Math.max(lo, Math.min(hi, n));
-              if (q === d) delete c[k];
-              else c[k] = q;
-            }
-          } else if (v) c[k] = v;
-          else delete c[k];
-          }
+          const n = Math.max(+x.min, Math.min(+x.max, parseInt(e.target.value, 10)));
+          if (isNaN(n) || n === +x.placeholder) delete c[k];
+          else c[k] = n;
           if (Object.keys(c).length) t.camera = c;
           else delete t.camera;
           setDirty(true);

@@ -205,6 +205,7 @@ static const LangEntry kPl[] = {
 
   // Camera card (#24)
   {L_CAM_NO_SIGNAL, "Brak sygnału"},
+  {L_CAM_NOT_LIVE, "Nie na żywo"},
   {L_CAM_UNAVAILABLE, "Kamera niedostępna"},
 
   // Cards

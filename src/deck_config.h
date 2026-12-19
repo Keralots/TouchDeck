@@ -249,7 +249,7 @@ struct HttpSensorDef {
 struct CameraDef {
   uint8_t fps = 5;         // live card frame cap, 1..15
   uint16_t snapSecs = 10;  // tile snapshot every N seconds, 0 = no picture on the tile
-  bool bellSound = false;  // doorbell notice for this camera plays the built-in chime (#24)
+
 };
 
 constexpr int MAX_SENSOR_ROWS = 4;

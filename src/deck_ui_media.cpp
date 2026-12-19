@@ -359,9 +359,9 @@ void applyMedia(TileRt& r) {
 
 void mediaArtTick() {
   String id;
-  int px;
+  int px, h;  // a cover is a square
   uint8_t* pixels = nullptr;
-  if (!httpArtTake(id, px, pixels)) return;
+  if (!httpArtTake(id, px, h, pixels)) return;
   std::shared_ptr<MediaArt> art;
   if (pixels) {
     art = std::make_shared<MediaArt>();
@@ -370,9 +370,10 @@ void mediaArtTick() {
     art->pixels = pixels;
     art->dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
     art->dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-    art->dsc.header.w = art->dsc.header.h = px;
+    art->dsc.header.w = px;
+    art->dsc.header.h = h;
     art->dsc.header.stride = px * 2;
-    art->dsc.data_size = px * px * 2;
+    art->dsc.data_size = px * h * 2;
     art->dsc.data = pixels;
   }
   playerArtTake(art);

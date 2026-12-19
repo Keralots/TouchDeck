@@ -699,7 +699,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       }
 
       // A camera.* tile streams through Home Assistant; "camera" only says how often to look (#24).
-      // Old saved configs may still carry url/user/pass keys here: unknown keys are simply not read.
+
       if (t.entity.startsWith("camera.")) {
         JsonVariantConst cam = tv["camera"];
         if (!cam.isNull()) {
@@ -708,9 +708,8 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
             return false;
           }
           t.camera.fps = (uint8_t)constrain(cam["fps"] | 5, 1, 15);
-          const int ss = constrain(cam["snapSecs"] | 10, 0, 600);
-          t.camera.snapSecs = (uint16_t)ss;
-          t.camera.bellSound = cam["bellSound"] | false;
+          t.camera.snapSecs = (uint16_t)constrain(cam["snapSecs"] | 10, 0, 600);
+
         }
       }
       if (!parseAction(tv["tap"], t.tap, err, where + " tap")) return false;

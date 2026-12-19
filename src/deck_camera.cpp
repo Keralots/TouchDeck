@@ -5,6 +5,7 @@
 #include "deck_jpeg.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <atomic>
 #include <esp_heap_caps.h>
 
 namespace deck {
@@ -20,14 +21,17 @@ constexpr size_t PSRAM_RESERVE = 640 * 1024;
 #else
 constexpr size_t PSRAM_RESERVE = 96 * 1024;
 #endif
-constexpr uint32_t GAP_MS = 30000;          // no frame for this long on a live connection: reconnect (battery cams send in bursts)
+constexpr uint32_t GAP_MS = 10000;          // no frame for this long on a live connection: reconnect, then stills
+constexpr uint32_t PROVE_MS = 5000;         // a stream that keeps repeating its first picture this long is not live
 constexpr uint32_t STILL_MS = 10000;        // a still must start, and then finish, within this long
 constexpr uint32_t NO_BYTES_MS = 15000;     // 200 but no frame this long after the GET: give up (an HA ffmpeg camera needs ~10 s)
 constexpr uint32_t BACKOFF_MAX_MS = 30000;  // reconnect waits 1, 2, 4 ... up to here
 constexpr int FAIL_LIMIT = 3;               // attempts in a row with no frame before the card shows its failure state
 constexpr uint32_t FAIL_RETRY_MS = 5000;    // while failing: at most one stream attempt per this long
-constexpr uint32_t STILLS_MS = 2500;        // stills fallback: fetch the proxy still this often
-constexpr uint32_t STILLS_RETRY_MS = 30000; // while in stills mode: at most one stream retry per this long
+constexpr uint32_t STILLS_MS = 1000;        // stills: the pause after a new picture
+constexpr uint32_t STILLS_SAME_MS = 2500;   // and after one that repeats the last (a sleeping battery camera)
+constexpr uint32_t STILLS_RETRY_MS = 30000; // first stream retry while in stills mode, then twice as long each time
+constexpr uint32_t STILLS_RETRY_MAX_MS = 240000;
 
 // Slot states. The worker moves FREE -> WRITING -> READY (or back to FREE); the UI
 // moves READY -> SHOWN and, when it takes the next one, SHOWN -> FREE. The worker may
@@ -64,8 +68,9 @@ int s_uiSlot = -1;                                  // under s_mux: the slot the
 uint8_t* s_jpg = nullptr;  // one frame's JPEG
 size_t s_jpgCap = 0;
 int s_shrink = 4;          // quarters of the card size the picture gets; less when PSRAM is short
+std::atomic<bool> s_holding{false};  // a session has, or may take, the buffers
 uint64_t s_lastHash = 0;   // the last frame delivered: HA repeats pictures of sleeping cameras
-size_t s_lastLen = 0;
+size_t s_lastLen = 0;      // 0: no picture in this session yet
 
 bool current(uint32_t id) {
   portENTER_CRITICAL(&s_mux);
@@ -216,11 +221,16 @@ bool fitSlot(Slot& sl, const Session& ses, int srcW, int srcH) {
   return false;
 }
 
+uint64_t jpgHash(const uint8_t* jpg, size_t len) {
+  uint64_t hash = 1469598103934665603ULL;  // FNV-1a
+  for (size_t i = 0; i < len; i++) { hash ^= jpg[i]; hash *= 1099511628211ULL; }
+  return hash;
+}
+
 // Decode one buffered frame into a free slot. Both busy or no memory: drop it. True
 // when the slot took it, or when it repeats the frame already delivered.
 bool deliverFrame(const Session& ses, const uint8_t* jpg, size_t len) {
-  uint64_t hash = 1469598103934665603ULL;  // FNV-1a
-  for (size_t i = 0; i < len; i++) { hash ^= jpg[i]; hash *= 1099511628211ULL; }
+  const uint64_t hash = jpgHash(jpg, len);
   if (len == s_lastLen && hash == s_lastHash) return true;
   int srcW, srcH;
   if (!jpegSize(jpg, len, srcW, srcH)) return false;
@@ -319,6 +329,16 @@ bool streamOnce(const Session& ses) {
   const uint32_t tGet = millis();
   int jpegParts = 0;      // complete image/jpeg parts received on this connection
   const uint32_t frameMs = 1000 / ses.fps;
+  // With a still on screen the stream takes over once its picture changes: for a camera it
+  // cannot stream, Home Assistant repeats a placeholder.
+  bool proven = !s_lastLen;
+  uint64_t firstHash = 0;
+  uint32_t firstMs = 0;
+  auto provenBy = [&](size_t len) {
+    const uint64_t hash = jpgHash(s_jpg, len);
+    if (!firstHash) { firstHash = hash; firstMs = millis(); }
+    return hash != firstHash;
+  };
   auto feed = [&](const uint8_t* p, size_t n) {
     for (size_t i = 0; i < n && st >= 0; i++) {
       const uint8_t b = p[i];
@@ -347,7 +367,7 @@ bool streamOnce(const Session& ses) {
           jpegParts++;  // a whole image/jpeg part arrived, decoded or not (#24)
           const uint32_t now = millis();
           // The fps cap drops whole frames before the decode: work for a frame that would not be shown is wasted twice over.
-          if ((int32_t)(now - nextDue) >= 0 && deliverFrame(ses, s_jpg, need)) {
+          if ((int32_t)(now - nextDue) >= 0 && (proven = proven || provenBy(need)) && deliverFrame(ses, s_jpg, need)) {
             gotFrame = true; lastFrame = now; nextDue = now + frameMs;
           }
         }
@@ -370,7 +390,9 @@ bool streamOnce(const Session& ses) {
     }
     // Counts frames, not bytes: a source that only sends headers, or parts that never
     // decode, ends here too and the stills take over.
-    if (gotFrame ? millis() - lastFrame > GAP_MS : millis() - tGet > NO_BYTES_MS) {
+    const uint32_t now = millis();
+    if (gotFrame ? now - lastFrame > GAP_MS
+                 : now - tGet > NO_BYTES_MS || (!proven && firstHash && now - firstMs > PROVE_MS)) {
       Serial.printf("[cam] no frame, jpeg-parts=%d\n", jpegParts);
       break;
     }
@@ -426,26 +448,6 @@ bool fetchStill(const Session& ses) {
   return ok;
 }
 
-// Ask Home Assistant to wake a sleeping camera (#24): battery cams behind bridges only
-// stream after an explicit wake, and the proxy re-serves cached frames forever otherwise.
-// One POST per card session; entities without turn_on answer 400 and nothing else changes.
-void wakeCamera(const CamSource& src) {
-  if (!src.entity.length()) return;
-  // The services endpoint shares the proxy origin: cut the API path off the still URL.
-  const int cut = src.stillUrl.indexOf("/api/");
-  if (cut < 0) return;
-  WiFiClient client;
-  HTTPClient http;
-  http.setConnectTimeout(3000);
-  http.setTimeout(5000);
-  http.addHeader("Content-Type", "application/json");
-  if (src.token.length()) http.addHeader("Authorization", "Bearer " + src.token);
-  if (!http.begin(client, src.stillUrl.substring(0, cut) + "/api/services/camera/turn_on")) return;
-  const int rc = http.POST("{\"entity_id\":\"" + src.entity + "\"}");
-  Serial.printf("[cam] wake -> %d\n", rc);
-  http.end();
-  client.stop();
-}
 
 // Sleeps ms, less when the session ends.
 void pause(uint32_t id, uint32_t ms) {
@@ -456,17 +458,18 @@ void pause(uint32_t id, uint32_t ms) {
 // the stream is back.
 bool stillsMode(const Session& ses, bool everLive) {
   Serial.println("[cam] stream failing, stills mode");
-  uint32_t lastTry = millis();
+  uint32_t lastTry = millis(), retryMs = STILLS_RETRY_MS;
   int stillFails = 0;
   while (current(ses.id)) {
-    if (millis() - lastTry >= STILLS_RETRY_MS) {
+    if (millis() - lastTry >= retryMs) {
       setStatus(ses.id, everLive ? CAM_STALLED : CAM_CONNECTING);
       if (streamOnce(ses)) return true;
       lastTry = millis();
+      retryMs = min(retryMs * 2, STILLS_RETRY_MAX_MS);
     }
+    const uint64_t shown = s_lastHash;
     if (fetchStill(ses)) {
       stillFails = 0;
-      setStatus(ses.id, CAM_STILLS);
     } else if (++stillFails >= FAIL_LIMIT) {
       portENTER_CRITICAL(&s_mux);
       if (s_session == ses.id) {
@@ -476,7 +479,7 @@ bool stillsMode(const Session& ses, bool everLive) {
       portEXIT_CRITICAL(&s_mux);
       return false;
     }
-    pause(ses.id, STILLS_MS);
+    pause(ses.id, s_lastHash != shown ? STILLS_MS : STILLS_SAME_MS);
   }
   return false;
 }
@@ -489,7 +492,7 @@ void runSession(const Session& ses) {
     pause(ses.id, 1000);
     if (!current(ses.id)) return;
   }
-  wakeCamera(ses.src);
+
   // A still shows within seconds while the stream negotiates.
   if (ses.src.stillUrl.length() && current(ses.id)) fetchStill(ses);
   bool everLive = false;
@@ -517,6 +520,7 @@ void task(void*) {
     const bool active = s_active;
     Session ses;
     if (active) ses = s_want;
+    else s_holding = false;
     xSemaphoreGive(s_lock);
     if (!active) {
       ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
@@ -540,11 +544,13 @@ bool camStart(const CamSource& src, int targetW, int targetH, int maxFps) {
   s_want.fps = constrain(maxFps, 1, 15);
   s_want.id = nextSession(CAM_CONNECTING);
   s_active = true;
+  s_holding = true;
   xSemaphoreGive(s_lock);
   // Stack in PSRAM: this task never touches flash (NVS, LittleFS).
   if (!s_task && xTaskCreatePinnedToCoreWithCaps(task, "deck_cam", 8192, nullptr, 2, &s_task, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
     s_task = nullptr;
     camStop();
+    s_holding = false;
     return false;
   }
   xTaskNotifyGive(s_task);
@@ -560,6 +566,10 @@ void camStop() {
     nextSession(CAM_IDLE);
   }
   xSemaphoreGive(s_lock);
+}
+
+void camWaitFree(uint32_t ms) {
+  for (const uint32_t t0 = millis(); s_holding && millis() - t0 < ms;) vTaskDelay(pdMS_TO_TICKS(10));
 }
 
 const uint8_t* camLatestFrame(int& w, int& h, uint32_t& gen) {
