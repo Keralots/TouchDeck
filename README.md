@@ -19,8 +19,6 @@ Two boards are supported. Nothing to wire on either.
 |:---:|:---:|
 | ![TouchDeck on the Guition JC3248W535 in its printed case](docs/images/case-front.jpg) | ![TouchDeck on the Waveshare ESP32-P4 7B in its printed case](docs/images/deck-7b.jpg) |
 
-![The 3.5" Guition deck next to the 7" Waveshare 7B](docs/images/boards-compare.jpg)
-
 Optional: a single-colour status LED on a free GPIO ([wiring](GUIDE.md#wiring-the-led)), a [vibration motor](GUIDE.md#vibration-motor) for tile taps and a microSD card for wallpapers and brand icons.
 
 ### Community boards
@@ -29,9 +27,33 @@ Ported and tested by other users. I do not own these boards, so I cannot test th
 
 - **Freenove FNK0104N:** 3.5" 320x480 ESP32-S3 board with an ST77922 panel, ES8311 speaker and microSD. Ported by Samartcev166. Build, flash and known limits: [GUIDE](GUIDE.md#freenove-fnk0104n).
 
-## Screenshots
+## Animations
 
 Short video of the deck in use: [YouTube](https://youtube.com/shorts/eh1_8pJR3-M).
+
+Recorded frame by frame from the display of the 7B. The wallpapers clip is a time lapse.
+
+![7B: a main page with music, the visualizer, a running print and two lights being switched](docs/img/anim/7b-main.webp)
+
+A full 7B page: music with the visualizer, PC charts, a running print, two lights switched.
+
+| | |
+|:---:|:---:|
+| ![7B clock tiles: Breakout, Rocks, Falling Blocks and Orbit changing from 19:59 to 20:00](docs/img/anim/7b-clocks.webp) | ![7B weather tiles going through sun, rain, snow and thunderstorm](docs/img/anim/7b-weather.webp) |
+| Clock styles at 20:00: Breakout, Rocks, Falling Blocks and Orbit | Weather: animated sun, rain, snow and thunderstorm, by day and by hour |
+| ![7B tiles with a flat glass edge, then the liquid edge, then no glass](docs/img/anim/7b-glass.webp) | ![7B built-in wallpapers: Moonlit lake from dawn to night, then Aurora and Ribbons](docs/img/anim/7b-walls.webp) |
+| Glass: flat edge, liquid edge, then No glass | Built-in wallpapers: the light follows the time of day |
+| ![7B music page: the current track with its cover, a spectrum and an oscilloscope](docs/img/anim/7b-music.webp) | ![7B Bambu Lab H2C page during a print: camera, nozzles, all AMS units](docs/img/anim/7b-printer.webp) |
+| Music: the current track, a spectrum and a scope | Bambu Lab printer: camera, temperatures and every AMS slot |
+
+On the 3.5" Guition. Pick an animation set under **Appearance > Animations** (Classic, Calm, Water, Glass, Heavy, or Custom to choose each effect).
+
+| | | |
+|:---:|:---:|:---:|
+| ![Water: drop rings, the on colour flooding out of the finger, a water edge between pages](docs/img/anim/water.webp) | ![Heavy: the tile bending like water, aurora colours, pages changing column by column](docs/img/anim/heavy.webp) | ![Photo frame: the tiles step aside for a full screen picture and a clock, a tap brings them back](docs/img/anim/frame.webp) |
+| Water | Heavy | Photo frame |
+
+## Screenshots
 
 Captured from the device (`/screen.bmp`), Glass theme unless noted.
 
@@ -45,19 +67,6 @@ Captured from the device (`/screen.bmp`), Glass theme unless noted.
 | Bambu Lab printer page | AMS units and all slots |
 | ![Home lab page: Proxmox and pfSense from Home Assistant](docs/images/deck-lab.png) | ![Quick panel with brightness and link status](docs/images/deck-panel.png) |
 | Home lab: Proxmox and pfSense | Quick panel |
-
-## Animations
-
-Recorded frame by frame from the display. Pick a set under **Appearance > Animations** (Classic, Calm, Water, Glass, Heavy, or Custom to choose each effect).
-
-| | |
-|:---:|:---:|
-| ![Calm: ripple on touch, glow when a tile turns on, crossfade between pages, card growing out of its tile](docs/img/anim/calm.webp) | ![Water: drop rings, the on colour flooding out of the finger, a water edge between pages](docs/img/anim/water.webp) |
-| Calm | Water |
-| ![Glass: highlight under the finger, glossy sheen, pages sliding in depth, card rising like a glass sheet](docs/img/anim/glass.webp) | ![Heavy: the tile bending like water, aurora colours, pages changing column by column](docs/img/anim/heavy.webp) |
-| Glass | Heavy |
-| ![Photo frame: the tiles step aside for a full screen picture and a clock, a tap brings them back](docs/img/anim/frame.webp) | ![Bambu Lab printer: nozzles and bed heating, a turning spool and a filament change](docs/img/anim/printer.webp) |
-| Photo frame | Printer animations |
 
 ## What it does
 

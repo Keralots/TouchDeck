@@ -62,7 +62,10 @@ code { font-family: var(--mono); font-size: 0.9em; padding: 1px 5px; background:
 .rail-links a:hover { color: var(--accent); }
 .rail-foot { padding-top: 18px; border-top: 1px solid var(--line); color: var(--dim); font: 11px var(--mono); }
 .rail-foot span { color: var(--teal); }
-.hero { margin-bottom: 38px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 36px; align-items: center; margin-bottom: 38px; }
+.hero-photo { margin: 0; min-width: 0; }
+.hero-photo img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.hero-photo figcaption { margin-top: 10px; color: var(--mute); font-size: 12.5px; line-height: 1.65; }
 .hero h1 { margin: 0 0 20px; font-size: clamp(34px, 3.7vw, 48px); font-weight: 600; line-height: 1.12; letter-spacing: -0.04em; max-width: 24ch; text-wrap: balance; }
 .accent { color: var(--accent); }
 .hero p { margin: 0; max-width: 64ch; font-size: 16.5px; color: var(--mute); text-wrap: pretty; }
@@ -72,6 +75,8 @@ code { font-family: var(--mono); font-size: 0.9em; padding: 1px 5px; background:
 .showcase-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 20px; }
 .showcase figure { margin: 0; min-width: 0; }
 .showcase img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border: 1px solid var(--line); border-radius: var(--radius); background: var(--inset); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.showcase .wide img { aspect-ratio: 800 / 469; }
+.showcase .full { grid-column: 1 / -1; }
 .showcase figcaption { margin-top: 10px; color: var(--mute); font-size: 12.5px; line-height: 1.65; }
 .preview-note { display: block; margin-top: 5px; color: var(--dim); font: 10.5px/1.6 var(--mono); }
 .panel, .browser-callout, .creds, .note {
@@ -161,6 +166,7 @@ esp-web-install-button:not(:defined) { visibility: hidden; }
 .footer a { color: var(--mute); border: 0; }
 
 @media (max-width: 1100px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   :root { --rail-width: 200px; --rail-gap: 32px; }
   .shell { padding: 32px 28px 56px; }
   .panel { padding: 24px; }

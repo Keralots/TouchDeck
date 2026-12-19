@@ -51,21 +51,28 @@
       </aside>
       <main class="main" id="main">
         <section class="hero">
-          <h1>Flash TouchDeck <span class="accent">straight from your browser.</span></h1>
-          <p>A touch control deck for Home Assistant, live PC stats from the TouchDeck Companion and Bambu Lab printers, set up from a web portal on the device. No cloud, no accounts.</p>
-          <p>Two boards are supported: the Guition JC3248W535 (3.5&quot;) and the Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (7&quot;).</p>
+          <div class="hero-text">
+            <h1>Flash TouchDeck <span class="accent">straight from your browser.</span></h1>
+            <p>A touch control deck for Home Assistant, live PC stats from the TouchDeck Companion and Bambu Lab printers, set up from a web portal on the device. No cloud, no accounts.</p>
+            <p>Two boards are supported: the Guition JC3248W535 (3.5&quot;) and the Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (7&quot;).</p>
+          </div>
+          <figure class="hero-photo"><img width="1000" height="500" src="images/boards-compare.jpg" alt="The 3.5 inch Guition deck next to the 7 inch Waveshare deck, both in printed cases"><figcaption>3.5&quot; Guition and 7&quot; Waveshare in printed cases</figcaption></figure>
         </section>
 
         <section class="showcase" aria-labelledby="showcase-head">
           <h2 id="showcase-head">On the device</h2>
-          <p class="lede">Recorded frame by frame from the display. Pick an animation set under <strong>Display &gt; Animations</strong>.</p>
+          <p class="lede">Recorded frame by frame from the display: the 7&quot; board first, then the 3.5&quot; one. Pick an animation set under <strong>Appearance &gt; Animations</strong>. The wallpapers clip is a time lapse.</p>
           <div class="showcase-grid">
-            <figure><img loading="lazy" width="480" height="320" src="img/anim/calm.webp" alt="TouchDeck Calm animations with touch ripples and expanding cards" data-fallback="images/deck-main.png"><figcaption>Calm: a ripple on touch, a glow when a tile turns on, pages crossfade, cards grow out of their tile.</figcaption></figure>
+            <figure class="wide full"><img loading="lazy" width="800" height="469" src="img/anim/7b-main.webp" alt="TouchDeck on the 7B: a main page with music, the visualizer, a running print and two lights being switched" data-fallback="images/deck-7b.jpg"><figcaption>A full 7B page: music with the visualizer, PC charts, a running print, two lights switched.</figcaption></figure>
+            <figure class="wide"><img loading="lazy" width="800" height="469" src="img/anim/7b-clocks.webp" alt="TouchDeck on the 7B clock tiles: Breakout, Rocks, Falling Blocks and Orbit changing from 19:59 to 20:00" data-fallback="images/deck-main.png"><figcaption>Clock styles at 20:00: Breakout, Rocks, Falling Blocks and Orbit.</figcaption></figure>
+            <figure class="wide"><img loading="lazy" width="800" height="469" src="img/anim/7b-weather.webp" alt="TouchDeck on the 7B weather tiles going through sun, rain, snow and thunderstorm" data-fallback="images/deck-main.png"><figcaption>Weather: animated sun, rain, snow and thunderstorm, by day and by hour.</figcaption></figure>
+            <figure class="wide"><img loading="lazy" width="800" height="469" src="img/anim/7b-glass.webp" alt="TouchDeck on the 7B tiles with a flat glass edge, then the liquid edge, then no glass" data-fallback="images/deck-main.png"><figcaption>Glass: flat edge, liquid edge, then No glass.</figcaption></figure>
+            <figure class="wide"><img loading="lazy" width="800" height="469" src="img/anim/7b-walls.webp" alt="TouchDeck on the 7B built-in wallpapers: Moonlit lake from dawn to night, then Aurora and Ribbons" data-fallback="images/deck-main-midnight.png"><figcaption>Built-in wallpapers: the light follows the time of day.</figcaption></figure>
+            <figure class="wide"><img loading="lazy" width="800" height="469" src="img/anim/7b-music.webp" alt="TouchDeck on the 7B music page: the current track with its cover, a spectrum and an oscilloscope" data-fallback="images/deck-pc.png"><figcaption>Music: the current track, a spectrum and a scope.</figcaption></figure>
+            <figure class="wide"><img loading="lazy" width="800" height="469" src="img/anim/7b-printer.webp" alt="TouchDeck on the 7B Bambu Lab H2C page during a print: camera, nozzles, all AMS units" data-fallback="images/deck-printer.png"><figcaption>Bambu Lab printer: camera, temperatures and every AMS slot.</figcaption></figure>
             <figure><img loading="lazy" width="480" height="320" src="img/anim/water.webp" alt="TouchDeck Water animations with drop rings and flooding tile colours" data-fallback="images/deck-main.png"><figcaption>Water: drop rings, the on colour floods out of your finger, a water edge between pages.</figcaption></figure>
-            <figure><img loading="lazy" width="480" height="320" src="img/anim/glass.webp" alt="TouchDeck Glass animations with glossy highlights and rising cards" data-fallback="images/deck-main-midnight.png"><figcaption>Glass: a highlight under your finger, a glossy sheen, pages slide in depth, cards rise like a glass sheet.</figcaption></figure>
             <figure><img loading="lazy" width="480" height="320" src="img/anim/heavy.webp" alt="TouchDeck Heavy animations with bending tiles and aurora colours" data-fallback="images/deck-lab.png"><figcaption>Heavy: the tile bends like water, aurora colours, pages change column by column.</figcaption></figure>
             <figure><img loading="lazy" width="480" height="320" src="img/anim/frame.webp" alt="TouchDeck idle photo frame with full screen pictures and a clock" data-fallback="images/deck-panel.png"><figcaption>Photo frame: when idle, the tiles step aside for full screen pictures and a clock.</figcaption></figure>
-            <figure><img loading="lazy" width="480" height="320" src="img/anim/printer.webp" alt="TouchDeck Bambu Lab printer animations with a spool and filament change" data-fallback="images/deck-printer.png"><figcaption>Bambu Lab printer: heating glow, a turning spool and a filament change.</figcaption></figure>
             <figure><img loading="lazy" width="480" height="320" src="images/deck-pc.png" alt="TouchDeck PC stats page with CPU and GPU charts, RAM, temperatures, power and fans"><figcaption>PC stats from the TouchDeck Companion: charts, temperatures, power and fans.</figcaption></figure>
             <figure><img loading="lazy" width="480" height="320" src="images/deck-lab.png" alt="TouchDeck home lab page with Proxmox and pfSense readings from Home Assistant"><figcaption>Home lab: Proxmox and pfSense readings from Home Assistant.</figcaption></figure>
           </div>
