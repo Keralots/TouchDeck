@@ -73,6 +73,9 @@ void wallInvalidateJobs();
 bool wallPoll(int w, int h, bool idle, bool canSwitch, void (*makeRoom)(bool picture) = nullptr,
               bool hidden = false);
 void wallCommit();
+// PSRAM had no block for the new wallpaper beside the old one: the UI rebuilds
+// its pages, so wallLoad can free the old one first. The request is kept.
+bool wallNeedsRoom(bool& automatic);
 // The automatic change interval starts again (the photo frame covered the wallpaper).
 void wallRestartTimer();
 // Night picture: a hand-picked picture stays until the next sunset or sunrise;

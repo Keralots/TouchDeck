@@ -1045,6 +1045,18 @@ void tickWallpaper(bool underFrame) {
                     !touchIsDown() && !s_qp.open && !s_modalCard && !s_ed.root &&
                     s_ed.pending == EditState::P_NONE && compMode() == COMP_NONE && !sh.owned;
   const bool idle = hidden || millis() - touchLastActivity() >= WALL_IDLE_MS;
+  bool automatic;
+  if (wallNeedsRoom(automatic) && safe && !underFrame && (idle || !automatic)) {
+    const uint32_t start = millis();
+    stopGestures();
+    s_keepPage = activePageId();
+    destroyPages();
+    buildPages();
+    s_gen++;
+    lv_obj_invalidate(lv_screen_active());
+    Serial.printf("Deck: pages rebuilt for the wallpaper, %lu ms\n", (unsigned long)(millis() - start));
+    return;
+  }
   bool baking = false;
   for (int i = 0; i < s_built; i++) baking |= s_pages[i].wallBake;
   // A job starts only when safe: no card is open, so its two screen sized

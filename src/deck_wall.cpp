@@ -37,6 +37,7 @@ bool s_sourceLoaded = false;
 WallVector<uint64_t> s_shown[2];  // shuffle: pictures shown in this round, RAM only
 uint32_t s_requestId[2] = {};
 uint32_t s_epoch = 0, s_changedMs = 0, s_retryMs = 0, s_scanMs = 0;
+bool s_needRoom = false, s_roomAutomatic = false;  // see wallNeedsRoom
 portMUX_TYPE s_jobMux = portMUX_INITIALIZER_UNLOCKED;
 enum JobState { JOB_IDLE, JOB_RUNNING, JOB_READY };
 JobState s_jobState = JOB_IDLE;
@@ -49,6 +50,8 @@ struct WallJob {
   uint16_t* sharp;
   uint8_t* blurred;
   bool ok, automatic;
+  bool noRoom;     // no free PSRAM block was large enough
+  bool requested;  // made for s_requested
   bool redraw;  // the picture on screen again, in its new light: into the loaded buffers
   bool night;   // the night picture: the day one stays current
   bool hidden;  // made while the deck was not seen: no wait for idle after wake
@@ -533,6 +536,7 @@ bool prepareImage(WallJob& job) {
   uint8_t* tmp = (uint8_t*)heap_caps_malloc(std::max(w, 32 * h), MALLOC_CAP_SPIRAM);
   if (!job.sharp || !job.blurred || !tmp) {
     Serial.println("Deck: wallpaper PSRAM allocation failed");
+    job.noRoom = true;
     free(tmp);
     return false;
   }
@@ -672,6 +676,7 @@ void installImage(WallJob& job) {
 
 bool wallLoad(int w, int h, int blurR, int dimPct) {
   const bool p = w < h;
+  s_needRoom = false;
   initGallery(p);
   nightTick(false);
   if (s_request[p]) {
@@ -919,6 +924,7 @@ void wallRequest(bool portrait, const String& name) {
   ++s_requestId[portrait];
   s_automatic[portrait] = false;
   s_requested[portrait] = name;
+  s_needRoom = false;
   wallProtect(portrait, 1, sourceRef(name));
   s_request[portrait] = true;
   s_retryMs = 0;
@@ -1008,7 +1014,16 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, void (*makeRoom)(bool pic
   if (jobState() == JOB_READY) {
     if (s_job.epoch != s_epoch || s_job.requestId != s_requestId[p] || s_job.settings != settingsKey() ||
         s_job.w != w || s_job.h != h || !s_job.ok || s_job.night != s_nightOn[p]) {
-      if (!s_job.ok) s_retryMs = now;
+      const bool current = s_job.epoch == s_epoch && s_job.requestId == s_requestId[p] &&
+                           s_job.settings == settingsKey() && s_job.w == w && s_job.h == h &&
+                           s_job.night == s_nightOn[p];
+      if (!s_job.ok && s_job.noRoom && current) {
+        s_needRoom = true;
+        s_roomAutomatic = s_job.automatic;
+        if (s_job.requested) s_request[p] = true;
+      } else if (!s_job.ok) {
+        s_retryMs = now;
+      }
       discardJob();
     } else {
       if (!canSwitch || (s_job.automatic && !idle && !s_job.hidden)) return false;
@@ -1017,7 +1032,7 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, void (*makeRoom)(bool pic
     }
   }
   if (jobState() != JOB_IDLE || dispSettings.theme != THEME_GLASS || !canSwitch) return false;
-  if (s_retryMs && now - s_retryMs < 30000) return false;
+  if (s_needRoom || (s_retryMs && now - s_retryMs < 30000)) return false;
   initGallery(p);
   if (s_request[p] && hidden) return false;
   if (s_request[p] && s_automatic[p] && !idle) return false;
@@ -1056,6 +1071,7 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, void (*makeRoom)(bool pic
   job.requestId = s_requestId[p];
   job.automatic = redraw ? !late : change || s_automatic[p];
   job.redraw = redraw;
+  job.requested = !redraw && !change;
   job.hidden = hidden;
   job.night = redraw ? s_loadedNight : s_nightOn[p];
   strlcpy(job.name, redraw ? s_loadedName.c_str() : change ? wanted.c_str() : s_requested[p].c_str(), sizeof(job.name));
@@ -1089,6 +1105,11 @@ void wallCommit() {
   }
   discardJob();
   Serial.printf("Deck: wallpaper swap %lu ms\n", (unsigned long)(millis() - start));
+}
+
+bool wallNeedsRoom(bool& automatic) {
+  automatic = s_roomAutomatic;
+  return s_needRoom;
 }
 
 void wallRestartTimer() { s_changedMs = millis(); }
