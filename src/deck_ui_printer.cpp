@@ -10,7 +10,7 @@ constexpr uint32_t C_PRN_OK = 0x4ADE80;    // printing
 constexpr uint32_t C_PRN_BLUE = 0x7DB5FF;  // progress, idle
 
 constexpr uint32_t C_PRN_BADGE_TEXT = 0x0B0F1C;
-constexpr int HERO_HEAD = 10;              // glowing nozzle on the hero fill's edge
+constexpr int HERO_HEAD = 10;              // glowing nozzle on the hero fill's edge, without its glow
 constexpr uint32_t HERO_HEAD_MS = 1600;    // one run along the edge
 
 PrinterState* s_prn[MAX_PRINTERS] = {};  // last copy per s_cfg.printers index (PSRAM)
@@ -311,7 +311,7 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
     case PS_HERO: {
       // Progress fills the whole tile from its edge (r.chip), like a slider
       // fill, with a lit front edge (r.icon). While printing, heroTick runs
-      // a nozzle in the filament's colour (r.detail) up and down that edge.
+      // a nozzle in the filament's colour (r.detail, prnFxMake) up and down that edge.
       r.chip = prnBox(t, LV_FLEX_FLOW_ROW);
       lv_obj_add_flag(r.chip, (lv_obj_flag_t)(LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_HIDDEN));
       lv_obj_set_style_radius(r.chip, lv_obj_get_style_radius(t, LV_PART_MAIN), 0);
@@ -323,17 +323,6 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
       lv_obj_set_style_shadow_width(r.icon, 12, 0);
       lv_obj_set_style_shadow_spread(r.icon, 1, 0);
       lv_obj_set_style_shadow_opa(r.icon, LV_OPA_60, 0);
-      r.detail = prnBox(t, LV_FLEX_FLOW_ROW);
-      lv_obj_add_flag(r.detail, (lv_obj_flag_t)(LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_HIDDEN));
-      lv_obj_set_size(r.detail, HERO_HEAD, HERO_HEAD);
-      lv_obj_set_style_radius(r.detail, LV_RADIUS_CIRCLE, 0);
-      lv_obj_set_style_bg_opa(r.detail, LV_OPA_COVER, 0);
-      lv_obj_set_style_border_width(r.detail, 1, 0);
-      lv_obj_set_style_border_color(r.detail, lv_color_white(), 0);
-      lv_obj_set_style_border_opa(r.detail, LV_OPA_70, 0);
-      lv_obj_set_style_shadow_width(r.detail, 12, 0);
-      lv_obj_set_style_shadow_spread(r.detail, 2, 0);
-      lv_obj_set_style_shadow_opa(r.detail, LV_OPA_80, 0);
       lv_obj_t* top = prnBox(t, LV_FLEX_FLOW_ROW);
       lv_obj_set_size(top, lv_pct(100), LV_SIZE_CONTENT);
       lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -527,7 +516,7 @@ void prnHeroFill(TileRt& r) {
   if (fw <= 0) return;
   lv_obj_set_pos(r.chip, -pad, -pad);
   lv_obj_set_size(r.chip, fw, h);
-  lv_obj_set_pos(r.detail, fw - pad - 1 - HERO_HEAD / 2, -pad);
+  if (r.detail) lv_obj_set_pos(r.detail, fw - pad - 1 - HERO_DOT / 2, -pad);
   lv_obj_set_pos(r.icon, fw - pad - 2, rad - pad);
   lv_obj_set_size(r.icon, 2, LV_MAX(1, h - 2 * rad));
 }
@@ -1256,11 +1245,7 @@ void applyPrinterToTile(TileRt& r) {
         // The nozzle carries the filament being printed; a light ring and glow
         // keep a black one visible.
         const PrinterTray* tray = online ? prnTray(*s, s->activeUnit, s->activeSlot) : nullptr;
-        const lv_color_t fc = lv_color_hex(tray ? tray->rgb : 0xFFE2B0);
-        if (!lv_color_eq(lv_obj_get_style_bg_color(r.detail, LV_PART_MAIN), fc)) {
-          lv_obj_set_style_bg_color(r.detail, fc, 0);
-          lv_obj_set_style_shadow_color(r.detail, lv_color_lighten(fc, LV_OPA_40), 0);
-        }
+        prnDotSet(r, tray ? tray->rgb : 0xFFE2B0);
       }
       const String st = online ? String(s->gcodeState) : "";
       const bool running = st == "RUNNING" || st == "PREPARE" || st == "SLICING";
@@ -1875,7 +1860,7 @@ void heroTick() {
   const bool lit = tilesShowing();
   const bool due = advSettings.charts60 || s_animDue;
   bool moved = prnFanTick(now, lit);
-  if (due) for (TileRt& r : s_tiles) {
+  for (TileRt& r : s_tiles) {
     if (r.def->type != TILE_PRINTER || r.def->show != PS_HERO || !r.detail) continue;
     const int h = lv_obj_get_height(r.obj);
     const bool run = lit && r.page == sh.active && !r.off && h > 3 * HERO_HEAD &&
@@ -1886,11 +1871,7 @@ void heroTick() {
     const uint32_t ph = now % (2 * HERO_HEAD_MS);
     const float u = ph < HERO_HEAD_MS ? (float)ph / HERO_HEAD_MS : 2.0f - (float)ph / HERO_HEAD_MS;
     const float eased = u * u * (3 - 2 * u);
-    const int y = 8 + (int)lroundf(eased * (h - 16 - HERO_HEAD));
-    // translate_y moves it without a layout pass over the tile.
-    if (lv_obj_get_style_translate_y(r.detail, LV_PART_MAIN) == y) continue;
-    lv_obj_set_style_translate_y(r.detail, y, 0);
-    moved = true;
+    if (prnDotMove(r, 8 + HERO_HEAD / 2.0f + eased * (h - 16 - HERO_HEAD), due)) moved = true;
   }
   if (due && prnFxTick(now, lit)) moved = true;
   if (!moved) return;

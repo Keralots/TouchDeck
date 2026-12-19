@@ -65,6 +65,8 @@ struct PrnFx {
   bool fanDirty;
   bool dryOn;
   float dryPhase;          // rad
+  // Hero: the nozzle is head / hbuf in the colour rgb
+  int dotY;                // its centre in the tile, 1/8 px
 };
 
 void fxDrawEvent(lv_event_t* e) {
@@ -173,7 +175,7 @@ bool isTempTile(const TileDef& d) { return d.show == PS_NOZZLE || d.show == PS_B
 
 void prnFxMake(TileRt& r, lv_obj_t* t) {
   const TileDef& d = *r.def;
-  if (!isTempTile(d) && d.show != PS_FILAMENT && d.show != PS_FAN && d.show != PS_AMS_CLIMATE) return;
+  if (!isTempTile(d) && d.show != PS_HERO && d.show != PS_FILAMENT && d.show != PS_FAN && d.show != PS_AMS_CLIMATE) return;
   PrnFx* f = (PrnFx*)lv_malloc_zeroed(sizeof(PrnFx));
   if (!f) return;
   new (f) PrnFx();
@@ -188,6 +190,14 @@ void prnFxMake(TileRt& r, lv_obj_t* t) {
     f->fanRgb = d.show == PS_FAN ? C_TEXT : C_PRN_HEAT;
     f->fanOpa = d.show == PS_FAN ? LV_OPA_60 : LV_OPA_COVER;
     f->fanDirty = true;
+    return;
+  }
+  if (d.show == PS_HERO) {
+    f->head = r.detail = fxObj(t, &f->hbuf);
+    lv_obj_add_flag(f->head, LV_OBJ_FLAG_FLOATING);
+    lv_obj_set_size(f->head, HERO_DOT, HERO_DOT + 1);
+    lv_obj_move_to_index(f->head, lv_obj_get_index(r.icon) + 1);  // over the fill's edge, under the text
+    f->dotY = INT_MIN;
     return;
   }
   if (d.show == PS_FILAMENT) {
@@ -929,6 +939,47 @@ bool dryTick(PrnFx& f, uint32_t now, bool shown, bool on) {
   dryPaint(f, n);
   lv_obj_invalidate(f.fan);
   f.fanDirty = false;
+  return true;
+}
+
+// The hero's nozzle: a disc with a light ring and a glow, yf px below the middle
+// of its picture. Whole pixel steps of so slow a run look like a stutter.
+void dotPaint(PrnFx& f, float yf) {
+  lv_draw_buf_t* b = f.hbuf;
+  const uint32_t glow = mixRgb(f.rgb, 0xFFFFFF, 0.16f);
+  for (int y = 0; y < HERO_DOT + 1; y++)
+    for (int x = 0; x < HERO_DOT; x++) {
+      uint8_t* p = b->data + y * b->header.stride + x * 4;
+      const float dx = x + 0.5f - HERO_DOT / 2.0f, dy = y + 0.5f - HERO_DOT / 2.0f - yf;
+      const float d = sqrtf(dx * dx + dy * dy), t = clamp1((10.5f - d) / 5.5f);
+      p[0] = p[1] = p[2] = p[3] = 0;
+      blendPx(p, glow, cov255(0.4f * t * t));
+      if (d < 5.5f) blendPx(p, mixRgb(f.rgb, 0xFFFFFF, 0.7f * clamp1(d - 3.5f)), cov255(clamp1(5.5f - d)));
+    }
+}
+
+void prnDotSet(TileRt& r, uint32_t rgb) {
+  PrnFx* f = r.pfx;
+  if (!f || f->rgb == rgb) return;
+  f->rgb = rgb;
+  if (!f->hbuf) return;
+  // At once: the photo frame copies the page on waking, before the next step.
+  dotPaint(*f, (f->dotY & 7) / 8.0f);
+  lv_obj_invalidate(f->head);
+}
+
+bool prnDotMove(TileRt& r, float y, bool due) {
+  PrnFx* f = r.pfx;
+  const int y8 = (int)lroundf(y * 8);
+  if (!f || f->dotY == y8) return false;
+  if (!due && f->dotY != INT_MIN && abs(y8 - f->dotY) < 6) return false;
+  if (!fxBuf(f->hbuf, HERO_DOT, HERO_DOT + 1)) return false;
+  f->dotY = y8;
+  dotPaint(*f, (y8 & 7) / 8.0f);
+  // translate_y moves it without a layout pass over the tile.
+  const int top = (y8 >> 3) - HERO_DOT / 2;
+  if (lv_obj_get_style_translate_y(f->head, LV_PART_MAIN) != top) lv_obj_set_style_translate_y(f->head, top, 0);
+  else lv_obj_invalidate(f->head);
   return true;
 }
 
