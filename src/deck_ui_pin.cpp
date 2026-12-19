@@ -175,7 +175,7 @@ void tileGuard(TileRt& r, std::function<void(TileRt&)> then) {
   }
   const String key = tileKey(r);
   if (!key.length()) return;
-  pinPadAsk(tileLabel(*r.def).c_str(), [key, then]() {
+  pinPadAsk(tileTitle(*r.def).c_str(), [key, then]() {
     s_openTile = key;
     s_openTileMs = millis();
     for (TileRt& t : s_tiles) {

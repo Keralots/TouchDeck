@@ -215,7 +215,7 @@ bool cameraFind(const String& sel, CameraPick& out) {
       if (!t.entity.startsWith("camera.") || (sel != t.id && sel != t.entity)) continue;
       if (out.entity.length()) continue;
       out.entity = t.entity;
-      out.label = tileLabel(t);
+      out.label = tileTitle(t);
       out.fps = t.camera.fps;
     }
   if (!out.entity.length()) {  // no tile: any camera Home Assistant has
@@ -278,7 +278,7 @@ void openCameraCard(TileRt& r) {
   CameraPick c;
   cameraFind(r.def->entity, c);  // for its PIN
   c.entity = r.def->entity;
-  c.label = tileLabel(*r.def);
+  c.label = tileTitle(*r.def);
   c.fps = r.def->camera.fps;
   openCamera(c, c.label, false);
 }

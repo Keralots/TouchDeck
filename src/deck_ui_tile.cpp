@@ -125,6 +125,12 @@ String tileLabel(const TileDef& t) {
   return t.id.length() ? t.id : String(tx(L_TILE));
 }
 
+String tileTitle(const TileDef& t) {
+  HaEntity e;
+  if (!t.label.length() && t.entity.length() && haGetEntity(t.entity, e) && e.name.length()) return e.name;
+  return tileLabel(t);
+}
+
 // The id is no name to show: an action with no label and no entity has none.
 bool tileNameless(const TileDef& t) {
   return t.noName || (t.type == TILE_ACTION && !t.label.length() && !t.entity.length());
