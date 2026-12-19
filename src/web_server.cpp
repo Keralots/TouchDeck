@@ -1781,13 +1781,10 @@ static void handleAudioTest() {
     sendJsonMessage(200, true, "Playing.");
     return;
   }
-  static const char* const names[SND_COUNT] = {"finished", "error", "cooled", "click", "timer"};
-  int s = -1;
-  for (int i = 0; i < SND_COUNT; i++)
-    if (kind == names[i]) s = i;
+  AudioSound s;
   String err;
-  if (s < 0) err = "unknown sound";
-  else if (!audioTest((AudioSound)s, vol, server.arg("file"), err)) {}
+  if (!audioSoundByName(kind, s)) err = "unknown sound";
+  else if (!audioTest(s, vol, server.arg("file"), err)) {}
   else {
     sendJsonMessage(200, true, "Playing.");
     return;

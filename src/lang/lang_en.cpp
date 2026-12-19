@@ -205,6 +205,11 @@ static const LangEntry kEn[] = {
   {L_PL_UP_NEXT, "Up next"},
   {L_PL_SOURCE, "Source"},
 
+  // Camera card (#24)
+  {L_CAM_NO_SIGNAL, "No signal"},
+  {L_CAM_NOT_LIVE, "Not live"},
+  {L_CAM_UNAVAILABLE, "Camera unavailable"},
+
   // Cards
   {L_CARD_DAILY, "Daily pictures %d of %d, tap to skip"},
   {L_CARD_HISTORY, "Last %u h    Min %.3g    Max %.3g %s"},  // hours, min, max, unit

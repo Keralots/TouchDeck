@@ -142,6 +142,7 @@
     ["automation", "Automations"],
     ["sensor", "Sensors"],
     ["binary_sensor", "Binary sensors"],
+    ["camera", "Cameras"],
   ];
   const COL = {
     light: "#F6C56B",
@@ -1823,6 +1824,7 @@
     const d = domainOf(t.entity);
     if (t.type === "sensor" || d === "input_number" || d === "number") return "Open its card";
     if (t.type === "toggle" && d === "climate") return "Open its card";
+    if (d === "camera") return "Open its card";
     if (t.type === "cover") return "Open or close, stop while moving";
     return "Toggle";
   }
@@ -2113,6 +2115,7 @@
       (presetTile(t) ? presetField(t, i) : "") +
       (climateTile(t) ? climateField(t, i) : "") +
       (climTile(t) ? climField(t, i) : "") +
+      (cameraTile(t) ? cameraField(t, i) : "") +
       whenField(t, i) +
       iconFields(t, i) +
       colorField(t, i) +
@@ -2256,6 +2259,34 @@
         ck("keys", "- / + keys", "With Big setpoint: keys beside the number; taps in a row are sent as one change.") +
         ck("modes", "Mode chips", "With Big setpoint: a row of modes along the bottom of tiles of about 3x2 or more.") +
         ck("modeIcons", "Chips as icons", "Mode chips as icons (power, fire, snowflake, fan) instead of words."),
+      true,
+    );
+  }
+  const cameraTile = (t) => domainOf(t.entity) === "camera";
+  function cameraField(t, i) {
+    const c = t.camera || {};
+    const num = (k, lo, hi, dflt) =>
+      '<input type="number" min="' +
+      lo +
+      '" max="' +
+      hi +
+      '" step="1" data-cam="' +
+      i +
+      '" data-ck="' +
+      k +
+      '" value="' +
+      esc(c[k] == null ? "" : String(c[k])) +
+      '" placeholder="' +
+      dflt +
+      '"></div>';
+    return grp(
+      "Camera",
+      '<div class="field">' +
+        lbl("Frames per second", "1 to 15, for the live card, which streams through Home Assistant. Frames over that are dropped.") +
+        num("fps", 1, 15, 5) +
+        '<div class="field">' +
+        lbl("Tile picture every (s)", "A still on the tile, every 1 to 600 seconds. 0 shows no picture.") +
+        num("snapSecs", 0, 600, 10),
       true,
     );
   }
@@ -4504,6 +4535,21 @@
             .filter((s) => s);
           if (ms.length) t.modes = ms.slice(0, 8);
           else delete t.modes;
+          setDirty(true);
+        }),
+    );
+    el.querySelectorAll("[data-cam]").forEach(
+      (x) =>
+        (x.onchange = (e) => {
+          const t = p.tiles[+x.dataset.cam];
+          const c = Object.assign({}, t.camera || {});
+          const k = x.dataset.ck;
+          const n = Math.max(+x.min, Math.min(+x.max, parseInt(e.target.value, 10)));
+          if (!isNaN(n)) e.target.value = n;
+          if (isNaN(n) || n === +x.placeholder) delete c[k];
+          else c[k] = n;
+          if (Object.keys(c).length) t.camera = c;
+          else delete t.camera;
           setDirty(true);
         }),
     );

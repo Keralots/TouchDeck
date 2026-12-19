@@ -1866,6 +1866,7 @@ void deckTick() {
   lap(PP_PCSYNC);
   mediaArtTick();
   playerTick();
+  cameraTick();
   pcVolumeTick();
   static bool frameWx = false;
   if (frameWx != wxFrameWanted()) {
@@ -2057,6 +2058,7 @@ bool deckApplyConfig(const String& text, String& err) {
     err = "display not running";
     return false;
   }
+  cameraMakeRoom();  // on the S3 a live card leaves too little for a second config
   DeckConfig next;
   if (!deckConfigStore(text, next, err)) return false;
   clockStyleDrop();

@@ -519,6 +519,7 @@ void closeModal() {
   coverCardClose();
   presetCardClose();
   playerCardClose();
+  cameraCardClose();
   if (s_modalCard) {
     lv_obj_delete(s_modalCard);
     s_cardClosed = true;

@@ -145,6 +145,13 @@ struct TileRt {
   uint32_t artAttempt;
   String artFailed;       // HA cover that failed (PNG, network): retried after 2 min
   int16_t coverPx;
+  // camera.* tiles: the snapshot preview (#24)
+  lv_obj_t* camSnap;
+  std::shared_ptr<MediaArt> camArt;
+  String camWanted;       // id of the snapshot asked for, "" = none in flight
+
+  uint32_t camAsked;      // when that request went out
+  uint32_t camNextMs;     // next snapshot due, 0 = not scheduled yet
   bool mediaFull;
   bool mediaVol;          // the volume row is shown
   bool mediaHa;           // the HA player is the source (auto tiles switch it)
@@ -473,6 +480,7 @@ void openPanelAnimated();
 // deck_ui_card.cpp
 extern lv_obj_t* s_modalCard;
 extern lv_obj_t* s_modalScrim;
+extern lv_obj_t* s_modalUnder;  // covers the page under a card
 extern lv_draw_buf_t* s_modalGlass;
 extern int s_modalTile;
 extern int8_t s_confirmHold;
@@ -581,6 +589,24 @@ void playerCardHaChanged(const TileRt& r);
 extern bool s_zonesDirty;
 void fitMedia(TileRt& r, int cw, int ch);
 void fitClock(TileRt& r, int cw, int ch);
+
+// deck_ui_camera.cpp: the live card of a camera.* entity (#24).
+struct CameraPick {
+  String entity, label;
+  uint8_t fps = 5;
+  bool pinned = false;  // a tile of this camera asks for the PIN
+};
+bool cameraFind(const String& sel, CameraPick& out);  // sel: a tile's id, or any camera.* entity
+bool cameraAwake();  // the screen is lit and on the deck, so a camera can show
+bool cameraCardOpen();
+void openCameraCard(TileRt& r);
+void openCamera(const CameraPick& cam, const String& text, bool held);  // held: a notification closes it
+void cameraOpenAsk(const String& sel);  // after the PIN where a tile wants one
+void cameraCardText(const String& text);
+void cameraCardClose();
+void cameraMakeRoom();  // closes the card and frees its memory; a notification comes back later
+void cameraTick();  // live frames to the card, snapshot schedule for the tiles
+void cameraArtTake(const String& id, const std::shared_ptr<MediaArt>& art);  // a snapshot result, via mediaArtTick
 
 // deck_ui_agent.cpp
 String agentTileSub();

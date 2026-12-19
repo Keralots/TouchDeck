@@ -1,4 +1,5 @@
-// Guition deck: one worker for HTTP actions, sensor polls and portal tests.
+// Guition deck: one worker for HTTP actions, sensor polls and portal tests, a
+// second one for pictures (covers, camera stills), so a slow camera delays no action.
 // Queued actions run before due polls; the UI reads results under a lock.
 #ifndef DECK_HTTP_H
 #define DECK_HTTP_H
@@ -31,8 +32,10 @@ bool httpTestResult(uint32_t ticket, int& code, String& err, std::shared_ptr<cha
 bool httpArtFetch(IPAddress ip, uint16_t port, const char* id, int px);
 // Same, from a JPEG at an http:// URL (a Home Assistant player's picture).
 bool httpArtFetchJpeg(const String& url, const char* id, int px);
+// Same, a camera's still behind a Bearer token, cut to w x h.
+bool httpCameraFetch(const String& url, const char* id, int w, int h, const String& token);
 // A finished job, including failure (pixels == nullptr). Caller owns pixels.
-bool httpArtTake(String& id, int& px, uint8_t*& pixels);
+bool httpArtTake(String& id, int& w, int& h, uint8_t*& pixels);
 
 constexpr int HTTP_HISTORY_POINTS = 48;
 struct HttpSensorValue {

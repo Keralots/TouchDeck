@@ -245,6 +245,13 @@ struct HttpSensorDef {
   uint16_t poll = 30;
 };
 
+// camera.* tile: how often to look at the stream (#24). The stream always comes from Home Assistant.
+struct CameraDef {
+  uint8_t fps = 5;         // live card frame cap, 1..15
+  uint16_t snapSecs = 10;  // tile snapshot every N seconds, 0 = no picture on the tile
+
+};
+
 constexpr int MAX_SENSOR_ROWS = 4;
 struct SensorRowDef {
   String label, path;
@@ -328,6 +335,7 @@ struct TileDef {
   uint8_t climateTemps = 0;          // climate: CLIMATE_TEMPS_*
   std::vector<String> hvacModes;     // climate: "modes", empty = what the entity offers
   uint8_t climOpts = 0;              // climate: CLIM_OPT_* from "climate", all off by default
+  CameraDef camera;                  // camera.*: live card and tile snapshots (#24)
   WhenDef when;
   String frame;  // "frame": the id of a frame on its page
   bool shown = true;  // runtime: "when" as the pages were last built

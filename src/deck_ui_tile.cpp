@@ -705,6 +705,17 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
     lv_obj_remove_flag(box, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
   }
 
+  // A camera tile keeps its snapshot behind the content (#24).
+  lv_obj_t* camSnap = nullptr;
+  if (domain == "camera") {
+    lv_obj_set_style_clip_corner(t, true, 0);
+    camSnap = lv_image_create(t);
+    lv_obj_remove_flag(camSnap, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(camSnap, LV_OBJ_FLAG_FLOATING);
+    lv_obj_center(camSnap);  // its inner align comes later: it lays the tile out before fitEvent listens
+    showObj(camSnap, false);
+  }
+
   lv_obj_t* chip = lv_obj_create(host);
   lv_obj_remove_flag(chip, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
   lv_obj_set_size(chip, 30, 30);
@@ -744,6 +755,7 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
   r.nameText = lv_label_get_text(name);
   r.fill = fill;
   r.box = box;
+  r.camSnap = camSnap;
   if (def.type == TILE_SENSOR) {
     r.detail = makeDetail(t, def);
     r.rows = makeRows(t, def);

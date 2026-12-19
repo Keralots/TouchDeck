@@ -19,18 +19,20 @@ struct Job {
   uint32_t ticket;  // portal test, 0 = a tile
   bool sensor = false;
   String artId;
-  int artPx = 0;
+  int artW = 0, artH = 0;
   bool artJpeg = false;  // a JPEG to decode (Home Assistant), else raw RGB565 (companion)
+  String artToken;       // a camera still: the Bearer token for it
 };
 
 QueueHandle_t s_jobs = nullptr;
+QueueHandle_t s_artJobs = nullptr;  // pictures, on a task of their own
 QueueHandle_t s_done = nullptr;  // HttpOutcome*
 SemaphoreHandle_t s_lock = nullptr;
-TaskHandle_t s_task = nullptr;
+TaskHandle_t s_task = nullptr, s_artTask = nullptr;
 uint32_t s_nextTicket = 1;
 bool s_artBusy = false, s_artDone = false;
 String s_artId;
-int s_artPx = 0;
+int s_artW = 0, s_artH = 0;
 uint8_t* s_artPixels = nullptr;
 // The last few finished tests, so two quick Test clicks both get an answer.
 struct TestResult {
@@ -338,9 +340,9 @@ int artDraw(JPEGDRAW* d) {
   return 1;
 }
 
-// JPEG -> px x px RGB565: decoded at the smallest scale that still covers px
-// (progressive JPEGs only as their 1/8 DC image), centre square, box-scaled.
-uint8_t* decodeArt(ArtStream& jpeg, int size, int px) {
+// JPEG -> w x h RGB565: decoded at the smallest scale that still covers it (progressive
+// JPEGs only as their 1/8 DC image), the centre cut to its shape, box-scaled.
+uint8_t* decodeArt(ArtStream& jpeg, int size, int w, int h) {
   void* mem = heap_caps_malloc(sizeof(JPEGDEC), MALLOC_CAP_SPIRAM);  // ~18 KB
   if (!mem) return nullptr;
   JPEGDEC* dec = new (mem) JPEGDEC();
@@ -349,27 +351,29 @@ uint8_t* decodeArt(ArtStream& jpeg, int size, int px) {
   if (dec->open(&jpeg, size, nullptr, artRead, artSeek, artDraw)) {
     int div = 8;
     if (dec->getJPEGType() == JPEG_MODE_BASELINE) {
-      const int side = min(dec->getWidth(), dec->getHeight());
       div = 1;
-      while (div < 8 && side / (div * 2) >= px) div *= 2;
+      while (div < 8 && dec->getWidth() / (div * 2) >= w && dec->getHeight() / (div * 2) >= h) div *= 2;
     }
     img.w = dec->getWidth() / div;
     img.h = dec->getHeight() / div;
     img.px = img.w > 0 && img.h > 0 ? (uint16_t*)heap_caps_calloc(img.w * img.h, 2, MALLOC_CAP_SPIRAM) : nullptr;
     dec->setUserPointer(&img);
     if (img.px && dec->decode(0, 0, div == 1 ? 0 : div) &&
-        (out = (uint16_t*)heap_caps_malloc(px * px * 2, MALLOC_CAP_SPIRAM))) {
-      const int side = min(img.w, img.h), ox = (img.w - side) / 2, oy = (img.h - side) / 2;
-      // A cover smaller than asked (YouTube Music gives 180 px) is upscaled
+        (out = (uint16_t*)heap_caps_malloc(w * h * 2, MALLOC_CAP_SPIRAM))) {
+      const bool wide = (int64_t)img.w * h > (int64_t)img.h * w;
+      const int sw = wide ? max(1, (int)((int64_t)img.h * w / h)) : img.w;
+      const int sh = wide ? img.h : max(1, (int)((int64_t)img.w * h / w));
+      const int ox = (img.w - sw) / 2, oy = (img.h - sh) / 2;
+      // A source smaller than asked (YouTube Music gives 180 px) is upscaled
       // bilinearly, else box-averaged down.
-      if (side < px) {
+      if (sw < w || sh < h) {
         auto ch = [](uint16_t c, int k) { return k == 0 ? c >> 11 : k == 1 ? (c >> 5) & 63 : c & 31; };
-        for (int y = 0; y < px; y++) {
-          const int fy = max(0, (2 * y + 1) * side * 128 / (2 * px) - 64);  // source y in 1/128
-          const int y0 = min(side - 1, fy >> 7), y1 = min(side - 1, y0 + 1), wy = fy & 127;
-          for (int x = 0; x < px; x++) {
-            const int fx = max(0, (2 * x + 1) * side * 128 / (2 * px) - 64);
-            const int x0 = min(side - 1, fx >> 7), x1 = min(side - 1, x0 + 1), wx = fx & 127;
+        for (int y = 0; y < h; y++) {
+          const int fy = max(0, (2 * y + 1) * sh * 128 / (2 * h) - 64);  // source y in 1/128
+          const int y0 = min(sh - 1, fy >> 7), y1 = min(sh - 1, y0 + 1), wy = fy & 127;
+          for (int x = 0; x < w; x++) {
+            const int fx = max(0, (2 * x + 1) * sw * 128 / (2 * w) - 64);
+            const int x0 = min(sw - 1, fx >> 7), x1 = min(sw - 1, x0 + 1), wx = fx & 127;
             const uint16_t* r0 = img.px + (oy + y0) * img.w + ox;
             const uint16_t* r1 = img.px + (oy + y1) * img.w + ox;
             uint16_t v[3];
@@ -378,24 +382,25 @@ uint8_t* decodeArt(ArtStream& jpeg, int size, int px) {
               const int bot = ch(r1[x0], k) * (128 - wx) + ch(r1[x1], k) * wx;
               v[k] = (uint16_t)((top * (128 - wy) + bot * wy + 8192) >> 14);
             }
-            out[y * px + x] = (uint16_t)(v[0] << 11 | v[1] << 5 | v[2]);
+            out[y * w + x] = (uint16_t)(v[0] << 11 | v[1] << 5 | v[2]);
           }
         }
-      }
-      for (int y = 0; y < px && side >= px; y++) {
-        const int y0 = oy + y * side / px, y1 = max(y0 + 1, oy + (y + 1) * side / px);
-        for (int x = 0; x < px; x++) {
-          const int x0 = ox + x * side / px, x1 = max(x0 + 1, ox + (x + 1) * side / px);
-          uint32_t r = 0, g = 0, b = 0, n = 0;
-          for (int sy = y0; sy < y1; sy++)
-            for (int sx = x0; sx < x1; sx++) {
-              const uint16_t c = img.px[sy * img.w + sx];
-              r += c >> 11;
-              g += (c >> 5) & 63;
-              b += c & 31;
-              n++;
-            }
-          out[y * px + x] = (uint16_t)((r / n) << 11 | (g / n) << 5 | (b / n));
+      } else {
+        for (int y = 0; y < h; y++) {
+          const int y0 = oy + y * sh / h, y1 = max(y0 + 1, oy + (y + 1) * sh / h);
+          for (int x = 0; x < w; x++) {
+            const int x0 = ox + x * sw / w, x1 = max(x0 + 1, ox + (x + 1) * sw / w);
+            uint32_t r = 0, g = 0, b = 0, n = 0;
+            for (int sy = y0; sy < y1; sy++)
+              for (int sx = x0; sx < x1; sx++) {
+                const uint16_t c = img.px[sy * img.w + sx];
+                r += c >> 11;
+                g += (c >> 5) & 63;
+                b += c & 31;
+                n++;
+              }
+            out[y * w + x] = (uint16_t)((r / n) << 11 | (g / n) << 5 | (b / n));
+          }
         }
       }
     }
@@ -409,19 +414,20 @@ uint8_t* decodeArt(ArtStream& jpeg, int size, int px) {
 
 void fetchArt(const Job& j) {
   uint8_t* pixels = nullptr;
-  const size_t bytes = j.artPx * j.artPx * 2;
+  const size_t bytes = j.artW * j.artH * 2;
   if (j.artJpeg && WiFi.status() == WL_CONNECTED) {
     WiFiClient client;
     HTTPClient http;
     http.setConnectTimeout(3000);
-    http.setTimeout(3000);
+    http.setTimeout(j.artToken.length() ? 12000 : 3000);  // HA first waits for a fresh camera frame (#24)
     http.setReuse(false);
     http.useHTTP10(true);
+    if (j.artToken.length()) http.addHeader("Authorization", "Bearer " + j.artToken);
     if (http.begin(client, j.a.url) && http.GET() == 200) {
       // Without a Content-Length the stream simply ends.
       const int declared = http.getSize();
       ArtStream in = {http.getStreamPtr(), millis() + 8000};
-      if (in.in && declared <= ART_JPEG_MAX) pixels = decodeArt(in, declared > 0 ? declared : ART_JPEG_MAX, j.artPx);
+      if (in.in && declared <= ART_JPEG_MAX) pixels = decodeArt(in, declared > 0 ? declared : ART_JPEG_MAX, j.artW, j.artH);
     }
     http.end();
   } else if (WiFi.status() == WL_CONNECTED) {
@@ -453,7 +459,8 @@ void fetchArt(const Job& j) {
   }
   xSemaphoreTake(s_lock, portMAX_DELAY);
   s_artId = j.artId;
-  s_artPx = j.artPx;
+  s_artW = j.artW;
+  s_artH = j.artH;
   s_artPixels = pixels;
   s_artDone = true;
   xSemaphoreGive(s_lock);
@@ -464,11 +471,6 @@ void task(void*) {
     Job* j = nullptr;
     if (xQueueReceive(s_jobs, &j, pdMS_TO_TICKS(100)) != pdTRUE || !j) {
       pollOne();
-      continue;
-    }
-    if (j->artPx) {
-      fetchArt(*j);
-      delete j;
       continue;
     }
     int code;
@@ -500,6 +502,15 @@ void task(void*) {
   }
 }
 
+void artTask(void*) {
+  for (;;) {
+    Job* j = nullptr;
+    if (xQueueReceive(s_artJobs, &j, portMAX_DELAY) != pdTRUE || !j) continue;
+    fetchArt(*j);
+    delete j;
+  }
+}
+
 bool ensureTask() {
   if (s_task) return true;
   if (!s_jobs) s_jobs = xQueueCreate(4, sizeof(Job*));
@@ -508,6 +519,15 @@ bool ensureTask() {
   if (!s_jobs || !s_done || !s_lock) return false;
   // Stack in PSRAM: this task never touches flash (NVS, LittleFS).
   return xTaskCreatePinnedToCoreWithCaps(task, "deck_http", 6144, nullptr, 3, &s_task, 0, MALLOC_CAP_SPIRAM) == pdPASS;
+}
+
+// Made with the first picture. Below deck_http, so decoding never holds up an action.
+bool ensureArtTask() {
+  if (s_artTask) return true;
+  if (!s_lock) s_lock = xSemaphoreCreateMutex();
+  if (!s_artJobs) s_artJobs = xQueueCreate(1, sizeof(Job*));
+  if (!s_lock || !s_artJobs) return false;
+  return xTaskCreatePinnedToCoreWithCaps(artTask, "deck_art", 6144, nullptr, 2, &s_artTask, 0, MALLOC_CAP_SPIRAM) == pdPASS;
 }
 
 bool enqueue(const TileAction& a, const String& label, uint32_t ticket, bool sensor = false) {
@@ -521,44 +541,50 @@ bool enqueue(const TileAction& a, const String& label, uint32_t ticket, bool sen
 }  // namespace
 
 bool httpArtFetch(IPAddress ip, uint16_t port, const char* id, int px) {
-  if (!port || !id || strlen(id) != 8 || px < 32 || px > BOARD_MEDIA_ART_MAX || !ensureTask()) return false;
+  if (!port || !id || strlen(id) != 8 || px < 32 || px > BOARD_MEDIA_ART_MAX || !ensureArtTask()) return false;
   for (int i = 0; i < 8; i++) if (!isxdigit((unsigned char)id[i])) return false;
   xSemaphoreTake(s_lock, portMAX_DELAY);
   if (s_artBusy) { xSemaphoreGive(s_lock); return false; }
   Job* j = new Job{};
   j->artId = id;
-  j->artPx = px;
+  j->artW = j->artH = px;
   j->a.url = "http://" + ip.toString() + ":" + String(port) + "/art?id=" + id + "&s=" + String(px);
-  s_artBusy = xQueueSend(s_jobs, &j, 0) == pdTRUE;
+  s_artBusy = xQueueSend(s_artJobs, &j, 0) == pdTRUE;
   if (!s_artBusy) delete j;
   const bool queued = s_artBusy;
   xSemaphoreGive(s_lock);
   return queued;
 }
 
-bool httpArtFetchJpeg(const String& url, const char* id, int px) {
-  if (!url.startsWith("http://") || !id || !*id || px < 32 || px > BOARD_MEDIA_ART_MAX || !ensureTask()) return false;
+bool httpCameraFetch(const String& url, const char* id, int w, int h, const String& token) {
+  if (!url.startsWith("http://") || !id || !*id || min(w, h) < 32 || max(w, h) > BOARD_MEDIA_ART_MAX || !ensureArtTask())
+    return false;
   xSemaphoreTake(s_lock, portMAX_DELAY);
   if (s_artBusy) { xSemaphoreGive(s_lock); return false; }
   Job* j = new Job{};
   j->artId = id;
-  j->artPx = px;
+  j->artW = w;
+  j->artH = h;
   j->artJpeg = true;
+  j->artToken = token;
   j->a.url = url;
-  s_artBusy = xQueueSend(s_jobs, &j, 0) == pdTRUE;
+  s_artBusy = xQueueSend(s_artJobs, &j, 0) == pdTRUE;
   if (!s_artBusy) delete j;
   const bool queued = s_artBusy;
   xSemaphoreGive(s_lock);
   return queued;
 }
 
-bool httpArtTake(String& id, int& px, uint8_t*& pixels) {
+bool httpArtFetchJpeg(const String& url, const char* id, int px) { return httpCameraFetch(url, id, px, px, ""); }
+
+bool httpArtTake(String& id, int& w, int& h, uint8_t*& pixels) {
   if (!s_lock) return false;
   xSemaphoreTake(s_lock, portMAX_DELAY);
   const bool done = s_artDone;
   if (done) {
     id = s_artId;
-    px = s_artPx;
+    w = s_artW;
+    h = s_artH;
     pixels = s_artPixels;
     s_artPixels = nullptr;
     s_artBusy = s_artDone = false;

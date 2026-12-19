@@ -697,6 +697,21 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         if (clim["modes"] | false) t.climOpts |= CLIM_OPT_CHIPS;
         if (clim["modeIcons"] | false) t.climOpts |= CLIM_OPT_ICONS;
       }
+
+      // A camera.* tile streams through Home Assistant; "camera" only says how often to look (#24).
+
+      if (t.entity.startsWith("camera.")) {
+        JsonVariantConst cam = tv["camera"];
+        if (!cam.isNull()) {
+          if (!cam.is<JsonObjectConst>()) {
+            if (err) *err = where + ": camera must be an object";
+            return false;
+          }
+          t.camera.fps = (uint8_t)constrain(cam["fps"] | 5, 1, 15);
+          t.camera.snapSecs = (uint16_t)constrain(cam["snapSecs"] | 10, 0, 600);
+
+        }
+      }
       if (!parseAction(tv["tap"], t.tap, err, where + " tap")) return false;
       if (!parseAction(tv["hold"], t.hold, err, where + " hold")) return false;
       const char* cf = tv["confirm"] | "";
@@ -715,6 +730,8 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       if (tv["tap"].isNull() && t.type == TILE_AGENT) t.tap.kind = ACT_AGENT;
       // A read-only sensor opens its card on a tap too.
       if (tv["tap"].isNull() && t.type == TILE_SENSOR && !t.http.enabled) t.tap.kind = ACT_MORE_INFO;
+      // A camera has nothing to toggle: a tap opens its live card (#24).
+      if (tv["tap"].isNull() && t.entity.startsWith("camera.")) t.tap.kind = ACT_MORE_INFO;
       // A slider toggles on a tap; a number has no on/off, so its card opens.
       if (tv["tap"].isNull() && t.type == TILE_SLIDER)
         t.tap.kind = t.entity.startsWith("input_number.") || t.entity.startsWith("number.")

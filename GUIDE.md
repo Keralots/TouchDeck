@@ -13,6 +13,7 @@ Full reference for the deck's features. For installing and first-time setup, see
 - [MQTT (Home Assistant discovery)](#mqtt-home-assistant-discovery)
 - [Buttons](#buttons)
 - [HTTP sensors](#http-sensors)
+- [Camera streams](#camera-streams)
 - [Bambu Lab printers](#bambu-lab-printers)
 - [PC stats and control: TouchDeck Companion](#pc-stats-and-control-touchdeck-companion)
 - [AI agent (Waveshare 7B)](#ai-agent-waveshare-7b)
@@ -232,7 +233,8 @@ A notification is a short message for the people in the room: bins tomorrow, the
 | `wake` | Lights a sleeping or dimmed screen and ends the photo frame, as presence does. `false` leaves the screen as it is (under the photo frame the notification waits for it to end). Default `true`, but `false` for an update. |
 | `dismiss` | `true` closes the notification with this `id` (or title) or takes it out of the queue. Nothing else is needed. |
 | `update` | `true` only changes a notification with this `id` (or title) that is still on screen or waiting. If it is already closed, the message is ignored. Default `false`. |
-| `sound` | Plays a sound when the notification arrives: `finished`, `error`, `cooled`, `timer` or `click` (the built-in sounds), or the name of a WAV under [Your sounds](#speaker), like `doorbell.wav`. A file that is not there plays the `cooled` sound. |
+| `camera` | A `camera.*` entity, or the `id` of its tile: its live picture opens full screen in place of the banner, see [Doorbell popup](#doorbell-popup). |
+| `sound` | Plays a sound when the notification arrives: `finished`, `error`, `cooled`, `timer`, `doorbell` or `click` (the built-in sounds), or the name of a WAV under [Your sounds](#speaker), like `doorbell.wav`. A file that is not there plays the `cooled` sound. |
 | `say` | Speaks this text when the notification arrives, up to 400 bytes, after the `sound`. Needs the [Home Assistant connection](#home-assistant) and a voice assistant with text-to-speech there, see [Spoken notifications](#spoken-notifications). |
 | `volume` | 0 to 100 for this sound and speech. Default: the speaker volume; `-1` counts as left out. |
 
@@ -248,7 +250,8 @@ rest_command:
       {{ {"id": id | default(''), "title": title | default(''), "message": message | default(''),
           "icon": icon | default(''), "look": look | default(''), "timeout": timeout | default(-1),
           "dismiss": dismiss | default(false), "update": update | default(false),
-          "sound": sound | default(''), "say": say | default(''), "volume": volume | default(-1)} | to_json }}
+          "sound": sound | default(''), "say": say | default(''), "volume": volume | default(-1),
+          "camera": camera | default('')} | to_json }}
 ```
 
 and in an automation, here a reminder the evening before the bin collection, full screen until tapped (replace the entity IDs with yours):
@@ -402,6 +405,56 @@ A row's optional `value` is a template like `detail`: the bar still follows `pat
 ```
 
 The portal keeps `rows` when a tile is edited but has no editor for them yet; add them in the JSON.
+
+## Camera streams
+
+A tile with a Home Assistant `camera.*` entity shows the latest still, cut to the shape of the tile, and a tap opens a full-screen live view. The picture comes through Home Assistant's camera proxy with the stored access token, so any camera Home Assistant can show as JPEG or MJPEG works. How smooth it is depends on the camera: a decode of a 1280x720 picture takes the deck 0.3 to 0.6 s.
+
+Add an **action** tile with a `camera.*` entity; its tap defaults to "Open its card". Under **Camera**:
+
+- **Frames per second:** 1 to 15, default 5. Frames over that are dropped before decoding.
+- **Tile picture every (s):** 0 to 600, default 10; 0 shows no picture on the tile. The stills pause while a live view is open or the screen sleeps.
+
+The live view closes with its X, when the deck sleeps, and after 30 seconds without a touch. When Home Assistant has no working stream for the camera, the deck fetches its stills instead, about one per second, and tries the stream again now and then. "Not live" in the corner means that no new picture came for 10 seconds, for example from a battery camera that sleeps.
+
+**Confirm before acting: With the PIN** on a camera tile guards the live view, also from notifications. The still on the tile stays visible; set its interval to 0 to hide it.
+
+In the tile's JSON these live under `"camera"`; defaults are left out: `{"entity": "camera.front_door", "type": "action", "camera": {"fps": 8, "snapSecs": 30}}`.
+
+### Doorbell popup
+
+A [notification](#notifications) with a `camera` field opens that camera live on the whole screen, with the title and message in the corner. No camera tile is needed on the deck. A Home Assistant automation over MQTT:
+
+```yaml
+alias: Doorbell shows on the deck
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.doorbell
+    to: "on"
+actions:
+  - action: mqtt.publish
+    data:
+      topic: touchdeck/a1b2c3/message/set
+      payload: '{"message": "Who is at the door?", "camera": "camera.front_door", "sound": "doorbell"}'
+```
+
+It stays for 30 seconds, or for the `timeout` of the message (`0` = until closed), and a touch gives it that time again. A second ring while it is open keeps it open and stays silent. When a tile of that camera asks for the PIN, or with `"wake": false` on a dark screen, the notification shows as text; a tap on it opens the camera, after the PIN where there is one.
+
+### Getting the camera into Home Assistant
+
+Try the camera entity you already have first. If it shows no picture, or a large one makes it slow, Home Assistant's **ffmpeg camera platform** can make a small MJPEG stream of any RTSP source. Add it in `configuration.yaml` and restart Home Assistant:
+
+```yaml
+camera:
+  - platform: ffmpeg
+    name: Front Door
+    input: rtsp://192.168.1.10:554/stream1
+    extra_arguments: "-vf scale=640:-2 -q:v 6"
+```
+
+- `extra_arguments` is one string, not a list.
+- The first picture takes a few seconds: Home Assistant starts an ffmpeg for each new connection.
+- `input` can be any RTSP source. Cameras without RTSP need a bridge that speaks RTSP first, such as [go2rtc](https://github.com/AlexxIT/go2rtc) or [Neolink](https://github.com/QuantumEntangledAndy/neolink) for Reolink cameras that only expose their proprietary protocol.
 
 ## Bambu Lab printers
 

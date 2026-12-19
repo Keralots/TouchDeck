@@ -203,6 +203,11 @@ static const LangEntry kDe[] = {
   {L_PL_UP_NEXT, "Als Nächstes"},
   {L_PL_SOURCE, "Quelle"},
 
+  // Camera card (#24)
+  {L_CAM_NO_SIGNAL, "Kein Signal"},
+  {L_CAM_NOT_LIVE, "Nicht live"},
+  {L_CAM_UNAVAILABLE, "Kamera nicht verfügbar"},
+
   // Cards
   {L_CARD_DAILY, "Tagesbilder %d von %d, zum Überspringen tippen"},
   {L_CARD_HISTORY, "Letzte %u h    Min %.3g    Max %.3g %s"},
