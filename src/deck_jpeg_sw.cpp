@@ -53,7 +53,8 @@ JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const 
   JpegResult res = JPEG_OK;
   if (r == JDR_OK) {
     uint8_t scale = 0;
-    while (scale < 3 && (int)(jd.width >> (scale + 1)) >= minW && (int)(jd.height >> (scale + 1)) >= minH) scale++;
+    // Not 1/8: there the ROM does not clip, and white wraps round to black.
+    while (scale < 2 && (int)(jd.width >> (scale + 1)) >= minW && (int)(jd.height >> (scale + 1)) >= minH) scale++;
     // TJpgDec drops incomplete scaled pixels at the right and bottom edges.
     const int w = jd.width >> scale, h = jd.height >> scale;
     if (w < minW || h < minH) res = JPEG_TOO_SMALL;
