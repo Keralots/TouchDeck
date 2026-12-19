@@ -29,7 +29,7 @@ Ported and tested by other users. I do not own these boards, so I cannot test th
 
 ## Animations
 
-Short video of the deck in use: [YouTube](https://youtube.com/shorts/eh1_8pJR3-M).
+Videos of the deck in use on YouTube: [7" Waveshare 7B](https://www.youtube.com/watch?v=jGc4jFswauU) and [3.5" Guition](https://youtube.com/shorts/eh1_8pJR3-M).
 
 Recorded frame by frame from the display of the 7B. The wallpapers clip is a time lapse.
 
