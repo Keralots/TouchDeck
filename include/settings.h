@@ -42,6 +42,8 @@ struct DisplaySettings {
   uint8_t  glassTint;         // Glass: tile tint opacity %, 0..90
   uint8_t  glassBlur;         // Glass: blur radius px, 0..24 (0 = clear glass)
   uint8_t  glassDim;          // Glass: wallpaper darkened by %, 0..60
+  uint8_t  glassEdge;         // Glass: tile edge, 0 = flat hairline, 1 = liquid (lens and highlight)
+  uint8_t  glassBend;         // Glass: how far a liquid edge bends the picture, px, 0..44
   uint8_t  glassOn;           // Glass: accent fill of an "on" tile, opacity %, 20..100
   uint8_t  wallEvery;         // Wallpaper interval in minutes, 0 = off
   uint8_t  wallOrder;         // 0 = in order, 1 = shuffle

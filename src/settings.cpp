@@ -196,6 +196,8 @@ void defaultDisplaySettings(DisplaySettings& ds) {
   ds.glassTint        = 40;
   ds.glassBlur        = 12;
   ds.glassDim         = 15;
+  ds.glassEdge        = 0;
+  ds.glassBend        = 22;
   ds.glassOn          = 80;
   ds.wallEvery        = 5;
   ds.wallOrder        = 0;
@@ -309,6 +311,8 @@ void loadSettings() {
   dispSettings.glassTint = min<uint8_t>(prefs.getUChar("gtint", dispSettings.glassTint), 90);
   dispSettings.glassBlur = min<uint8_t>(prefs.getUChar("gblur", dispSettings.glassBlur), 24);
   dispSettings.glassDim = min<uint8_t>(prefs.getUChar("gdim", dispSettings.glassDim), 60);
+  dispSettings.glassEdge = min<uint8_t>(prefs.getUChar("gedge", dispSettings.glassEdge), 1);
+  dispSettings.glassBend = min<uint8_t>(prefs.getUChar("gbend", dispSettings.glassBend), 44);
   dispSettings.glassOn = constrain(prefs.getUChar("gon", dispSettings.glassOn), 20, 100);
   dispSettings.wallEvery = prefs.getUChar("wevery", 5);
   if (!validWallEvery(dispSettings.wallEvery)) dispSettings.wallEvery = 5;
@@ -488,6 +492,8 @@ void saveSettings() {
   prefs.putUChar("gtint", dispSettings.glassTint);
   prefs.putUChar("gblur", dispSettings.glassBlur);
   prefs.putUChar("gdim", dispSettings.glassDim);
+  prefs.putUChar("gedge", dispSettings.glassEdge);
+  prefs.putUChar("gbend", dispSettings.glassBend);
   prefs.putUChar("gon", dispSettings.glassOn);
   prefs.putUChar("wevery", dispSettings.wallEvery);
   prefs.putUChar("worder", dispSettings.wallOrder);

@@ -15,7 +15,7 @@ std::vector<uint32_t> glassKey(Page& p) {
   std::vector<uint32_t> key = {
       wallGeneration(), (uint32_t)logicalW(), (uint32_t)logicalH(), (uint32_t)panelRotation(),
       s_theme, C_TILE, dispSettings.glassTint, dispSettings.glassBlur, dispSettings.glassDim,
-      dispSettings.glassOn, dispSettings.glassAutoText, GLASS_BORDER_COLOR, GLASS_BORDER_OPA,
+      dispSettings.glassOn, dispSettings.glassAutoText, dispSettings.glassEdge, dispSettings.glassBend, GLASS_BORDER_COLOR, GLASS_BORDER_OPA,
       GLASS_BORDER_WIDTH};
   const uint32_t count = lv_obj_get_child_count(p.grid);
   key.reserve(key.size() + 1 + count * 7);
@@ -93,6 +93,7 @@ struct GlassTile {
   uint8_t base;    // tint percent
   uint8_t mode;    // auto text: 0 off, 1 on, 2 printer tile (stays light)
   bool hit;        // inside the baked area
+  int8_t edge;     // Liquid: its map in the bake, -1 = flat
   bool clear;      // no glass: the sharp picture, tinted only if the text needs it
   uint32_t bg;
   uint32_t child;  // index in the page grid
@@ -105,6 +106,8 @@ struct GlassPlan {
   const lv_image_dsc_t* sharp;
   const lv_image_dsc_t* blur;
   std::vector<GlassTile> tiles;
+  bool liquid;
+  float bend;
 };
 
 // Light text if it reads, else dark text, else glass darkened until light
@@ -210,6 +213,8 @@ bool makePlan(Page& p, GlassPlan& pl) {
   pl.sharp = wallSharp();
   pl.blur = wallBlur();
   pl.tiles.clear();
+  pl.liquid = dispSettings.glassEdge == 1;
+  pl.bend = dispSettings.glassBend;
   if (!pl.sharp || !pl.blur || !p.root || !p.grid) return false;
   lv_obj_update_layout(p.root);
   lv_area_t rc;
@@ -241,6 +246,89 @@ float cornerCov(int x, int y, int w, int h, int r) {
   return c >= 1 ? 1 : c <= 0 ? 0 : c;
 }
 
+// Liquid edge: the glass bends the picture in a band along its edge, and light
+// from the top left catches the rim. Strengths are in pixels or 0..1.
+constexpr float LIQ_BAND = 16, LIQ_SPREAD = 0.15f, LIQ_GLOW = 0.45f, LIQ_SIDE = 0.28f;
+constexpr float LIGHT_X = -0.55f, LIGHT_Y = -0.83f;
+
+// One pixel near the edge: where it takes r, g, b from and what the light adds.
+struct LiquidPx {
+  int8_t ox[3], oy[3];
+  uint8_t cov;        // how much of the pixel the tile covers
+  uint8_t keep, add;  // out = in * keep / 255 + add
+};
+
+// The four corners of a tile, size x size pixels each. The last column and row
+// also serve the straight edges, so tiles of any length share one map.
+struct LiquidMap {
+  int r, half2;  // corner radius, and twice the half of the short side that still matters
+  int size;
+  float band;
+  LiquidPx* px;
+  const LiquidPx* at(bool right, bool bottom, int cy) const { return px + ((bottom * 2 + right) * size + cy) * size; }
+};
+
+LiquidPx liquidPx(int cx, int cy, float sx, float sy, float r, float band, float lensR, float bendMax) {
+  LiquidPx o = {{}, {}, 255, 255, 0};
+  const float dx = cx + 0.5f, dy = cy + 0.5f;
+  float d, nx = 0, ny = 0;
+  if (dx < r && dy < r) {
+    const float ax = r - dx, ay = r - dy, l = sqrtf(ax * ax + ay * ay);
+    d = r - l;
+    o.cov = (uint8_t)(std::min(1.0f, std::max(0.0f, d + 0.5f)) * 255 + 0.5f);
+    d = std::max(d, 0.0f);
+    if (l > 0) nx = ax / l * sx, ny = ay / l * sy;
+  } else {
+    d = std::min(dx, dy);
+    if (dx < dy) nx = sx;
+    else ny = sy;
+  }
+  if (d >= band || !o.cov) return o;
+  const float u = 1 - d / band, bend = bendMax * powf(u, 2.2f);
+  const float mx = std::max(lensR - dx, 0.0f), my = std::max(lensR - dy, 0.0f), ml = sqrtf(mx * mx + my * my);
+  for (int ch = 0; ch < 3; ch++) {
+    const float f = bend * (1 + LIQ_SPREAD * (1 - ch)) / ml;  // red bends more than blue
+    o.ox[ch] = (int8_t)lroundf(mx * sx * f);
+    o.oy[ch] = (int8_t)lroundf(my * sy * f);
+  }
+  const float facing = nx * LIGHT_X + ny * LIGHT_Y, f2 = facing * facing;
+  const float lit = facing > 0 ? f2 : 0, echo = facing > 0 ? 0 : f2;
+  const float glow = LIQ_GLOW * (expf(-d / 5) - expf(-band / 5)) * (0.6f * lit + 0.25f * echo);
+  const float s = std::max(0.0f, fabsf(nx) * 2 - 1);
+  const float dark = d > 1.2f ? LIQ_SIDE * u * expf((1.2f - d) / 2.5f) * s * s * (3 - 2 * s) : 0;
+  const float line = std::min(1.0f, std::max(0.0f, 1.5f - d)) * (0.10f + 0.75f * lit + 0.35f * echo);
+  const float body = (1 - dark) * (1 - line);
+  o.keep = (uint8_t)((1 - glow) * body * 255 + 0.5f);
+  o.add = (uint8_t)((glow * body + line) * 255 + 0.5f);
+  return o;
+}
+
+// The maps of one bake. No PSRAM for one: at() returns -1 and the tile stays flat.
+struct LiquidMaps {
+  const float bend;
+  std::vector<LiquidMap> maps;
+  explicit LiquidMaps(float b) : bend(b) {}
+  ~LiquidMaps() {
+    for (LiquidMap& m : maps) heap_caps_free(m.px);
+  }
+  int at(int tw, int th, int r) {
+    const int half2 = std::min(std::min(tw, th), 2 * std::max(r + (int)LIQ_BAND, 26));
+    for (size_t i = 0; i < maps.size(); i++)
+      if (maps[i].r == r && maps[i].half2 == half2) return (int)i;
+    const float half = half2 / 2.0f, band = std::min(LIQ_BAND, half * 0.62f);
+    const float lensR = std::min(r + band, half);  // rounder than the tile: no crease down the corner's diagonal
+    const int size = (int)ceilf(lensR) + 1;
+    LiquidPx* px = (LiquidPx*)heap_caps_malloc(4 * size * size * sizeof(LiquidPx), MALLOC_CAP_SPIRAM);
+    if (!px) return -1;
+    LiquidPx* o = px;
+    for (int q = 0; q < 4; q++)
+      for (int cy = 0; cy < size; cy++)
+        for (int cx = 0; cx < size; cx++) *o++ = liquidPx(cx, cy, q & 1 ? 1 : -1, q & 2 ? 1 : -1, r, band, lensR, bend);
+    maps.push_back({r, half2, size, band, px});
+    return (int)maps.size() - 1;
+  }
+};
+
 // Area a of the page into out (RGB565): the picture, and under each tile the
 // blurred picture cut to its rounded rect, with the tint and a hairline.
 // Mixed in 8 bits and dithered once: blending in RGB565 left coloured bands.
@@ -257,6 +345,17 @@ void glassRender(GlassPlan& pl, uint8_t* out, uint32_t stride, const lv_area_t& 
   // A frame darkens as far as the tile in it that needs the most.
   for (const GlassTile& t : pl.tiles)
     if (t.frame >= 0 && t.hit) pl.tiles[t.frame].pick.opa = std::max(pl.tiles[t.frame].pick.opa, t.pick.opa);
+  LiquidMaps liquid(pl.bend);
+  if (pl.liquid)
+    for (GlassTile& t : pl.tiles) {
+      const int tw = t.x2 - t.x1 + 1, th = t.y2 - t.y1 + 1;
+      t.edge = t.hit && t.frame < 0 && !t.clear ? liquid.at(tw, th, std::min<int>(t.radius, std::min(tw, th) / 2)) : -1;
+    }
+  const int picW = pl.blur->header.w, picH = pl.blur->header.h;
+  const auto under = [&](int x, int y, int ch) -> int {  // the blurred picture at any pixel, ch: r, g, b
+    x = std::min(std::max(x, 0), picW - 1), y = std::min(std::max(y, 0), picH - 1);
+    return (pl.blur->data + (size_t)y * pl.blur->header.stride)[x * 3 + 2 - ch];
+  };
   for (int y = a.y1; y <= a.y2; y++) {
     if (cancel && cancel->load()) return;
     uint16_t* d = (uint16_t*)(out + (size_t)y * stride);
@@ -282,6 +381,38 @@ void glassRender(GlassPlan& pl, uint8_t* out, uint32_t stride, const lv_area_t& 
           const int pr = (q >> 8 & 0xF8) | q >> 13, pg = (q >> 3 & 0xFC) | (q >> 9 & 0x03), pb = (q << 3 & 0xF8) | (q >> 2 & 0x07);
           d[x] = wallDither565((pr * ik + (int)(t.bg >> 16 & 0xFF) * k) / 255, (pg * ik + (int)(t.bg >> 8 & 0xFF) * k) / 255,
                                (pb * ik + (int)(t.bg & 0xFF) * k) / 255, x, y);
+        }
+        continue;
+      }
+      if (pl.liquid && t.edge >= 0) {
+        const LiquidMap& m = liquid.maps[t.edge];
+        const int cy = std::min(std::min(ly, th - 1 - ly), m.size - 1), tint[3] = {tr, tg, tb};
+        const LiquidPx *left = m.at(false, ly * 2 >= th, cy), *right = m.at(true, ly * 2 >= th, cy);
+        const bool plainRow = cy >= m.band;
+        for (int x = xl; x <= xr; x++) {
+          const int lx = x - t.x1, rx = tw - 1 - lx, cx = std::min(lx, rx);
+          if (plainRow && cx >= m.band) {
+            const uint8_t* s = brow + x * 3;
+            d[x] = wallDither565((s[2] * ia + tr) / 255, (s[1] * ia + tg) / 255, (s[0] * ia + tb) / 255, x, y);
+            continue;
+          }
+          // The index on its own: inside the ?: GCC 14 reads it wrong for the right half.
+          const int col = std::min(cx, m.size - 1);
+          const LiquidPx& e = lx < rx ? left[col] : right[col];
+          if (!e.cov) continue;
+          int c[3];
+          for (int ch = 0; ch < 3; ch++) {
+            const int v = (under(x + e.ox[ch], y + e.oy[ch], ch) * ia + tint[ch]) / 255;
+            c[ch] = std::min(v * e.keep / 255 + e.add, 255);
+          }
+          if (e.cov < 255) {  // the rounded edge: mix with the picture under it
+            const uint16_t q = d[x];
+            const int ic = 255 - e.cov;
+            c[0] = (c[0] * e.cov + ((q >> 8 & 0xF8) | q >> 13) * ic) / 255;
+            c[1] = (c[1] * e.cov + ((q >> 3 & 0xFC) | (q >> 9 & 0x03)) * ic) / 255;
+            c[2] = (c[2] * e.cov + ((q << 3 & 0xF8) | (q >> 2 & 0x07)) * ic) / 255;
+          }
+          d[x] = wallDither565(c[0], c[1], c[2], x, y);
         }
         continue;
       }
