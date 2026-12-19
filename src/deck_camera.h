@@ -25,10 +25,17 @@ bool camStart(const CamSource& src, int targetW, int targetH, int maxFps);
 void camStop();
 // After camStop: waits until the buffers are freed, at most this long.
 void camWaitFree(uint32_t ms);
-// The newest complete frame as RGB565 (w x h), nullptr while there is none. gen
-// changes with every new frame; the buffer stays valid until a later call returns
-// another pointer, and until camStop returns.
-const uint8_t* camLatestFrame(int& w, int& h, uint32_t& gen);
+// A w x h RGB565 picture in horizontal strips of stripH rows, the last ones shorter or
+// empty: PSRAM rarely has room for a whole one in one piece.
+constexpr int CAM_STRIPS = 6;
+struct CamFrame {
+  const uint8_t* strip[CAM_STRIPS];
+  int w, h, stripH;
+  uint32_t gen;  // changes with every new frame
+};
+// The newest complete frame, false while there is none. It stays valid until a later
+// call returns another gen, and until camStop returns.
+bool camLatestFrame(CamFrame& out);
 CamStatus camStatus();
 // True once three stream attempts in a row have delivered no frame (or the task
 // cannot even try), false again as soon as one frame is delivered. The card paints

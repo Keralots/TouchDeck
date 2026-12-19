@@ -14,14 +14,14 @@ struct CameraCard {
   String entity;             // "" = no card
   bool held = false;         // a notification owns the card and its time
   bool pinned = false;       // a tile of this camera has a PIN
-  lv_obj_t* img = nullptr;
+  lv_obj_t* img[CAM_STRIPS] = {};  // the picture, strip under strip
   lv_obj_t* status = nullptr;
   lv_obj_t* name = nullptr;
   lv_obj_t* stale = nullptr;
   uint32_t lastAct = 0;      // opened or last touched
   uint32_t touchSeen = 0;    // touchLastActivity() then
   uint32_t frameMs = 0;      // when the picture on screen came
-  lv_image_dsc_t dsc = {};   // points at the frame slot camLatestFrame handed us
+  lv_image_dsc_t dsc[CAM_STRIPS] = {};  // point at the frame camLatestFrame handed us
   uint32_t gen = 0;          // frame shown now, 0 = none yet
   bool live = false;         // a frame has been on screen since the card opened
   bool failed = false;       // opened with no way to stream (no endpoint, HA down): straight to the label (#24)
@@ -72,11 +72,11 @@ void build(int cw, int ch) {
   lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
 
   // The picture fills the card; the name and close float over it.
-  s_cc.img = lv_image_create(c);
-  lv_obj_remove_flag(s_cc.img, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_size(s_cc.img, cw, ch);
-  lv_image_set_inner_align(s_cc.img, LV_IMAGE_ALIGN_CENTER);
-  showObj(s_cc.img, false);
+  for (lv_obj_t*& img : s_cc.img) {
+    img = lv_image_create(c);
+    lv_obj_remove_flag(img, LV_OBJ_FLAG_CLICKABLE);
+    showObj(img, false);
+  }
 
   s_cc.status = lv_label_create(c);
   lv_obj_set_style_text_font(s_cc.status, &deck_font_14, 0);
@@ -113,22 +113,27 @@ void build(int cw, int ch) {
 
 // The card's own frames: flip to the newest complete one each pass.
 void cardFrameTick() {
-  int w = 0, h = 0;
-  uint32_t gen = 0;
-  const uint8_t* px = camLatestFrame(w, h, gen);
-  if (px && gen != s_cc.gen) {
+  CamFrame f;
+  if (camLatestFrame(f) && f.gen != s_cc.gen) {
     // The slot stays ours until the next call hands another one, and LVGL draws
     // this pass before anything can take it back.
-    s_cc.dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-    s_cc.dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-    s_cc.dsc.header.w = w;
-    s_cc.dsc.header.h = h;
-    s_cc.dsc.header.stride = w * 2;
-    s_cc.dsc.data_size = (size_t)w * h * 2;
-    s_cc.dsc.data = px;
-    lv_image_set_src(s_cc.img, &s_cc.dsc);
-    showObj(s_cc.img, true);
-    s_cc.gen = gen;
+    const int x = (lv_obj_get_width(s_modalCard) - f.w) / 2, y = (lv_obj_get_height(s_modalCard) - f.h) / 2;
+    for (int i = 0; i < CAM_STRIPS; i++) {
+      const int rows = min(f.stripH, f.h - i * f.stripH);
+      showObj(s_cc.img[i], rows > 0);
+      if (rows <= 0) continue;
+      lv_image_dsc_t& d = s_cc.dsc[i];
+      d.header.magic = LV_IMAGE_HEADER_MAGIC;
+      d.header.cf = LV_COLOR_FORMAT_RGB565;
+      d.header.w = f.w;
+      d.header.h = rows;
+      d.header.stride = f.w * 2;
+      d.data_size = (size_t)f.w * rows * 2;
+      d.data = f.strip[i];
+      lv_image_set_src(s_cc.img[i], &d);
+      lv_obj_set_pos(s_cc.img[i], x, y + i * f.stripH);
+    }
+    s_cc.gen = f.gen;
     s_cc.live = true;
     s_cc.frameMs = millis();
   }
@@ -287,7 +292,8 @@ void cameraOpenAsk(const String& sel) {
 
 void cameraCardClose() {
   if (!s_cc.entity.length()) return;
-  if (s_modalCard) lv_image_set_src(s_cc.img, nullptr);  // camStop voids its frame
+  if (s_modalCard)  // camStop voids its frame
+    for (lv_obj_t* img : s_cc.img) lv_image_set_src(img, nullptr);
   camStop();
   s_cc = CameraCard();
 }

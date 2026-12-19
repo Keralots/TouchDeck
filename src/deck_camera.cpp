@@ -38,9 +38,10 @@ constexpr uint32_t STILLS_RETRY_MAX_MS = 240000;
 // touch px and cap only while the slot is FREE or WRITING.
 enum SlotState : uint8_t { SLOT_FREE = 0, SLOT_WRITING, SLOT_READY, SLOT_SHOWN };
 struct Slot {
-  uint8_t* px = nullptr;
-  size_t cap = 0;     // bytes allocated at px
+  uint8_t* px[CAM_STRIPS] = {};
+  size_t cap = 0;     // bytes allocated for each strip
   int w = 0, h = 0;   // the picture in it, no bars
+  int stripH = 0;
   uint32_t gen = 0;   // set when it became READY
   uint8_t state = SLOT_FREE;
 };
@@ -120,8 +121,8 @@ size_t memRead(void* ctx, uint8_t* buf, size_t n) {
 
 // The sink resamples decoded RGB888 blocks into the slot's RGB565 picture, nearest pixel.
 struct Sink {
-  uint8_t* px;
-  int w, h;
+  uint8_t* const* px;
+  int w, h, stripH;
   int32_t stepX, stepY;  // source pixels per destination pixel, 16.16 fixed point
 };
 
@@ -143,7 +144,7 @@ void sinkBlock(void* ctx, int x0, int y0, int x1, int y1, const uint8_t* rgb) {
   const int dxB = min(s.w - 1, (int)((((long long)(x1 + 1) << 16) - 1) / s.stepX));
   for (int dy = dyA; dy <= dyB; dy++) {
     const int sy = (int)(((long long)dy * s.stepY) >> 16);
-    uint16_t* d = (uint16_t*)s.px + (size_t)dy * s.w;
+    uint16_t* d = (uint16_t*)s.px[dy / s.stripH] + (size_t)(dy % s.stripH) * s.w;
     const uint8_t* src = rgb + (size_t)(sy - y0) * bw * 3;
     for (int dx = dxA; dx <= dxB; dx++) {
       const uint8_t* p = src + ((int)(((long long)dx * s.stepX) >> 16) - x0) * 3;
@@ -154,16 +155,31 @@ void sinkBlock(void* ctx, int x0, int y0, int x1, int y1, const uint8_t* rgb) {
 
 size_t psramFree() { return heap_caps_get_free_size(MALLOC_CAP_SPIRAM); }
 
+void dropSlot(Slot& sl) {
+  for (uint8_t*& p : sl.px) {
+    heap_caps_free(p);
+    p = nullptr;
+  }
+  sl.cap = 0;
+}
+
+// bytes: for each strip.
+bool takeSlot(Slot& sl, size_t bytes) {
+  for (uint8_t*& p : sl.px)
+    if (!(p = (uint8_t*)heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM))) {
+      dropSlot(sl);
+      return false;
+    }
+  sl.cap = bytes;
+  return true;
+}
+
 // Between sessions, when no slot is READY or SHOWN.
 void freeBuffers() {
   heap_caps_free(s_jpg);
   s_jpg = nullptr;
   s_jpgCap = 0;
-  for (Slot& sl : s_slot) {
-    heap_caps_free(sl.px);
-    sl.px = nullptr;
-    sl.cap = 0;
-  }
+  for (Slot& sl : s_slot) dropSlot(sl);
 }
 
 // Room for n JPEG bytes; the bytes already there are kept.
@@ -197,25 +213,35 @@ bool jpegSize(const uint8_t* p, size_t n, int& w, int& h) {
 
 // Sizes a slot this task holds for a srcW x srcH picture fitted into the card. With
 // too little PSRAM for both slots the picture gets smaller, for the rest of the session.
+// A free second slot is taken along: its block may be gone by the next picture, and the
+// picture would shrink on screen.
 bool fitSlot(Slot& sl, const Session& ses, int srcW, int srcH) {
   for (; s_shrink >= 2; s_shrink--) {
     const int boxW = ses.w * s_shrink / 4, boxH = ses.h * s_shrink / 4;
     const bool wide = (long long)srcW * boxH > (long long)srcH * boxW;
     const int w = wide ? boxW : max(1, (int)((long long)boxH * srcW / srcH));
     const int h = wide ? max(1, (int)((long long)boxW * srcH / srcW)) : boxH;
-    const size_t bytes = (size_t)w * h * 2;
+    const int stripH = (h + CAM_STRIPS - 1) / CAM_STRIPS;
+    const size_t bytes = (size_t)w * stripH * 2;
     if (sl.cap < bytes) {
       size_t missing = 0;
       for (const Slot& o : s_slot)
-        if (o.cap < bytes) missing += bytes - o.cap;
+        if (o.cap < bytes) missing += (bytes - o.cap) * CAM_STRIPS;
       if (psramFree() < missing + PSRAM_RESERVE) continue;
-      heap_caps_free(sl.px);
-      sl.px = (uint8_t*)heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM);
-      sl.cap = sl.px ? bytes : 0;
-      if (!sl.px) continue;
+      Slot& other = s_slot[&sl == &s_slot[0] ? 1 : 0];
+      portENTER_CRITICAL(&s_mux);
+      const bool both = other.state == SLOT_FREE && other.cap < bytes;
+      portEXIT_CRITICAL(&s_mux);
+      dropSlot(sl);
+      if (both) dropSlot(other);
+      if (!takeSlot(sl, bytes) || (both && !takeSlot(other, bytes))) {
+        dropSlot(sl);
+        continue;
+      }
     }
     sl.w = w;
     sl.h = h;
+    sl.stripH = stripH;
     return true;
   }
   s_shrink = 2;  // the next frame tries the smallest size again
@@ -248,7 +274,7 @@ bool deliverFrame(const Session& ses, const uint8_t* jpg, size_t len) {
   bool ok = false;
   if (fitSlot(*sl, ses, srcW, srcH)) {
     Cursor cur = {jpg, len, 0};
-    Sink sink = {sl->px, sl->w, sl->h, 0, 0};
+    Sink sink = {sl->px, sl->w, sl->h, sl->stripH, 0, 0};
     const JpegSink js = {sinkBegin, sinkBlock, &sink};
     // A picture smaller than the card is scaled up, so it asks for no more than its own size.
     ok = jpegDecode(memRead, &cur, min(sl->w, srcW), min(sl->h, srcH), js, PSRAM_RESERVE) == JPEG_OK;
@@ -594,10 +620,8 @@ void camWaitFree(uint32_t ms) {
   for (const uint32_t t0 = millis(); s_holding && millis() - t0 < ms;) vTaskDelay(pdMS_TO_TICKS(10));
 }
 
-const uint8_t* camLatestFrame(int& w, int& h, uint32_t& gen) {
-  const uint8_t* out = nullptr;
-  w = h = 0;
-  gen = 0;
+bool camLatestFrame(CamFrame& out) {
+  out = CamFrame();
   portENTER_CRITICAL(&s_mux);
   int best = -1;
   for (int i = 0; i < 2; i++)
@@ -612,13 +636,14 @@ const uint8_t* camLatestFrame(int& w, int& h, uint32_t& gen) {
   }
   if (s_uiSlot >= 0) {
     const Slot& sl = s_slot[s_uiSlot];
-    out = sl.px;
-    w = sl.w;
-    h = sl.h;
-    gen = sl.gen;
+    for (int i = 0; i < CAM_STRIPS; i++) out.strip[i] = sl.px[i];
+    out.w = sl.w;
+    out.h = sl.h;
+    out.stripH = sl.stripH;
+    out.gen = sl.gen;
   }
   portEXIT_CRITICAL(&s_mux);
-  return out;
+  return out.w > 0;
 }
 
 CamStatus camStatus() {
