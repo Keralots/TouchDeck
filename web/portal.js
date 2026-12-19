@@ -187,6 +187,7 @@
     $("glassBlurVal").textContent = $("glassBlur").value === "0" ? "Off" : $("glassBlur").value + " px";
     $("glassDimVal").textContent = $("glassDim").value + "%";
     $("glassOnVal").textContent = $("glassOn").value + "%";
+    $("glassBendVal").textContent = $("glassBend").value === "0" ? "Off" : $("glassBend").value + " px";
     $("sleepDimVal").textContent = $("sleepDim").value + "%";
     $("sleepNightDimVal").textContent = $("sleepNightDim").value === "0" ? "Off" : $("sleepNightDim").value + "%";
     $("hapticStrengthVal").textContent = $("hapticStrength").value + "%";
@@ -206,6 +207,7 @@
     "glassBlur",
     "glassDim",
     "glassOn",
+    "glassBend",
     "sleepDim",
     "sleepNightDim",
     "hapticStrength",
@@ -231,6 +233,10 @@
     $("fxCustom").classList.toggle("hidden", v !== 5);
   }
   $("tileFx").addEventListener("change", updateFxFields);
+  function updateGlassEdge() {
+    $("glassBendField").classList.toggle("hidden", $("glassEdge").value !== "1");
+  }
+  $("glassEdge").addEventListener("change", updateGlassEdge);
   for (let h = 0; h < 24; h++) $("dailyHour").add(new Option(String(h).padStart(2, "0") + ":00", h));
   function updateDailyFields() {
     $("dailyFields").classList.toggle("hidden", !["1", "2"].includes($("wallSource").value));
@@ -772,6 +778,8 @@
     setVal("glassBlur", c.display.glassBlur);
     setVal("glassDim", c.display.glassDim);
     setVal("glassEdge", c.display.glassEdge || 0);
+    setVal("glassBend", c.display.glassBend);
+    updateGlassEdge();
     setVal("glassOn", c.display.glassOn || 80);
     setCheck("glassAutoText", c.display.glassAutoText === true);
     updateGlassFields();

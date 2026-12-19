@@ -15,7 +15,7 @@ std::vector<uint32_t> glassKey(Page& p) {
   std::vector<uint32_t> key = {
       wallGeneration(), (uint32_t)logicalW(), (uint32_t)logicalH(), (uint32_t)panelRotation(),
       s_theme, C_TILE, dispSettings.glassTint, dispSettings.glassBlur, dispSettings.glassDim,
-      dispSettings.glassOn, dispSettings.glassAutoText, dispSettings.glassEdge, GLASS_BORDER_COLOR, GLASS_BORDER_OPA,
+      dispSettings.glassOn, dispSettings.glassAutoText, dispSettings.glassEdge, dispSettings.glassBend, GLASS_BORDER_COLOR, GLASS_BORDER_OPA,
       GLASS_BORDER_WIDTH};
   const uint32_t count = lv_obj_get_child_count(p.grid);
   key.reserve(key.size() + 1 + count * 7);
@@ -107,6 +107,7 @@ struct GlassPlan {
   const lv_image_dsc_t* blur;
   std::vector<GlassTile> tiles;
   bool liquid;
+  float bend;
 };
 
 // Light text if it reads, else dark text, else glass darkened until light
@@ -213,6 +214,7 @@ bool makePlan(Page& p, GlassPlan& pl) {
   pl.blur = wallBlur();
   pl.tiles.clear();
   pl.liquid = dispSettings.glassEdge == 1;
+  pl.bend = dispSettings.glassBend;
   if (!pl.sharp || !pl.blur || !p.root || !p.grid) return false;
   lv_obj_update_layout(p.root);
   lv_area_t rc;
@@ -246,7 +248,7 @@ float cornerCov(int x, int y, int w, int h, int r) {
 
 // Liquid edge: the glass bends the picture in a band along its edge, and light
 // from the top left catches the rim. Strengths are in pixels or 0..1.
-constexpr float LIQ_BAND = 16, LIQ_BEND = 22, LIQ_SPREAD = 0.15f, LIQ_GLOW = 0.45f, LIQ_SIDE = 0.28f;
+constexpr float LIQ_BAND = 16, LIQ_SPREAD = 0.15f, LIQ_GLOW = 0.45f, LIQ_SIDE = 0.28f;
 constexpr float LIGHT_X = -0.55f, LIGHT_Y = -0.83f;
 
 // One pixel near the edge: where it takes r, g, b from and what the light adds.
@@ -266,7 +268,7 @@ struct LiquidMap {
   const LiquidPx* at(bool right, bool bottom, int cy) const { return px + ((bottom * 2 + right) * size + cy) * size; }
 };
 
-LiquidPx liquidPx(int cx, int cy, float sx, float sy, float r, float band, float lensR) {
+LiquidPx liquidPx(int cx, int cy, float sx, float sy, float r, float band, float lensR, float bendMax) {
   LiquidPx o = {{}, {}, 255, 255, 0};
   const float dx = cx + 0.5f, dy = cy + 0.5f;
   float d, nx = 0, ny = 0;
@@ -282,7 +284,7 @@ LiquidPx liquidPx(int cx, int cy, float sx, float sy, float r, float band, float
     else ny = sy;
   }
   if (d >= band || !o.cov) return o;
-  const float u = 1 - d / band, bend = LIQ_BEND * powf(u, 2.2f);
+  const float u = 1 - d / band, bend = bendMax * powf(u, 2.2f);
   const float mx = std::max(lensR - dx, 0.0f), my = std::max(lensR - dy, 0.0f), ml = sqrtf(mx * mx + my * my);
   for (int ch = 0; ch < 3; ch++) {
     const float f = bend * (1 + LIQ_SPREAD * (1 - ch)) / ml;  // red bends more than blue
@@ -303,7 +305,9 @@ LiquidPx liquidPx(int cx, int cy, float sx, float sy, float r, float band, float
 
 // The maps of one bake. No PSRAM for one: at() returns -1 and the tile stays flat.
 struct LiquidMaps {
+  const float bend;
   std::vector<LiquidMap> maps;
+  explicit LiquidMaps(float b) : bend(b) {}
   ~LiquidMaps() {
     for (LiquidMap& m : maps) heap_caps_free(m.px);
   }
@@ -319,7 +323,7 @@ struct LiquidMaps {
     LiquidPx* o = px;
     for (int q = 0; q < 4; q++)
       for (int cy = 0; cy < size; cy++)
-        for (int cx = 0; cx < size; cx++) *o++ = liquidPx(cx, cy, q & 1 ? 1 : -1, q & 2 ? 1 : -1, r, band, lensR);
+        for (int cx = 0; cx < size; cx++) *o++ = liquidPx(cx, cy, q & 1 ? 1 : -1, q & 2 ? 1 : -1, r, band, lensR, bend);
     maps.push_back({r, half2, size, band, px});
     return (int)maps.size() - 1;
   }
@@ -341,7 +345,7 @@ void glassRender(GlassPlan& pl, uint8_t* out, uint32_t stride, const lv_area_t& 
   // A frame darkens as far as the tile in it that needs the most.
   for (const GlassTile& t : pl.tiles)
     if (t.frame >= 0 && t.hit) pl.tiles[t.frame].pick.opa = std::max(pl.tiles[t.frame].pick.opa, t.pick.opa);
-  LiquidMaps liquid;
+  LiquidMaps liquid(pl.bend);
   if (pl.liquid)
     for (GlassTile& t : pl.tiles) {
       const int tw = t.x2 - t.x1 + 1, th = t.y2 - t.y1 + 1;

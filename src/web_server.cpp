@@ -355,6 +355,7 @@ static void handleApiConfig() {
   display["glassBlur"] = dispSettings.glassBlur;
   display["glassDim"] = dispSettings.glassDim;
   display["glassEdge"] = dispSettings.glassEdge;
+  display["glassBend"] = dispSettings.glassBend;
   display["wallEvery"] = dispSettings.wallEvery;
   display["wallOrder"] = dispSettings.wallOrder;
   display["wallDaily"] = wallSourceDaily(dispSettings.wallSource);
@@ -541,6 +542,7 @@ static void handleConfigExport() {
   display["glassBlur"] = dispSettings.glassBlur;
   display["glassDim"] = dispSettings.glassDim;
   display["glassEdge"] = dispSettings.glassEdge;
+  display["glassBend"] = dispSettings.glassBend;
   display["wallEvery"] = dispSettings.wallEvery;
   display["wallOrder"] = dispSettings.wallOrder;
   display["wallDaily"] = wallSourceDaily(dispSettings.wallSource);
@@ -821,6 +823,7 @@ static void handleConfigImport() {
   nextDisplay.glassBlur = displayDefaults.glassBlur;
   nextDisplay.glassDim = displayDefaults.glassDim;
   nextDisplay.glassEdge = displayDefaults.glassEdge;
+  nextDisplay.glassBend = displayDefaults.glassBend;
   nextDisplay.wallEvery = displayDefaults.wallEvery;
   nextDisplay.wallOrder = displayDefaults.wallOrder;
   nextDisplay.wallDaily = displayDefaults.wallDaily;
@@ -848,6 +851,7 @@ static void handleConfigImport() {
   if (!display["glassBlur"].isNull()) READ_INT(display, "glassBlur", 0, 24, nextDisplay.glassBlur, uint8_t);
   if (!display["glassDim"].isNull()) READ_INT(display, "glassDim", 0, 60, nextDisplay.glassDim, uint8_t);
   if (!display["glassEdge"].isNull()) READ_INT(display, "glassEdge", 0, 1, nextDisplay.glassEdge, uint8_t);
+  if (!display["glassBend"].isNull()) READ_INT(display, "glassBend", 0, 44, nextDisplay.glassBend, uint8_t);
   if (!display["wallEvery"].isNull()) READ_INT(display, "wallEvery", 0, 60, nextDisplay.wallEvery, uint8_t);
   if (!display["wallOrder"].isNull()) READ_INT(display, "wallOrder", 0, 1, nextDisplay.wallOrder, uint8_t);
   if (!display["wallSource"].isNull()) {
@@ -2161,14 +2165,16 @@ static void handleSaveDisplay() {
   const uint32_t oldGlass = dispSettings.glassOn << 24 | dispSettings.glassTint << 16 |
                             dispSettings.glassBlur << 8 | dispSettings.glassDim;
   const bool oldAuto = dispSettings.glassAutoText;
-  const uint8_t oldEdge = dispSettings.glassEdge;
+  const uint8_t oldEdge = dispSettings.glassEdge, oldBend = dispSettings.glassBend;
   dispSettings.glassAutoText = server.hasArg("glassAutoText");
   dispSettings.glassTint = (uint8_t)clampedArg("glassTint", dispSettings.glassTint, 0, 90);
   dispSettings.glassBlur = (uint8_t)clampedArg("glassBlur", dispSettings.glassBlur, 0, 24);
   dispSettings.glassDim = (uint8_t)clampedArg("glassDim", dispSettings.glassDim, 0, 60);
   dispSettings.glassEdge = (uint8_t)clampedArg("glassEdge", dispSettings.glassEdge, 0, 1);
+  dispSettings.glassBend = (uint8_t)clampedArg("glassBend", dispSettings.glassBend, 0, 44);
   dispSettings.glassOn = (uint8_t)clampedArg("glassOn", dispSettings.glassOn, 20, 100);
   const bool glassChanged = oldAuto != dispSettings.glassAutoText || oldEdge != dispSettings.glassEdge ||
+                            (dispSettings.glassEdge && oldBend != dispSettings.glassBend) ||
                             oldGlass != (uint32_t)(dispSettings.glassOn << 24 | dispSettings.glassTint << 16 |
                                                    dispSettings.glassBlur << 8 | dispSettings.glassDim);
   dispSettings.rotation = (uint8_t)clampedArg("rotation", dispSettings.rotation, 0, 3);
