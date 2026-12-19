@@ -771,6 +771,7 @@
     setVal("glassTint", c.display.glassTint);
     setVal("glassBlur", c.display.glassBlur);
     setVal("glassDim", c.display.glassDim);
+    setVal("glassEdge", c.display.glassEdge || 0);
     setVal("glassOn", c.display.glassOn || 80);
     setCheck("glassAutoText", c.display.glassAutoText === true);
     updateGlassFields();
