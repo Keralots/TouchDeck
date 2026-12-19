@@ -71,6 +71,7 @@ int s_shrink = 4;          // quarters of the card size the picture gets; less w
 std::atomic<bool> s_holding{false};  // a session has, or may take, the buffers
 uint64_t s_lastHash = 0;   // the last frame delivered: HA repeats pictures of sleeping cameras
 size_t s_lastLen = 0;      // 0: no picture in this session yet
+String s_stillQuery;       // asks HA for a smaller still, once the full one proved too big
 
 bool current(uint32_t id) {
   portENTER_CRITICAL(&s_mux);
@@ -404,6 +405,19 @@ bool streamOnce(const Session& ses) {
   return gotFrame;
 }
 
+// The still is too big for the buffer: the next one is asked for at the size the card
+// shows. In the picture's own shape, as some cameras stretch to what they are asked for.
+bool askSmallerStill(const Session& ses, int srcW, int srcH) {
+  if (s_stillQuery.length()) return false;  // already smaller, and still too big
+  const bool wide = (long long)srcW * ses.h > (long long)srcH * ses.w;
+  const int w = wide ? ses.w : max(1, (int)((long long)ses.h * srcW / srcH));
+  const int h = wide ? max(1, (int)((long long)ses.w * srcH / srcW)) : ses.h;
+  if (w >= srcW || h >= srcH) return false;
+  s_stillQuery = "?width=" + String(w) + "&height=" + String(h);
+  Serial.printf("[cam] still is %dx%d, asking for %dx%d\n", srcW, srcH, w, h);
+  return true;
+}
+
 // One GET of the proxy still, delivered like a stream frame.
 bool fetchStill(const Session& ses) {
   WiFiClient client;
@@ -413,12 +427,17 @@ bool fetchStill(const Session& ses) {
   http.setReuse(false);
   http.useHTTP10(true);  // plain body, no chunked framing
   if (ses.src.token.length()) http.addHeader("Authorization", "Bearer " + ses.src.token);
-  if (!http.begin(client, ses.src.stillUrl)) return false;
+  if (!http.begin(client, ses.src.stillUrl + s_stillQuery)) return false;
   const int rc = http.GET();
   WiFiClient* in = http.getStreamPtr();
-  bool ok = false;
+  bool ok = false, smaller = false;
   if (rc == 200 && in) {
-    const long total = http.getSize();  // -1: unknown, the body ends with the connection
+    long total = http.getSize();  // -1: unknown, the body ends with the connection
+    const bool tooBig = total > 0 && !growJpg(total);
+    if (tooBig) {
+      Serial.printf("[cam] no room for a still of %ld bytes\n", total);
+      total = min(total, (long)JPG_STEP);  // only its start, for the size in the header
+    }
     size_t len = 0;
     bool whole = false;
     const uint32_t t0 = millis();
@@ -439,17 +458,16 @@ bool fetchStill(const Session& ses) {
           vTaskDelay(pdMS_TO_TICKS(5));
         }
       }
-    } else {
-      Serial.printf("[cam] no room for a still of %ld bytes\n", total);
     }
+    int srcW, srcH;
+    if (tooBig) smaller = whole && jpegSize(s_jpg, len, srcW, srcH) && askSmallerStill(ses, srcW, srcH);
     // A cut JPEG decodes as half a picture of gray blocks: only whole ones.
-    ok = whole && len > 2 && deliverFrame(ses, s_jpg, len);
+    else ok = whole && len > 2 && deliverFrame(ses, s_jpg, len);
   }
   http.end();
   client.stop();
-  return ok;
+  return smaller && current(ses.id) ? fetchStill(ses) : ok;  // once: the query is set now
 }
-
 
 // Sleeps ms, less when the session ends.
 void pause(uint32_t id, uint32_t ms) {
@@ -490,6 +508,7 @@ bool stillsMode(const Session& ses, bool everLive) {
 void runSession(const Session& ses) {
   s_lastLen = 0;  // the first frame counts even when it repeats the last card's
   s_shrink = 4;
+  s_stillQuery = "";
   while (WiFi.status() != WL_CONNECTED) {
     addFail(ses.id);
     pause(ses.id, 1000);
