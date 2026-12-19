@@ -3,6 +3,7 @@
 #include "display_ui.h"
 #include "config.h"
 #include "improv_setup.h"
+#include "sntp_dns.h"
 #include <WiFi.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
@@ -190,11 +191,8 @@ static void startMDNS() {
 void configureClock() {
   const bool ha = timeSource == TIME_SRC_HA;
   deck::haSetTimeSync(ha);
-  if (!ha) {
-    configTzTime(netSettings.timezoneStr, "pool.ntp.org", "time.nist.gov");
-    return;
-  }
-  if (esp_sntp_enabled()) esp_sntp_stop();
+  if (!ha) sntpStart("pool.ntp.org", "time.nist.gov");
+  else if (esp_sntp_enabled()) esp_sntp_stop();
   setenv("TZ", netSettings.timezoneStr, 1);
   tzset();
 }
