@@ -25,9 +25,10 @@ struct Job {
 };
 
 QueueHandle_t s_jobs = nullptr;
+QueueHandle_t s_artJobs = nullptr;  // pictures, on a task of their own
 QueueHandle_t s_done = nullptr;  // HttpOutcome*
 SemaphoreHandle_t s_lock = nullptr;
-TaskHandle_t s_task = nullptr;
+TaskHandle_t s_task = nullptr, s_artTask = nullptr;
 uint32_t s_nextTicket = 1;
 bool s_artBusy = false, s_artDone = false;
 String s_artId;
@@ -472,11 +473,6 @@ void task(void*) {
       pollOne();
       continue;
     }
-    if (j->artW) {
-      fetchArt(*j);
-      delete j;
-      continue;
-    }
     int code;
     String err;
     std::shared_ptr<char> body;
@@ -506,6 +502,15 @@ void task(void*) {
   }
 }
 
+void artTask(void*) {
+  for (;;) {
+    Job* j = nullptr;
+    if (xQueueReceive(s_artJobs, &j, portMAX_DELAY) != pdTRUE || !j) continue;
+    fetchArt(*j);
+    delete j;
+  }
+}
+
 bool ensureTask() {
   if (s_task) return true;
   if (!s_jobs) s_jobs = xQueueCreate(4, sizeof(Job*));
@@ -514,6 +519,15 @@ bool ensureTask() {
   if (!s_jobs || !s_done || !s_lock) return false;
   // Stack in PSRAM: this task never touches flash (NVS, LittleFS).
   return xTaskCreatePinnedToCoreWithCaps(task, "deck_http", 6144, nullptr, 3, &s_task, 0, MALLOC_CAP_SPIRAM) == pdPASS;
+}
+
+// Made with the first picture. Below deck_http, so decoding never holds up an action.
+bool ensureArtTask() {
+  if (s_artTask) return true;
+  if (!s_lock) s_lock = xSemaphoreCreateMutex();
+  if (!s_artJobs) s_artJobs = xQueueCreate(1, sizeof(Job*));
+  if (!s_lock || !s_artJobs) return false;
+  return xTaskCreatePinnedToCoreWithCaps(artTask, "deck_art", 6144, nullptr, 2, &s_artTask, 0, MALLOC_CAP_SPIRAM) == pdPASS;
 }
 
 bool enqueue(const TileAction& a, const String& label, uint32_t ticket, bool sensor = false) {
@@ -527,7 +541,7 @@ bool enqueue(const TileAction& a, const String& label, uint32_t ticket, bool sen
 }  // namespace
 
 bool httpArtFetch(IPAddress ip, uint16_t port, const char* id, int px) {
-  if (!port || !id || strlen(id) != 8 || px < 32 || px > BOARD_MEDIA_ART_MAX || !ensureTask()) return false;
+  if (!port || !id || strlen(id) != 8 || px < 32 || px > BOARD_MEDIA_ART_MAX || !ensureArtTask()) return false;
   for (int i = 0; i < 8; i++) if (!isxdigit((unsigned char)id[i])) return false;
   xSemaphoreTake(s_lock, portMAX_DELAY);
   if (s_artBusy) { xSemaphoreGive(s_lock); return false; }
@@ -535,7 +549,7 @@ bool httpArtFetch(IPAddress ip, uint16_t port, const char* id, int px) {
   j->artId = id;
   j->artW = j->artH = px;
   j->a.url = "http://" + ip.toString() + ":" + String(port) + "/art?id=" + id + "&s=" + String(px);
-  s_artBusy = xQueueSend(s_jobs, &j, 0) == pdTRUE;
+  s_artBusy = xQueueSend(s_artJobs, &j, 0) == pdTRUE;
   if (!s_artBusy) delete j;
   const bool queued = s_artBusy;
   xSemaphoreGive(s_lock);
@@ -543,7 +557,7 @@ bool httpArtFetch(IPAddress ip, uint16_t port, const char* id, int px) {
 }
 
 bool httpCameraFetch(const String& url, const char* id, int w, int h, const String& token) {
-  if (!url.startsWith("http://") || !id || !*id || min(w, h) < 32 || max(w, h) > BOARD_MEDIA_ART_MAX || !ensureTask())
+  if (!url.startsWith("http://") || !id || !*id || min(w, h) < 32 || max(w, h) > BOARD_MEDIA_ART_MAX || !ensureArtTask())
     return false;
   xSemaphoreTake(s_lock, portMAX_DELAY);
   if (s_artBusy) { xSemaphoreGive(s_lock); return false; }
@@ -554,7 +568,7 @@ bool httpCameraFetch(const String& url, const char* id, int w, int h, const Stri
   j->artJpeg = true;
   j->artToken = token;
   j->a.url = url;
-  s_artBusy = xQueueSend(s_jobs, &j, 0) == pdTRUE;
+  s_artBusy = xQueueSend(s_artJobs, &j, 0) == pdTRUE;
   if (!s_artBusy) delete j;
   const bool queued = s_artBusy;
   xSemaphoreGive(s_lock);

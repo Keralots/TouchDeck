@@ -1,4 +1,5 @@
-// Guition deck: one worker for HTTP actions, sensor polls and portal tests.
+// Guition deck: one worker for HTTP actions, sensor polls and portal tests, a
+// second one for pictures (covers, camera stills), so a slow camera delays no action.
 // Queued actions run before due polls; the UI reads results under a lock.
 #ifndef DECK_HTTP_H
 #define DECK_HTTP_H
