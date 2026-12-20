@@ -425,6 +425,7 @@ void frameTick();
 // Page change with Tiles fly in: the wake animation to page `to`; false = not now, slide instead.
 bool frameTransition(const String& to);
 void frameCatchUp(const String& page);
+String printerFollowOther(const String& leaving);  // another followed print's page, "" = none
 void printerFreeHidden();  // frees a page whose printer is off (rebuild), when nothing is in hand
 void tickWallpaper(bool underFrame);
 void wallpaperWake();

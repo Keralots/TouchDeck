@@ -574,6 +574,18 @@ void setColumns(int active) {
   portEXIT_CRITICAL(&s_mux);
 }
 
+// Not built: a page shown with a printer that has no power (it would only hold RAM),
+// and with printers switched off a printer's own page, at least half printer tiles.
+bool pageUnbuilt(const PageDef& pd) {
+  if (pd.when.kind == WHEN_PRINTER && !printerPowered(pd.when.printer)) return true;
+  if (advSettings.printers || !pd.printer.length()) return false;
+  size_t n = 0;
+  for (const TileDef& t : pd.tiles) n += t.type == TILE_PRINTER;
+  return n && 2 * n >= pd.tiles.size();
+}
+
+bool printerPage(const PageDef& pd) { return pd.printer.length() || pd.when.kind == WHEN_PRINTER; }
+
 void buildPages() {
   fxQuiet(true);  // tiles get their first state: no animations
   s_prnFree = false;  // the build follows the printers' power as it is now
@@ -594,20 +606,20 @@ void buildPages() {
   std::vector<const PageDef*> order;
   for (const PageDef& pd : s_cfg.pages) {
     if ((int)order.size() >= MAX_PAGES) break;
-    if (pd.printer.length() && !printerPowered(pd.printer)) continue;
+    if (pageUnbuilt(pd)) continue;
     if (pd.shown) order.push_back(&pd);
   }
   chainOrder(order);
   s_chainMoved = false;
   for (const PageDef* pd : order) {
-    if (pd->printer.length()) s_prnPagesUp = true;
+    if (printerPage(*pd)) s_prnPagesUp = true;
     if (s_keepPage.length() && pd->id == s_keepPage) keep = s_count;
     addTilesPage(*pd, s_count++, false);
   }
   s_built = s_count;
   for (const PageDef& pd : s_cfg.pages) {
     if (s_built >= MAX_PAGES) break;
-    if (pd.shown || (pd.printer.length() && !printerPowered(pd.printer))) continue;
+    if (pd.shown || pageUnbuilt(pd)) continue;
     addTilesPage(pd, s_built++, true);
   }
   const bool byId = s_keepPage.length() > 0;
@@ -1193,36 +1205,42 @@ void rebuildPages() {
   lv_obj_invalidate(lv_screen_active());
 }
 
-bool pageUp(const PageDef& pd);
 int builtIndexOf(const PageDef& pd);
-bool arrangePages(bool flipWhen);
+extern String s_autoFrom;
 constexpr uint32_t PRN_BUILD_DELAY_MS = 2500;
 
-// Plugs power the printers; a printer page comes and goes with its printer. A built page
-// only moves (arrangePages). A missing one is built after PRN_BUILD_DELAY_MS, so the
-// tapped plug toggle ends its animation before the rebuild stalls the loop (~1 s on the 7B).
+// Plugs power the printers; a page shown with a printer is built once it has power
+// (whenSync shows and hides it). Built after PRN_BUILD_DELAY_MS, so the tapped plug
+// toggle ends its animation before the rebuild stalls the loop (~1 s on the 7B).
 // True when the pages were rebuilt.
 bool printerPages() {
-  bool move = false, missing = false, off = false;
+  bool missing = false, off = false;
+  std::vector<String> autoTo;
   for (const PageDef& pd : s_cfg.pages) {
-    if (!pd.printer.length()) continue;
-    const int i = builtIndexOf(pd);
-    const bool on = printerPowered(pd.printer);
-    if (i < 0) {
-      missing |= on;
-      continue;
+    if (pd.when.kind != WHEN_PRINTER) continue;
+    const bool on = printerPowered(pd.when.printer);
+    if (builtIndexOf(pd) >= 0) {
+      off |= !on;
+    } else if (on) {
+      missing = true;
+      if (pd.autoShow) autoTo.push_back(pd.id);
     }
-    off |= !on;
-    move |= (i < s_count) != pageUp(pd);
   }
   s_prnFree = off;
   if (!missing) s_prnBuildAt = 0;
   else if (!s_prnBuildAt) s_prnBuildAt = (millis() + (s_frameSync ? 0 : PRN_BUILD_DELAY_MS)) | 1;
   if (s_prnBuildAt && (s_frameSync || (int32_t)(millis() - s_prnBuildAt) >= 0)) {
+    const String cur = activePageId();
     rebuildPages();
+    // Its condition already holds: whenSync sees no change, so the "auto" slide starts here.
+    for (const String& id : autoTo) {
+      if (pageIndexOf(id) < 0) continue;
+      s_autoFrom = cur;
+      autoNavTo(id);
+      break;
+    }
     return true;
   }
-  if (move && !arrangePages(false)) s_prnRebuild = true;  // a gesture has the pages: next pass
   return false;
 }
 
@@ -1230,6 +1248,9 @@ bool printerPages() {
 // is dark or the photo frame comes up. The rebuild then frees it.
 void printerFreeHidden() {
   if (!s_prnFree || !canRebuild() || compMode() != COMP_NONE || sh.owned) return;
+  // Not while it is the page shown: whenSync leaves it first, back where "auto" came from.
+  const PageDef* d = sh.active < s_count ? s_pages[sh.active].def : nullptr;
+  if (d && d->when.kind == WHEN_PRINTER && !printerPowered(d->when.printer)) return;
   rebuildPages();
 }
 
@@ -1394,9 +1415,6 @@ void syncCascade() {
   portEXIT_CRITICAL(&s_mux);
 }
 
-// Shown: its "when" holds and its printer, if any, is powered.
-bool pageUp(const PageDef& pd) { return pd.shown && (!pd.printer.length() || printerPowered(pd.printer)); }
-
 int builtIndexOf(const PageDef& pd) {
   for (int i = 0; i < s_built; i++)
     if (s_pages[i].def == &pd) return i;
@@ -1423,13 +1441,13 @@ bool arrangePages(bool flipWhen) {
   int from[MAX_PAGES], to[MAX_PAGES], n = 0, shown = 0;
   std::vector<const PageDef*> order;
   for (const PageDef& pd : s_cfg.pages)
-    if (pageUp(pd) && builtIndexOf(pd) >= 0) order.push_back(&pd);
+    if (pd.shown && builtIndexOf(pd) >= 0) order.push_back(&pd);
   chainOrder(order);
   for (const PageDef* pd : order) from[n++] = builtIndexOf(*pd);
   shown = n;
   for (const PageDef& pd : s_cfg.pages) {
     const int i = builtIndexOf(pd);
-    if (i >= 0 && !pageUp(pd)) from[n++] = i;
+    if (i >= 0 && !pd.shown) from[n++] = i;
   }
   const int oldCount = s_count, oldActive = sh.active;
   int active = -1;
@@ -1468,7 +1486,7 @@ bool arrangePages(bool flipWhen) {
     Page& p = s_pages[k];
     const bool now = k < shown;
     lv_obj_set_pos(p.root, now && k == active ? 0 : w, 0);
-    if (now && p.def->printer.length()) s_prnPagesUp = true;
+    if (now && printerPage(*p.def)) s_prnPagesUp = true;
     if (now && !was[k]) {
       p.stale = true;  // snapPage gives it a swipe image
     } else if (!now && was[k]) {
@@ -1503,7 +1521,8 @@ void whenSync() {
   for (const PageDef& pd : s_cfg.pages) {
     if (pd.when.kind == WHEN_ALWAYS || whenWanted(pd) == pd.shown) continue;
     if (pd.shown && pd.id == cur) {
-      int back = pageIndexOf(s_autoFrom);
+      const String other = printerFollowOther(pd.id);
+      int back = pageIndexOf(other.length() ? other : s_autoFrom);
       if (back < 0 || back == sh.active) back = homePage();
       if (back == sh.active) back = 0;
       if (back != sh.active) {

@@ -1520,15 +1520,14 @@ void applyPrinterToTile(TileRt& r) {
   markPageStale(r.page);
 }
 
+String prnPageId(const String& id);
+
 void printerTap(TileRt& r) {
   const TileDef& d = *r.def;
   r.prnKey = 0;  // the optimistic state below must not hide the next report
   if (d.show == PS_SUMMARY) {
-    for (int i = 0; i < s_count; i++) {
-      if (!s_pages[i].def || s_pages[i].def->printer != d.printer) continue;
-      goToPage(s_pages[i].def->id);
-      return;
-    }
+    const String pid = prnPageId(d.printer);
+    if (pid.length()) goToPage(pid);
     return;
   }
   if (d.show == PS_HERO) {
@@ -1632,11 +1631,37 @@ void prnAnnounce(PrnTrack& t, uint64_t key) {
   t.announced[t.nAnnounced++] = key;
 }
 
-// The deck page bound to a printer id; empty when it has none built.
+// The printer's page: its own pages ("printerPage") before pages shown with it, then
+// one with its hero tile, then the most of its tiles. shown: only pages shown now.
+const PageDef* prnPageDef(const String& id, bool shown) {
+  const PageDef* best = nullptr;
+  int top = -1;
+  for (const PageDef& pd : s_cfg.pages) {
+    const bool own = pd.printer == id;
+    if (!own && (pd.when.kind != WHEN_PRINTER || pd.when.printer != id)) continue;
+    if (shown && pageIndexOf(pd.id) < 0) continue;
+    int score = 0;
+    bool hero = false;
+    for (const TileDef& t : pd.tiles) {
+      if (t.type != TILE_PRINTER || t.printer != id) continue;
+      score++;
+      hero |= t.show == PS_HERO;
+    }
+    if (!own && !score) continue;  // e.g. a fan page shown while printing
+    if (hero) score += 1000;
+    if (own) score += 100000;
+    if (score > top) {
+      top = score;
+      best = &pd;
+    }
+  }
+  return best;
+}
+
+// Its page shown now, else empty.
 String prnPageId(const String& id) {
-  for (int p = 0; p < s_count; p++)
-    if (s_pages[p].def && s_pages[p].def->printer == id) return s_pages[p].def->id;
-  return String();
+  const PageDef* pd = prnPageDef(id, true);
+  return pd ? pd->id : String();
 }
 
 String s_followFrom;  // the page shown before the first followed print start
@@ -1645,12 +1670,7 @@ constexpr uint32_t FOLLOW_MAX_MS = 30 * 60000;  // back even if the bed never ge
 constexpr uint32_t FOLLOW_GO_MS = 30000;  // a page shown only while printing appears after the start
 constexpr uint32_t FOLLOW_TOUCH_MS = 15000;  // a touch holds the page at least this long
 
-// Has a page in the config, shown now or not.
-bool prnHasPage(const String& id) {
-  for (const PageDef& pd : s_cfg.pages)
-    if (pd.printer == id) return true;
-  return false;
-}
+bool prnHasPage(const String& id) { return prnPageDef(id, false) != nullptr; }
 
 bool prnOnline(const String& id) {
   const PrinterState* s = printerFor(id);
@@ -1674,6 +1694,23 @@ bool prnFollowOver(const PrnTrack& t, uint32_t now) {
   if (!t.endMs) return false;
   if (printerSettings.followBackMin) return now - t.endMs >= printerSettings.followBackMin * 60000UL;
   return (t.cooledMs && now - t.cooledMs >= FOLLOW_BACK_MS) || now - t.endMs >= FOLLOW_MAX_MS;
+}
+
+// whenSync: a followed print's page goes (its printer went offline): another printer
+// still printing takes over, as a page turn would.
+String printerFollowOther(const String& leaving) {
+  if (!printerSettings.follow) return String();
+  bool followed = false;
+  for (const PrnTrack& t : s_track) followed |= t.follow && prnPageId(t.id) == leaving;
+  if (!followed) return String();
+  for (const PrnTrack& t : s_track) {
+    if (!t.follow || t.endMs) continue;
+    const PrinterState* s = printerFor(t.id);
+    if (!prnPrinting(s) || s->link != PRN_ONLINE) continue;
+    const PageDef* pd = prnPageDef(t.id, true);
+    if (pd && pd->id != leaving && whenWanted(*pd)) return pd->id;  // not one going in the same pass
+  }
+  return String();
 }
 
 bool printerFollowHolds(const String& pageId) {

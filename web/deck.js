@@ -71,7 +71,7 @@
   sec.innerHTML = `<div class="page-header"><h1 class="page-h1">Pages &amp; tiles</h1><p class="page-lede">What the deck shows. Changes apply on Save without a restart.</p></div>
 <div class="note hidden" id="dkHaNote"><span class="note-k">Setup</span><span>Home Assistant is not connected. <a href="#" data-page="ha">Set it up</a> to add its lights, switches and sensors.</span></div>
 <div class="card" id="dkPrnCard"><div class="card-head"><h2 class="card-title">Printers</h2><span class="tag" id="dkPrnTag">Bambu Lab</span></div>
-<p class="field-hint">Source Printer LAN talks to the printer directly (no LAN mode needed): give its IP, serial and access code, stored only on the device. Source Home Assistant reads a printer already added to the Bambu Lab integration (ha-bambulab) - nothing else to enter. With a plug (an HA switch), the printer's pages show only while the plug is on. The save bar at the bottom stores the printers, their serial and code and the settings below.</p>
+<p class="field-hint">Source Printer LAN talks to the printer directly (no LAN mode needed): give its IP, serial and access code, stored only on the device. Source Home Assistant reads a printer already added to the Bambu Lab integration (ha-bambulab) - nothing else to enter. With a plug (an HA switch), the deck connects to the printer only while the plug is on. The save bar at the bottom stores the printers, their serial and code and the settings below.</p>
 <div id="dkPrnBody">
 <div id="dkPrn"></div><div class="dk-row"><button type="button" class="btn" id="dkPrnAdd">+ Add printer</button></div></div></div>
 <div class="card" id="dkPagesCard"><div class="card-head"><h2 class="card-title">Editor</h2></div>
@@ -483,6 +483,7 @@
   };
   /* Equal for equal conditions, whatever the order of their keys. */
   const whenKey = (w) => (w && typeof w === "object" ? JSON.stringify(w, Object.keys(w).sort()) : w || "");
+  const onPrn = (x, id) => !!x.when && typeof x.when === "object" && x.when.printer === id;
   const prnWhenNew = (id) => ({ printer: id || ((deck.printers || [])[0] || {}).id || "", state: "printing", idle: 30 });
   /* A page can follow a condition too; "auto" slides to it when it appears. */
   function pageWhenField(p) {
@@ -1055,7 +1056,7 @@
   }
   /* Setup guide for a printer with no page or tile yet: details, connection, then its page. */
   const prnUsed = (id) =>
-    deck.pages.some((p) => p.printer === id || p.tiles.some((t) => t.type === "printer" && t.printer === id));
+    deck.pages.some((p) => p.printerPage === id || p.tiles.some((t) => t.type === "printer" && t.printer === id));
   /* How each printer connects as the device has it; its status is about that, not unsaved edits. */
   let prnSaved = {};
   const prnKey = (d) => [d.source || "lan", d.ip || "", d.serial || ""].join("|");
@@ -1214,8 +1215,10 @@
             v = x.value.trim();
           if (k === "id" && v !== d.id) {
             deck.pages.forEach((p) => {
-              if (p.printer === d.id) p.printer = v;
+              if (p.printerPage === d.id) p.printerPage = v;
+              if (onPrn(p, d.id)) p.when.printer = v;
               p.tiles.forEach((t) => {
+                if (onPrn(t, d.id)) t.when.printer = v;
                 if (t.type === "printer" && t.printer === d.id) t.printer = v;
               });
             });
@@ -1301,8 +1304,15 @@
           deck.printers = ps.filter((x) => x !== d);
           if (!deck.printers.length) delete deck.printers;
           deck.pages.forEach((p) => {
-            if (p.printer === d.id) delete p.printer;
+            if (p.printerPage === d.id) delete p.printerPage;
+            if (onPrn(p, d.id)) {
+              delete p.when;
+              delete p.auto;
+            }
             p.tiles = p.tiles.filter((t) => !(t.type === "printer" && t.printer === d.id));
+            p.tiles.forEach((t) => {
+              if (onPrn(t, d.id)) delete t.when;
+            });
           });
           setDirty(true);
           render();
@@ -1378,9 +1388,10 @@
       const slots = (s.slots || [])[i] || 4;
       ams.push(t("ams", slots === 1 ? 1 : 2, { unit: i + 1 }, slots > 4 ? 2 : 1));
     }
-    return [{ id: pid, name: d.name || id, group: pid, printer: id, layouts: page(tiles), tiles: tiles }].concat(
+    const own = () => ({ group: pid, printerPage: id, when: { printer: id, state: "on" } });
+    return [{ id: pid, name: d.name || id, ...own(), layouts: page(tiles), tiles: tiles }].concat(
       count
-        ? [{ id: pid + "_ams", name: (d.name || id) + " AMS", group: pid, printer: id, layouts: page(ams), tiles: ams }]
+        ? [{ id: pid + "_ams", name: (d.name || id) + " AMS", ...own(), layouts: page(ams), tiles: ams }]
         : [],
     );
   }
@@ -2627,7 +2638,13 @@
     if (k === "entity") h += entWhenHtml(w, i);
     return grp("Visibility", h);
   }
-  const pages = () => deck.pages.filter((p) => p.type !== "metrics" && (prnOn() || !p.printer));
+  /* With printers off the deck builds no page shown with a printer, nor a printer's own page
+   (at least half printer tiles): the editor leaves them out too. */
+  const ownPrnPage = (p) => {
+    const n = p.tiles.filter((t) => t.type === "printer").length;
+    return whenKind(p.when) === "printer" || (!!p.printerPage && n > 0 && 2 * n >= p.tiles.length);
+  };
+  const pages = () => deck.pages.filter((p) => p.type !== "metrics" && (prnOn() || !ownPrnPage(p)));
   const MAX_PAGES = 8; // firmware MAX_DECK_PAGES, counts every page in deck.json
   window.dkPrnSync = () => {
     if (deck) render();
@@ -3728,14 +3745,6 @@
       '</select><span>x</span><select id="dkPRows" style="width:auto">' +
       gridOpts(pick[1], r) +
       '</select><button type="button" class="btn" id="dkPLeft" style="margin-left:auto">Move left</button><button type="button" class="btn" id="dkPRight">Move right</button><button type="button" class="btn" id="dkPDup">Duplicate</button><button type="button" class="btn btn-danger" id="dkPDel">Delete page</button></div></div></div></div><div class="dk-pcol">';
-    if (prnOn() && (deck.printers || []).length && (p.printer || p.tiles.some((t) => t.type === "printer")))
-      h +=
-        '<div class="field"><label class="field-label">Printer page</label><select id="dkPPrn" style="width:auto">' +
-        opt("", "Always shown", !p.printer) +
-        (deck.printers || [])
-          .map((d) => opt(d.id, "Only while " + (d.name || d.id) + " is on", p.printer === d.id))
-          .join("") +
-        "</select></div>";
     h += pageWhenField(p);
     h +=
       '<label class="check-row standalone"><input type="checkbox" id="dkPStack"' +
@@ -3959,12 +3968,6 @@
         more = -1;
         setDirty(true);
         renderPage();
-      };
-    if ($("dkPPrn"))
-      $("dkPPrn").onchange = (e) => {
-        if (e.target.value) p.printer = e.target.value;
-        else delete p.printer;
-        setDirty(true);
       };
     if ($("dkAddPrinter"))
       $("dkAddPrinter").onclick = () => {
@@ -4212,7 +4215,7 @@
     $("dkPDup").title = $("dkPDup").disabled ? "The deck holds at most " + MAX_PAGES + " pages" : "";
     $("dkPDup").onclick = () => {
       const copy = JSON.parse(JSON.stringify(p));
-      ["group", "when", "auto", "printer", "home"].forEach((k) => delete copy[k]);
+      ["group", "when", "auto", "printerPage", "home"].forEach((k) => delete copy[k]);
       copy.id = "p" + Date.now().toString(36);
       copy.name = (p.name || p.id) + " copy";
       let end = cur + 1;
@@ -5027,7 +5030,7 @@
         delete p.when;
         delete p.auto;
       } else if (v === "entity") p.when = { entity: "", state: "on" };
-      else if (v === "printer") p.when = prnWhenNew(p.printer);
+      else if (v === "printer") p.when = prnWhenNew(p.printerPage || (p.tiles.find((t) => t.type === "printer") || {}).printer);
       else p.when = v;
       if (v === "button") delete p.auto;
       setDirty(true);
@@ -6130,6 +6133,17 @@
   function useDeck(r) {
     deck = r.deck;
     deck.pages = deck.pages.filter((p) => p.type !== "metrics");
+    /* Up to 1.7.0 "printer" on a page was its printer and a condition at once; read as deck_config.cpp does. */
+    deck.pages.forEach((p) => {
+      if (p.printer) {
+        p.printerPage = p.printerPage || p.printer;
+        if (!p.when) {
+          p.when = { printer: p.printer, state: "on" };
+          delete p.auto;
+        }
+      }
+      delete p.printer;
+    });
     headerOn = r.header !== false;
     notePrnSaved(deck.printers);
   }

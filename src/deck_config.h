@@ -51,8 +51,9 @@
 //   its HA state powers the printer's connection and pages; serial and access
 //   code live in NVS, never in deck.json). "source": "ha" with "serial" reads
 //   the printer from Home Assistant's Bambu Lab integration instead (no ip,
-//   no access code). A page with "printer": "h2c" exists
-//   only while that printer is powered. A printer tile:
+//   no access code). "printerPage": "h2c" on a page makes it that
+//   printer's page (follow, errors); "when" says when it shows. Older files have
+//   "printer": "h2c" instead, read as both. A printer tile:
 // { "type": "printer", "printer": "h2c", "show": "hero" | "nozzle" | "bed" |
 //   "chamber" | "filament" | "layer" | "light" | "ams" | "slots" | "summary" |
 //   "fan" | "ams_climate", "nozzle": "left" | "right" | "auto", "unit": 1
@@ -373,7 +374,7 @@ struct PrinterDef {
 struct PageDef {
   String id, name;
   String group;  // adjacent pages with the same group form one column
-  String printer;  // built only while this printer is powered
+  String printer;  // "printerPage": the printer this page belongs to, "" = none
   WhenDef when;
   bool autoShow = false;  // "auto": slide here when it appears, back when it goes
   bool home = false;      // "home": the page the deck starts on

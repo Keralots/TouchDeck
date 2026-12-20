@@ -362,7 +362,9 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
     p.id = (const char*)(pv["id"] | "");
     p.name = (const char*)(pv["name"] | "");
     p.group = (const char*)(pv["group"] | "");
-    p.printer = (const char*)(pv["printer"] | "");
+    const String oldPrinter = pv["printer"] | "";  // files up to 1.7.0: also hid the page with the printer off
+    p.printer = (const char*)(pv["printerPage"] | "");
+    if (!p.printer.length()) p.printer = oldPrinter;
     if (p.printer.length() && !printerKnown(p.printer)) {
       if (err) *err = "page '" + p.id + "': unknown printer '" + p.printer + "'";
       return false;
@@ -372,6 +374,10 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
     if (!p.id.length()) p.id = "page" + String(cfg.pages.size() + 1);
     if (!parseWhen(pv["when"], p.when, err, "page '" + p.id + "'")) return false;
     p.autoShow = p.when.kind != WHEN_ALWAYS && (pv["auto"] | false);
+    if (oldPrinter.length() && p.when.kind == WHEN_ALWAYS) {
+      p.when.kind = WHEN_PRINTER;
+      p.when.printer = oldPrinter;
+    }
     p.home = pv["home"] | false;
     parseGrid(pv["layouts"]["landscape"], p.cols[ORIENT_LANDSCAPE], p.rows[ORIENT_LANDSCAPE]);
     parseGrid(pv["layouts"]["portrait"], p.cols[ORIENT_PORTRAIT], p.rows[ORIENT_PORTRAIT]);
