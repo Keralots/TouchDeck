@@ -438,6 +438,7 @@
     key +
     '">' +
     (deck.printers || []).map((x) => opt(x.id, x.name || x.id, x.id === w.printer)).join("") +
+    ((deck.printers || []).length > 1 || w.printer === "*" ? opt("*", "Any printer", w.printer === "*") : "") +
     "</select></div>" +
     '<div class="field">' +
     lbl("While it") +
@@ -1309,9 +1310,14 @@
               delete p.when;
               delete p.auto;
             }
+            /* "Any printer" goes with the last printer. */
+            if (!deck.printers && onPrn(p, "*")) {
+              delete p.when;
+              delete p.auto;
+            }
             p.tiles = p.tiles.filter((t) => !(t.type === "printer" && t.printer === d.id));
             p.tiles.forEach((t) => {
-              if (onPrn(t, d.id)) delete t.when;
+              if (onPrn(t, d.id) || (!deck.printers && onPrn(t, "*"))) delete t.when;
             });
           });
           setDirty(true);

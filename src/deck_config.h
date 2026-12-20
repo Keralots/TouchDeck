@@ -141,7 +141,7 @@
 //     (on after 2 s of sound, off after 30 s of silence).
 //   { "entity": "switch.pc", "state": "on" }: the HA state equals "state";
 //     "!on" = differs. Hidden until Home Assistant reports the entity.
-//   { "printer": "h2c", "state": "on" | "printing", "idle": 30 }: the printer
+//   { "printer": "h2c" | "*", "state": "on" | "printing", "idle": 30 }: the printer ("*" = any)
 //     reports (powered and reachable) / has a job or had one in the last
 //     "idle" minutes (0 = only during the job).
 // A page takes "when" too (its PC is the first known one) and "auto": true:

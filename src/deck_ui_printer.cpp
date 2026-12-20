@@ -549,15 +549,17 @@ bool printersJobActive() {
 }
 
 // "when": {"printer"}: the printer reports; printing: a job now or within idleMin of the last one.
+// "printer": "*" holds while it holds for any printer.
 bool printerWhenWanted(const WhenDef& w) {
-  const PrinterState* s = nullptr;
-  for (size_t i = 0; i < s_cfg.printers.size() && i < MAX_PRINTERS; i++)
-    if (s_cfg.printers[i].id == w.printer) s = s_prnHave[i] ? s_prn[i] : nullptr;
-  if (!prnShown(s)) return false;
-  if (!w.printing) return true;
-  const PrnTrack* t = prnTrack(w.printer);
-  if (!t || !t->jobMs) return false;
-  return t->job || millis() - t->jobMs < (uint32_t)w.idleMin * 60000u;
+  for (size_t i = 0; i < s_cfg.printers.size() && i < MAX_PRINTERS; i++) {
+    const String& id = s_cfg.printers[i].id;
+    if (w.printer != "*" && w.printer != id) continue;
+    if (!prnShown(s_prnHave[i] ? s_prn[i] : nullptr)) continue;
+    if (!w.printing) return true;
+    const PrnTrack* t = prnTrack(id);
+    if (t && t->jobMs && (t->job || millis() - t->jobMs < (uint32_t)w.idleMin * 60000u)) return true;
+  }
+  return false;
 }
 
 // Printing for real: not paused, preparing or changing filament.
@@ -1638,7 +1640,7 @@ const PageDef* prnPageDef(const String& id, bool shown) {
   int top = -1;
   for (const PageDef& pd : s_cfg.pages) {
     const bool own = pd.printer == id;
-    if (!own && (pd.when.kind != WHEN_PRINTER || pd.when.printer != id)) continue;
+    if (!own && (pd.when.kind != WHEN_PRINTER || (pd.when.printer != id && pd.when.printer != "*"))) continue;
     if (shown && pageIndexOf(pd.id) < 0) continue;
     int score = 0;
     bool hero = false;
@@ -1739,7 +1741,10 @@ void printerFollowTick() {
   for (PrnTrack& t : s_track) {
     if (!t.follow) continue;
     const String pid = prnPageId(t.id);
-    if (t.goMs && (pid.length() || now - t.goMs >= FOLLOW_GO_MS)) {
+    // Waits for its best page while that one is about to show (built late, or its condition just holds).
+    const PageDef* want = prnPageDef(t.id, false);
+    const bool ready = pid.length() && (!want || pid == want->id || !whenWanted(*want));
+    if (t.goMs && (ready || now - t.goMs >= FOLLOW_GO_MS)) {
       t.goMs = 0;
       if (pid.length() && pid != activePageId()) autoNavTo(pid);
     }

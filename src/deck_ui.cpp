@@ -574,10 +574,18 @@ void setColumns(int active) {
   portEXIT_CRITICAL(&s_mux);
 }
 
+// A "when" printer has power; "*" = any printer.
+bool whenPowered(const WhenDef& w) {
+  if (w.printer != "*") return printerPowered(w.printer);
+  for (const PrinterDef& d : s_cfg.printers)
+    if (printerPowered(d.id)) return true;
+  return false;
+}
+
 // Not built: a page shown with a printer that has no power (it would only hold RAM),
 // and with printers switched off a printer's own page, at least half printer tiles.
 bool pageUnbuilt(const PageDef& pd) {
-  if (pd.when.kind == WHEN_PRINTER && !printerPowered(pd.when.printer)) return true;
+  if (pd.when.kind == WHEN_PRINTER && !whenPowered(pd.when)) return true;
   if (advSettings.printers || !pd.printer.length()) return false;
   size_t n = 0;
   for (const TileDef& t : pd.tiles) n += t.type == TILE_PRINTER;
@@ -1195,18 +1203,30 @@ void updateHeaders() {
 // Pages are rebuilt only once nothing is in the user's hands.
 bool canRebuild() { return !touchIsDown() && !s_ed.root && !s_modalCard && !s_qp.open; }
 
-// The shown page stays by id, even when pages before it come or go.
+extern String s_autoFrom;
+
+// The shown page stays by id, even when pages before it come or go. buildPages takes the
+// conditions as they are, so whenSync never sees an "auto" page appear here: it slides now.
 void rebuildPages() {
   stopGestures();
-  s_keepPage = activePageId();
+  const String cur = activePageId();
+  std::vector<String> autoTo;
+  for (const PageDef& pd : s_cfg.pages)
+    if (pd.autoShow && pageIndexOf(pd.id) < 0) autoTo.push_back(pd.id);
+  s_keepPage = cur;
   destroyPages(true);
   buildPages();
   s_gen++;
   lv_obj_invalidate(lv_screen_active());
+  for (const String& id : autoTo) {
+    if (pageIndexOf(id) < 0) continue;
+    s_autoFrom = cur;
+    autoNavTo(id);
+    break;
+  }
 }
 
 int builtIndexOf(const PageDef& pd);
-extern String s_autoFrom;
 constexpr uint32_t PRN_BUILD_DELAY_MS = 2500;
 
 // Plugs power the printers; a page shown with a printer is built once it has power
@@ -1215,30 +1235,20 @@ constexpr uint32_t PRN_BUILD_DELAY_MS = 2500;
 // True when the pages were rebuilt.
 bool printerPages() {
   bool missing = false, off = false;
-  std::vector<String> autoTo;
   for (const PageDef& pd : s_cfg.pages) {
     if (pd.when.kind != WHEN_PRINTER) continue;
-    const bool on = printerPowered(pd.when.printer);
+    const bool on = whenPowered(pd.when);
     if (builtIndexOf(pd) >= 0) {
       off |= !on;
     } else if (on) {
       missing = true;
-      if (pd.autoShow) autoTo.push_back(pd.id);
     }
   }
   s_prnFree = off;
   if (!missing) s_prnBuildAt = 0;
   else if (!s_prnBuildAt) s_prnBuildAt = (millis() + (s_frameSync ? 0 : PRN_BUILD_DELAY_MS)) | 1;
   if (s_prnBuildAt && (s_frameSync || (int32_t)(millis() - s_prnBuildAt) >= 0)) {
-    const String cur = activePageId();
     rebuildPages();
-    // Its condition already holds: whenSync sees no change, so the "auto" slide starts here.
-    for (const String& id : autoTo) {
-      if (pageIndexOf(id) < 0) continue;
-      s_autoFrom = cur;
-      autoNavTo(id);
-      break;
-    }
     return true;
   }
   return false;
@@ -1250,7 +1260,7 @@ void printerFreeHidden() {
   if (!s_prnFree || !canRebuild() || compMode() != COMP_NONE || sh.owned) return;
   // Not while it is the page shown: whenSync leaves it first, back where "auto" came from.
   const PageDef* d = sh.active < s_count ? s_pages[sh.active].def : nullptr;
-  if (d && d->when.kind == WHEN_PRINTER && !printerPowered(d->when.printer)) return;
+  if (d && d->when.kind == WHEN_PRINTER && !whenPowered(d->when)) return;
   rebuildPages();
 }
 
