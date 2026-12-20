@@ -493,6 +493,30 @@
   /* Equal for equal conditions, whatever the order of their keys. */
   const whenKey = (w) => (w && typeof w === "object" ? JSON.stringify(w, Object.keys(w).sort()) : w || "");
   const onPrn = (x, id) => !!x.when && typeof x.when === "object" && x.when.printer === id;
+  /* Every "when" choice, for pages, tiles and the group bar. PC_WHEN ones need a PC or its
+   audio: printer tiles leave them out unless already set. "button" is for pages only. */
+  const WHEN_OPTS = [
+    ["", "Always"],
+    ["pc-on", "Only while the PC is on"],
+    ["pc-off", "Only while the PC is off"],
+    ["sound-on", "Only while the PC plays sound"],
+    ["sound-off", "Only while the PC is silent"],
+    ["music-on", "Only while music plays"],
+    ["music-off", "Only while no music plays"],
+    ["entity", "Only while an entity is in a state"],
+    ["printer", "Only while a printer is on or printing"],
+    ["button", "Only when a Go to page tile opens it"],
+  ];
+  const PC_WHEN = /^(pc|sound|music)-/;
+  const whenOpts = (cur, { page = false, noPc = false, printer = true } = {}) =>
+    WHEN_OPTS.filter(
+      ([v]) =>
+        v === cur ||
+        (v === "button" ? page : v === "printer" ? printer : !(noPc && PC_WHEN.test(v))),
+    );
+  /* A new condition of kind v: entity / printer pick the given ones. Undefined = Always. */
+  const newWhen = (v, ent, prn) =>
+    !v ? undefined : v === "entity" ? { entity: ent || "", state: "on" } : v === "printer" ? prnWhenNew(prn) : v;
   const prnWhenNew = (id) => ({ printer: id || ((deck.printers || [])[0] || {}).id || "", state: "printing", idle: 30 });
   /* A page can follow a condition too; "auto" slides to it when it appears. */
   function pageWhenField(p) {
@@ -500,35 +524,12 @@
       k = whenKind(w);
     let h =
       '<div class="grid-2"><div class="field"><label class="field-label">Page shown</label><select id="dkPWh">' +
-      [
-        ["", "Always"],
-        ["pc-on", "Only while the PC is on"],
-        ["pc-off", "Only while the PC is off"],
-        ["sound-on", "Only while the PC plays sound"],
-        ["sound-off", "Only while the PC is silent"],
-        ["music-on", "Only while music plays"],
-        ["music-off", "Only while no music plays"],
-        ["entity", "Only while an entity is in a state"],
-        ["printer", "Only while a printer is on or printing"],
-        ["button", "Only when a Go to page tile opens it"],
-      ]
+      whenOpts(k, { page: true })
         .map((o) => opt(o[0], o[1], k === o[0]))
         .join("") +
       "</select></div>";
     if (k === "printer") h += prnWhenHtml(w, "p");
-    if (k === "entity") {
-      const st = String(w.state || ""),
-        n = st[0] === "!";
-      h +=
-        '<div class="field"><label class="field-label">Entity and state</label><div class="dk-row"><input type="text" id="dkPWe" value="' +
-        esc(w.entity || "") +
-        '" placeholder="switch.pc_power" spellcheck="false"><select id="dkPWn" style="width:auto">' +
-        opt("", "is", !n) +
-        opt("!", "is not", n) +
-        '</select><input type="text" id="dkPWs" value="' +
-        esc(n ? st.slice(1) : st) +
-        '" placeholder="on" spellcheck="false" style="width:90px"></div></div>';
-    }
+    if (k === "entity") h += entWhenHtml(w, "p");
     h += "</div>";
     if (k === "button")
       h +=
@@ -2638,18 +2639,7 @@
       '<select data-wh="' +
       i +
       '">' +
-      [
-        ["", "Always"],
-        ["pc-on", "Only while the PC is on"],
-        ["pc-off", "Only while the PC is off"],
-        ["sound-on", "Only while the PC plays sound"],
-        ["sound-off", "Only while the PC is silent"],
-        ["music-on", "Only while music plays"],
-        ["music-off", "Only while no music plays"],
-        ["entity", "Only while an entity is in a state"],
-        ["printer", "Only while a printer is on or printing"],
-      ]
-        .filter((o) => t.type !== "printer" || !/^(pc|sound|music)-/.test(o[0]) || o[0] === k)
+      whenOpts(k, { noPc: t.type === "printer" })
         .map((o) => opt(o[0], o[1], k === o[0]))
         .join("") +
       "</select></div>";
@@ -3403,15 +3393,6 @@
   }
   /* The group bar: fields that set every selected tile at once. A value the tiles
    do not share shows as Auto with "Mixed" beside it. */
-  const SIMPLE_WHEN = [
-    ["", "Always"],
-    ["pc-on", "Only while the PC is on"],
-    ["pc-off", "Only while the PC is off"],
-    ["sound-on", "Only while the PC plays sound"],
-    ["sound-off", "Only while the PC is silent"],
-    ["music-on", "Only while music plays"],
-    ["music-off", "Only while no music plays"],
-  ];
   /* The frame the selected tiles make up exactly (the group bar edits its look), else null. */
   let gframe = null;
   /* Orientations where tiles ts (those shown) cannot share a frame: the deck hides it there. */
@@ -3449,12 +3430,10 @@
       w0 = ts[0].when,
       k0 = whenKind(w0),
       wsame = ts.every((t) => whenKey(t.when) === whenKey(w0)),
-      whens = SIMPLE_WHEN.filter(
-        (o) => !/^(pc|sound|music)-/.test(o[0]) || (wsame && o[0] === k0) || ts.some((t) => t.type !== "printer"),
-      );
-    whens.push(["entity", "Only while an entity is in a state"]);
-    if ((prnOn() && (deck.printers || []).length) || (wsame && k0 === "printer"))
-      whens.push(["printer", "Only while a printer is on or printing"]);
+      whens = whenOpts(wsame ? k0 : null, {
+        noPc: ts.every((t) => t.type === "printer"),
+        printer: prnOn() && (deck.printers || []).length > 0,
+      });
     let h =
       '<div class="dk-tile sel dk-gbar"><div class="dk-tmain"><b>' +
       ts.length +
@@ -4170,10 +4149,8 @@
           ents = new Set([...msel].map((t) => t.entity)),
           ent = ents.size === 1 && domainOf([...ents][0]) ? [...ents][0] : "";
         msel.forEach((t) => {
-          if (t.type === "printer" && /^(pc|sound|music)-/.test(v)) return;
-          if (v === "printer") t.when = prnWhenNew(prn);
-          else if (v === "entity") t.when = { entity: ent, state: "on" };
-          else if (v) t.when = v;
+          if (t.type === "printer" && PC_WHEN.test(v)) return;
+          if (v) t.when = newWhen(v, ent, prn);
           else delete t.when;
           const w = whenOf(t);
           if (w) pv[w.k] = !w.neg;
@@ -4364,9 +4341,7 @@
           const t = p.tiles[+x.dataset.wh],
             v = e.target.value;
           if (!v) delete t.when;
-          else if (v === "entity") t.when = { entity: domainOf(t.entity) ? t.entity : "", state: "on" };
-          else if (v === "printer") t.when = prnWhenNew(t.printer);
-          else t.when = v;
+          else t.when = newWhen(v, domainOf(t.entity) ? t.entity : "", t.printer);
           setDirty(true);
           renderPage();
         }),
@@ -5073,30 +5048,11 @@
       if (!v) {
         delete p.when;
         delete p.auto;
-      } else if (v === "entity") p.when = { entity: "", state: "on" };
-      else if (v === "printer") p.when = prnWhenNew(p.printerPage || (p.tiles.find((t) => t.type === "printer") || {}).printer);
-      else p.when = v;
+      } else p.when = newWhen(v, "", p.printerPage || (p.tiles.find((t) => t.type === "printer") || {}).printer);
       if (v === "button") delete p.auto;
       setDirty(true);
       renderPage();
     };
-    if ($("dkPWe")) {
-      $("dkPWe").oninput = (e) => {
-        p.when.entity = e.target.value.trim();
-        setDirty(true);
-      };
-      const pst = () => String(p.when.state || ""),
-        pneg = () => pst()[0] === "!";
-      $("dkPWn").onchange = (e) => {
-        const v = pneg() ? pst().slice(1) : pst();
-        p.when.state = (e.target.value === "!" ? "!" : "") + v;
-        setDirty(true);
-      };
-      $("dkPWs").oninput = (e) => {
-        p.when.state = (pneg() ? "!" : "") + e.target.value.trim();
-        setDirty(true);
-      };
-    }
     if ($("dkPAuto"))
       $("dkPAuto").onchange = (e) => {
         if (e.target.checked) p.auto = true;
