@@ -1291,6 +1291,11 @@
             return;
           }
           const add = printerPage(d, s);
+          if (deck.pages.length + add.length > MAX_PAGES)
+            return alert(
+              "The deck holds at most " + MAX_PAGES + " pages and " + (d.name || d.id) + " needs " + add.length +
+                (add.length > 1 ? " (with its AMS page)" : "") + ". Delete a page first.",
+            );
           deck.pages.push(...add);
           cur = pages().length - add.length;
           setDirty(true);
@@ -3312,7 +3317,11 @@
             render();
           }),
       );
+    const full = deck.pages.length >= MAX_PAGES;
+    $("dkAddPage").disabled = full;
+    $("dkAddPage").title = full ? "The deck holds at most " + MAX_PAGES + " pages" : "";
     $("dkAddPage").onclick = () => {
+      if (deck.pages.length >= MAX_PAGES) return;
       deck.pages.push({
         id: "p" + Date.now().toString(36),
         name: "New page",
@@ -4234,7 +4243,19 @@
       render();
     };
     $("dkPDel").onclick = () => {
-      if (!confirm('Delete the page "' + (p.name || p.id) + '"?')) return;
+      /* Go to page tiles that open it would keep a dead id: they do nothing instead. */
+      const links = [];
+      deck.pages.forEach((q) =>
+        q.tiles.forEach((t) => ["tap", "hold"].forEach((k) => t[k] && t[k].action === "page" && t[k].page === p.id && links.push([t, k]))),
+      );
+      if (
+        !confirm(
+          'Delete the page "' + (p.name || p.id) + '"?' +
+            (links.length ? "\n" + links.length + (links.length > 1 ? " tiles open" : " tile opens") + " it; they will do nothing." : ""),
+        )
+      )
+        return;
+      links.forEach(([t, k]) => (t[k] = { action: "none" }));
       deck.pages.splice(deck.pages.indexOf(p), 1);
       cur = 0;
       setDirty(true);
@@ -4296,6 +4317,8 @@
     el.querySelectorAll("[data-x]").forEach(
       (x) =>
         (x.onclick = () => {
+          const t = p.tiles[+x.dataset.x];
+          if (!confirm('Remove the tile "' + (t.label || t.id) + '"?')) return;
           p.tiles.splice(+x.dataset.x, 1);
           pruneFrames(p);
           sel = p.tiles.indexOf(picked);

@@ -1066,6 +1066,11 @@
   $("ipMode").addEventListener("change", () =>
     $("staticFields").classList.toggle("hidden", $("ipMode").value !== "static"),
   );
+  /* A typed rule picks its preset, or Custom. */
+  $("timezone").addEventListener("input", () => {
+    const v = $("timezone").value.trim();
+    setVal("timezonePreset", qa("#timezonePreset option").some((o) => o.value && o.value === v) ? v : "");
+  });
   $("timezonePreset").addEventListener("change", () => {
     if ($("timezonePreset").value) setVal("timezone", $("timezonePreset").value);
     markDirty();
@@ -1960,8 +1965,11 @@
     };
     $("wallShow_" + o).onclick = () =>
       wallAction(o, "walls/show?o=" + o + "&n=" + encodeURIComponent([...walls[o].selected][0]), false);
-    $("wallDelete_" + o).onclick = () =>
+    $("wallDelete_" + o).onclick = () => {
+      const n = walls[o].selected.size;
+      if (!confirm("Delete " + n + (n === 1 ? " picture?" : " pictures?"))) return;
       wallAction(o, "walls/delete?o=" + o + "&n=" + encodeURIComponent([...walls[o].selected].join(",")));
+    };
     $("wallAll_" + o).onclick = () => {
       if (confirm("Delete all " + (o === "l" ? "landscape" : "portrait") + " pictures?"))
         wallAction(o, "walls/delete?o=" + o + "&n=*");
