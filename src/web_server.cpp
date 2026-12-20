@@ -129,11 +129,6 @@ static void handlePortalCss() {
               "public, max-age=31536000, immutable", true);
 }
 
-static void handlePortalLayoutCss() {
-  streamAsset(WEB_PORTAL_LAYOUT_CSS, sizeof(WEB_PORTAL_LAYOUT_CSS), "text/css",
-              "public, max-age=31536000, immutable", true);
-}
-
 static void handlePortalJs() {
   streamAsset(WEB_PORTAL_JS, sizeof(WEB_PORTAL_JS), "application/javascript",
               "public, max-age=31536000, immutable", true);
@@ -3703,7 +3698,6 @@ void initWebServer() {
 
   server.on("/", HTTP_GET, handleRoot);
   server.on("/portal.css", HTTP_GET, handlePortalCss);
-  server.on("/portal-layout.css", HTTP_GET, handlePortalLayoutCss);
   server.on("/portal.js", HTTP_GET, handlePortalJs);
   server.on("/save/wifi", HTTP_POST, handleSaveWifiLegacy);
   server.on("/save/display", HTTP_POST, handleSaveDisplay);

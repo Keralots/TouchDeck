@@ -15,7 +15,6 @@ ASSETS = [  # (file in web/, C name)
     ("index.html", "WEB_INDEX_HTML"),
     ("login.html", "WEB_LOGIN_HTML"),
     ("portal.css", "WEB_PORTAL_CSS"),
-    ("portal-layout.css", "WEB_PORTAL_LAYOUT_CSS"),
     ("portal.js", "WEB_PORTAL_JS"),
     ("deck.js", "WEB_DECK_JS"),
 ]

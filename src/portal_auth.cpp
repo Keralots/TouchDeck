@@ -127,7 +127,7 @@ static bool signedIn() { return !pinIsSet() || requestSession() || basicOk(); }
 // those states share their URI with a POST that does, so they are GET only.
 static bool openRequest(HTTPMethod method, const String& uri) {
   static const char* const kGet[] = {
-    "/", "/portal.css", "/portal-layout.css", "/portal.js", "/deck.js", "/deck",
+    "/", "/portal.css", "/portal.js", "/deck.js", "/deck",
     "/generate_204", "/gen_204", "/connecttest.txt", "/hotspot-detect.html", "/canonical.html",
     "/api/status", "/api/ha/status", "/api/pc/status", "/api/printers", "/api/audio", "/api/deck/timer",
     "/api/deck/frame", "/api/deck/daily", "/api/deck/wallpaper", "/api/deck/icons", "/api/deck/brand",

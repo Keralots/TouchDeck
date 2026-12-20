@@ -186,7 +186,15 @@
     const row = document.querySelector(s);
     if (row) row.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
+  /* The deck rejects a page past screen.maxTiles on save, hidden tiles included: say so now. */
+  function tileRoom(q, n) {
+    const m = scr.maxTiles || 24;
+    if (q.tiles.length + n <= m) return true;
+    alert("A page holds at most " + m + " tiles and " + (q.name || q.id) + " has " + q.tiles.length + ".");
+    return false;
+  }
   function addTile(p, t) {
+    if (!tileRoom(p, 1)) return false;
     p.tiles.push(t);
     picked = t;
     showPicked = true;
@@ -2670,11 +2678,13 @@
   };
   const visible = () => ["deck", "printers", "ha"].includes(document.querySelector(".page.active")?.dataset.page);
 
-  /* Home Assistant */
+  /* Home Assistant. The status poll fills the address only until the user types in it. */
+  let haUrlTyped = false;
+  $("dkHaUrl").addEventListener("input", () => (haUrlTyped = true));
   async function haStatus() {
     try {
       const s = await api("/api/ha/status");
-      if (document.activeElement !== $("dkHaUrl")) $("dkHaUrl").value = s.url || "";
+      if (!haUrlTyped) $("dkHaUrl").value = s.url || "";
       $("dkHaToken").placeholder = s.has_token ? "saved - leave empty to keep" : "paste the token";
       const l = s.link;
       $("dkHaDot").className =
@@ -2699,6 +2709,7 @@
     b.set("token", $("dkHaToken").value.trim());
     try {
       await api("/api/ha/config", { method: "POST", body: b });
+      haUrlTyped = false;
       $("dkHaToken").value = "";
       haStatus();
     } catch (e) {
@@ -2709,6 +2720,7 @@
     if (!confirm("Remove the Home Assistant address and token from the device?")) return;
     try {
       await api("/api/ha/forget", { method: "POST" });
+      haUrlTyped = false;
       haStatus();
     } catch (e) {
       alert(e.message);
@@ -3966,7 +3978,7 @@
     if ($("dkMv"))
       $("dkMv").onclick = () => {
         const q = ps[+$("dkMvPg").value];
-        if (!q) return;
+        if (!q || !tileRoom(q, 1)) return;
         const t = p.tiles.splice(sel, 1)[0];
         Object.keys(t.pos || {}).forEach((o) => {
           delete t.pos[o].x;
@@ -4171,7 +4183,7 @@
       };
       const toPage = (copy) => {
         const q = ps[+$("dkGPg").value];
-        if (!q) return;
+        if (!q || !tileRoom(q, q === p && !copy ? 0 : msel.size)) return;
         gnote = groupTo(p, q, copy)
           ? ""
           : "They did not fit together on " + (q.name || q.id) + "; move them into place.";
@@ -4242,6 +4254,9 @@
       setDirty(true);
       render();
     };
+    /* The deck needs one page at least. */
+    $("dkPDel").disabled = deck.pages.length <= 1;
+    $("dkPDel").title = $("dkPDel").disabled ? "The deck needs at least one page" : "";
     $("dkPDel").onclick = () => {
       /* Go to page tiles that open it would keep a dead id: they do nothing instead. */
       const links = [];
