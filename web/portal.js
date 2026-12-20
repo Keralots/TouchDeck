@@ -99,7 +99,9 @@
       d = dirty || !!(x && x.dirty());
     $("saveBtnText").textContent = f.dataset.saveLabel || "Save settings";
     $("saveMeta").classList.toggle("clean", !d);
-    $("saveMeta").querySelector(".txt").textContent = d ? "Unsaved changes" : "All saved";
+    $("saveMeta").querySelector(".txt").textContent = !d
+      ? "All saved"
+      : (x && x.dirty() && x.note && x.note()) || "Unsaved changes";
   }
   window.snSaveBarUpdate = updateSaveBar;
   async function showPage(name) {
@@ -151,8 +153,11 @@
     showPage(document.querySelector(".nav-item.active").dataset.nav),
   );
 
+  /* formRev counts edits: a save clears dirty only if nothing changed while it was sent. */
+  let formRev = 0;
   function markDirty() {
     if (populating) return;
+    formRev++;
     dirty = true;
     updateSaveBar();
   }
@@ -1106,15 +1111,20 @@
         showToast("Settings saved", false);
         return true;
       }
+      const rev = formRev;
       const data = await getJson(f.dataset.endpoint, {
         method: "POST",
         body: new URLSearchParams(new FormData(f)),
       });
-      ledPreviewOn = false;
-      /* the save re-inits the LED, which drops the preview server-side */ dirty = false;
+      ledPreviewOn = false; // the save re-inits the LED, which drops the preview server-side
+      /* Edited while it was sent: keep those edits, no reload over them. */
+      const newer = formRev !== rev && !data.restarting;
+      dirty = newer;
       updateSaveBar();
-      showToast(data.message || "Settings saved", false);
-      if (data.restarting) {
+      showToast(newer ? "Saved; the newer changes are not saved yet" : data.message || "Settings saved", false);
+      if (newer) {
+        return true;
+      } else if (data.restarting) {
         $("saveBtnText").textContent = "Restarting...";
         setTimeout(() => location.reload(), 5000);
       } else {
@@ -1132,6 +1142,8 @@
   $("saveBtn").addEventListener("click", saveActive);
   $("revertBtn").addEventListener("click", async () => {
     const x = pageExtra();
+    const ask = x && x.revertAsk && x.revertAsk();
+    if (ask && !confirm(ask)) return;
     if (x) await x.revert();
     await loadConfig();
   });

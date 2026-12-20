@@ -6102,8 +6102,12 @@
   $("dkSave").onclick = saveDeck;
   /* The Printers page's save bar (portal.js) also stores the printer list and typed secrets. */
   window.snPageSave = window.snPageSave || {};
+  /* Pages, tiles and printers are one deck.json: this bar saves and reverts editor changes too. */
   window.snPageSave.printers = {
     dirty: () => dirty || typedSecrets().length > 0,
+    note: () => (dirty ? "Unsaved deck changes (printers, pages and tiles)" : "Unsaved changes"),
+    revertAsk: () =>
+      dirty ? "Revert also drops the unsaved changes on Pages & tiles. Revert?" : "",
     async save() {
       /* The device must know the printer before its serial and code apply. */
       const snap = secretSnap();
