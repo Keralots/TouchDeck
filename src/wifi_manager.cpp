@@ -274,7 +274,8 @@ void initWiFi() {
       if (WiFi.status() == WL_CONNECTED) break;
 
       Serial.println("WiFi attempt failed, retrying...");
-      WiFi.disconnect(true);
+      // Radio stays on: on the P4, off also shuts the SDMMC host the SD card uses.
+      WiFi.disconnect(false);
       splashStaStarted = false;
       for (int i = 0; i < 50; i++) {
         delay(20);
