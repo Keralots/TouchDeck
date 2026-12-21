@@ -247,17 +247,16 @@ function pageHtml(v) {
     return (
       '<div class="dk-tile' +
       (i === sel ? " sel" : "") +
-      '"><button type="button" class="dk-ic' +
-      (cp ? " mdi" : "") +
-      '" data-ic="' +
-      i +
-      '" title="' +
-      esc(t.icon === "none" ? "No icon" : cp ? t.icon || (en && en.icon) || "automatic" : "Choose an icon") +
-      '" style="background:' +
-      (t.color || COL[d] || "#7DB5FF") +
       '">' +
-      (cp ? String.fromCodePoint(cp) : esc((d || "?").slice(0, 2).toUpperCase())) +
-      '</button><div class="dk-tmain"><input type="text" data-l="' +
+      icBtn(
+        t,
+        i,
+        cp,
+        t.color || COL[d] || "#7DB5FF",
+        esc((d || "?").slice(0, 2).toUpperCase()),
+        t.icon === "none" ? "No icon" : cp ? t.icon || (en && en.icon) || "automatic" : "Choose an icon",
+      ) +
+      '<div class="dk-tmain"><input type="text" data-l="' +
       i +
       '" value="' +
       esc(t.label === "" ? " " : t.label || "") +

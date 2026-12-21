@@ -567,8 +567,19 @@
     dkcbi;
   line-height: 1;
 }
-.dk-head .btn[hidden] {
+.dk-ic.sc {
+  background: var(--card-2);
+}
+.dk-ic .dk-sc {
+  width: 26px;
+  height: 26px;
+}
+.dk-head .btn[hidden],
+.dk-ictabs[hidden] {
   display: none;
+}
+.dk-ictabs {
+  margin-top: 8px;
 }
 .dk-igrid {
   display: grid;
@@ -608,12 +619,6 @@
   width: 30px;
   height: 30px;
   margin: 0 2px;
-}
-.dk-oib .dk-sc {
-  width: 20px;
-  height: 20px;
-  margin-right: 6px;
-  vertical-align: -5px;
 }
 .dk-ibtn small {
   font: 10px var(--mono);

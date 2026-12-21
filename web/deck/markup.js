@@ -31,7 +31,7 @@ sec.innerHTML = `<div class="page-header"><h1 class="page-h1">Pages &amp; tiles<
 <div class="dk-row" style="margin-top:10px"><button type="button" class="btn btn-accent" id="dkBrNet" disabled>Install latest from GitHub</button><button type="button" class="btn" id="dkBrFile" disabled>Upload .js files</button><button type="button" class="btn" id="dkBrRemove" disabled>Remove</button><input type="file" id="dkBrInput" accept=".js" multiple hidden></div>
 <div class="dk-status"><span class="dk-dot" id="dkBrDot"></span><span id="dkBrState">checking...</span></div>
 <h3 class="card-title" style="margin-top:18px">Animated icons</h3>
-<p class="field-hint">Statecons: icons that play a change of state, such as a lock opening. Upload a statecons.pack file, then pick one in a tile's options, Appearance.</p>
+<p class="field-hint">Statecons: icons that play a change of state, such as a lock opening. Upload a statecons.pack file, then pick one with the round icon button of a tile.</p>
 <div class="dk-row" style="margin-top:10px"><button type="button" class="btn" id="dkScFile">Upload .pack file</button><input type="file" id="dkScInput" accept=".pack" hidden></div>
 <div class="dk-status"><span class="dk-dot" id="dkScDot"></span><span id="dkScState">checking...</span></div></div>`;
 const haSec = document.getElementById("haSection");
@@ -51,6 +51,7 @@ document.body.insertAdjacentHTML(
 <div class="dk-list" id="dkEnts"></div></div></div>
 <div class="dk-modal" id="dkIcPick"><div class="dk-sheet"><div class="dk-head">
 <div class="dk-row"><input type="text" id="dkIcQ" placeholder="Search icons, e.g. lamp, fan, thermometer" autocomplete="off" style="flex:1"><button type="button" class="btn" id="dkIcAuto">Automatic</button><button type="button" class="btn" id="dkIcNone">None</button><button type="button" class="btn" id="dkIcClose">Close</button></div>
+<div class="dk-row dk-ictabs" id="dkIcTabs"><button type="button" class="chip page-tab" data-ict="anim">Animated</button><button type="button" class="chip page-tab" data-ict="icon">Standard</button></div>
 <div class="dk-status"><span id="dkIcInfo">-</span></div></div>
 <div class="dk-igrid" id="dkIcGrid"></div></div></div>`,
 );

@@ -40,7 +40,8 @@ function scPic(id, state, off, on) {
   const c = cv.getContext("2d"),
     unit = new DOMMatrix().scale(PX / 24);
   for (const { name, masks } of ic.parts) {
-    const p = { pivot: [12, 12], fill: {}, ...ic.motion.parts[name] },
+    const p = { pivot: [12, 12], ...(ic.motion.parts || {})[name] },
+      fill = p.fill || {},
       q = {
         ...{ x: 0, y: 0, sx: 1, sy: 1, r: 0, h: 0, k: 0, a: 1, c: 0 },
         ...((p.pose || {})[ic.motion.states[state]] || {}),
@@ -50,8 +51,8 @@ function scPic(id, state, off, on) {
       [o, x, y, w, h] = masks[lv];
     done[name] = own;
     if (!w || !h || q.a <= 0) continue;
-    const from = p.fill.from || "off",
-      to = p.fill.to || "accent",
+    const from = fill.from || "off",
+      to = fill.to || "accent",
       tone = q.c >= 0.5 ? to : from,
       cut = tone === "ink" || tone === "surface",
       rgb = scRgb({ off, accent: on, white: "#ffffff" }[tone] || (cut ? "#000000" : tone));
@@ -86,30 +87,16 @@ const scImg = (id, state, on, off) => {
   return u ? '<img class="dk-sc" alt="" src="' + u + '">' : "";
 };
 /* A tile's animated icon in its on colours, "" without one (or without the pack). */
-const scTile = (t) => (t.anim ? scImg(t.anim, 1, t.onIconColor || t.color || autoCol(t), t.iconColor) : "");
-/* Charts draw their icon beside the name: no room for an animated one. */
-const scField = (t, i) =>
-  iconOptional(t)
-    ? ""
-    : '<div class="field">' +
-      lbl(
-        "Animated icon",
-        "Takes the place of the tile's icon and plays each change of state, such as a lock opening. On a button without an entity it plays once per tap. Off parts use Off icon colour, the rest On icon colour. Upload the icons in the Icons card.",
-      ) +
-      '<div class="dk-row"><button type="button" class="btn dk-oib" data-an="' +
-      i +
-      '">' +
-      (t.anim ? scTile(t) + esc(scTitle(t.anim)) : "None") +
-      "</button>" +
-      (t.anim ? '<button type="button" class="btn" data-ana="' + i + '">None</button>' : "") +
-      "</div></div>";
+const scOn = (t) => t.onIconColor || t.color || (t.type === "agent" ? "#B388FF" : autoCol(t));
+/* Charts and metrics draw their icon beside the name: no room for an animated one. */
+const scTile = (t) => (t.anim && !iconOptional(t) ? scImg(t.anim, 1, scOn(t), t.iconColor) : "");
 function renderScons() {
   const t = pages()[cur].tiles[icFor],
     q = $("dkIcQ").value.trim().toLowerCase(),
     ids = Object.keys(scPack.icons).filter((id) => (id + " " + scTitle(id)).toLowerCase().includes(q)),
-    on = t.onIconColor || t.color || autoCol(t);
+    on = scOn(t);
   $("dkIcInfo").textContent =
-    (t.anim ? "Chosen: " + scTitle(t.anim) : "No animated icon") +
+    (t.anim ? "Chosen: " + scTitle(t.anim) : "Not animated") +
     " - " +
     ids.length +
     " match" +

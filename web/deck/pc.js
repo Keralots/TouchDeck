@@ -91,17 +91,9 @@ function metricRow(t, i) {
   return (
     '<div class="dk-tile' +
     (i === sel ? " sel" : "") +
-    '"><button type="button" class="dk-ic' +
-    (cp ? " mdi" : "") +
-    '" data-ic="' +
-    i +
-    '" title="' +
-    esc(cp ? t.icon : "Choose an icon") +
-    '" style="background:' +
-    col +
     '">' +
-    (cp ? String.fromCodePoint(cp) : "PC") +
-    '</button><div class="dk-tmain"><input type="text" data-l="' +
+    icBtn(t, i, cp, col, "PC", cp ? t.icon : "Choose an icon") +
+    '<div class="dk-tmain"><input type="text" data-l="' +
     i +
     '" value="' +
     esc(t.label || "") +
@@ -185,17 +177,9 @@ function pcVolRow(t, i) {
   return (
     '<div class="dk-tile' +
     (i === sel ? " sel" : "") +
-    '"><button type="button" class="dk-ic' +
-    (cp ? " mdi" : "") +
-    '" data-ic="' +
-    i +
-    '" title="' +
-    esc(t.icon || "Choose an icon") +
-    '" style="background:' +
-    (t.color || "#7DB5FF") +
     '">' +
-    (cp ? String.fromCodePoint(cp) : "PC") +
-    '</button><div class="dk-tmain"><input type="text" data-l="' +
+    icBtn(t, i, cp, t.color || "#7DB5FF", "PC", t.icon || "Choose an icon") +
+    '<div class="dk-tmain"><input type="text" data-l="' +
     i +
     '" value="' +
     esc(t.label || "") +

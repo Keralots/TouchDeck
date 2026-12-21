@@ -156,17 +156,9 @@ function agentRow(t, i) {
   return (
     '<div class="dk-tile' +
     (i === sel ? " sel" : "") +
-    '"><button type="button" class="dk-ic' +
-    (cp ? " mdi" : "") +
-    '" data-ic="' +
-    i +
-    '" title="' +
-    esc(t.icon || "automatic: follows the conversation") +
-    '" style="background:' +
-    (t.color || "#B388FF") +
     '">' +
-    (cp ? String.fromCodePoint(cp) : "AI") +
-    '</button><div class="dk-tmain"><input type="text" data-l="' +
+    icBtn(t, i, cp, t.color || "#B388FF", "AI", t.icon || "automatic: follows the conversation") +
+    '<div class="dk-tmain"><input type="text" data-l="' +
     i +
     '" value="' +
     esc(t.label === "" ? " " : t.label || "") +

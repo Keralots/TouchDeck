@@ -55,6 +55,23 @@ const tileCp = (t) =>
 // PC metrics and chart sensors show an icon only when one is picked, never the entity's.
 const iconOptional = (t) =>
   t.type === "metric" || (t.type === "sensor" && t.style === "chart" && !(t.rows || []).length);
+/* The round button of a tile's row: shows the icon the deck draws, opens the picker. */
+function icBtn(t, i, cp, bg, text, title) {
+  const sc = t.icon === "none" ? "" : scTile(t);
+  return (
+    '<button type="button" class="dk-ic' +
+    (sc ? " sc" : cp ? " mdi" : "") +
+    '" data-ic="' +
+    i +
+    '" title="' +
+    esc(sc ? scTitle(t.anim) + " (animated)" : title) +
+    '"' +
+    (sc ? "" : ' style="background:' + bg + '"') +
+    ">" +
+    (sc || (cp ? String.fromCodePoint(cp) : text)) +
+    "</button>"
+  );
+}
 /* Names or icons arrived: draw again, but not under somebody's typing or dragging. */
 function lateRender() {
   if (!deck) return;
@@ -644,6 +661,9 @@ $("dkBrRemove").onclick = async () => {
 };
 
 function renderIcons() {
+  $("dkIcTabs")
+    .querySelectorAll("[data-ict]")
+    .forEach((b) => b.classList.toggle("on", b.dataset.ict === icKey));
   if (icKey === "anim") return renderScons();
   const t = pages()[cur].tiles[icFor];
   const q = $("dkIcQ").value.trim().toLowerCase().replace(/^mdi:/, "");
@@ -678,37 +698,54 @@ function renderIcons() {
           esc(n) +
           "</small></button>",
       )
-      .join("") || '<p class="dk-empty">Nothing matches.</p>';
+      .join("") ||
+    '<p class="dk-empty">' + (all.length ? "Nothing matches." : "Install the icon font first (Icons card).") + "</p>";
   $("dkIcGrid")
     .querySelectorAll("[data-n]")
     .forEach((b) => (b.onclick = () => setIcon(b.dataset.n.startsWith("phu:") ? b.dataset.n : "mdi:" + b.dataset.n)));
 }
 function setIcon(v) {
   const t = pages()[cur].tiles[icFor];
-  if (v) t[icKey] = v;
-  else delete t[icKey];
-  if (icKey !== "onIcon" && v && v !== "none" && t.iconStyle === "text") delete t.iconStyle;
-  if (icKey === "anim" && v && t.icon === "none") delete t.icon;
+  // An animated icon hides the tile's own, so the last pick of either kind wins.
+  const key = icKey === "anim" && (!v || v === "none") ? "icon" : icKey;
+  if (key === "icon") delete t.anim;
+  if (v) t[key] = v;
+  else delete t[key];
+  if (key !== "onIcon" && v && v !== "none" && t.iconStyle === "text") delete t.iconStyle;
+  if (key === "anim" && t.icon === "none") delete t.icon;
   setDirty(true);
   $("dkIcPick").classList.remove("show");
   renderPage();
 }
 function openIcons(i, key) {
-  if (key === "anim" ? !scPack : !mdi && !cbi) {
-    alert(key === "anim" ? "Upload the animated icons first (Icons card)." : "Install the icon font first (Icons card above).");
+  const t = pages()[cur].tiles[i],
+    opt = iconOptional(t),
+    font = mdi || cbi,
+    two = !key && !opt && !!scPack;
+  if (!font && !two) {
+    alert("Install the icon font first (Icons card above).");
     return;
   }
   icFor = i;
-  icKey = key || "icon";
-  const opt = iconOptional(pages()[cur].tiles[i]);
-  $("dkIcAuto").textContent = icKey === "onIcon" ? "Same" : icKey === "anim" ? "None" : opt ? "No icon" : "Automatic";
-  $("dkIcNone").hidden = icKey !== "icon" || opt;
+  icKey = key || (two && (t.anim || !font) ? "anim" : "icon");
+  $("dkIcTabs").hidden = !two;
+  $("dkIcAuto").textContent = key ? "Same" : opt ? "No icon" : "Automatic";
+  $("dkIcNone").hidden = !!key || opt;
   $("dkIcQ").value = "";
   $("dkIcPick").classList.add("show");
   renderIcons();
   $("dkIcQ").focus();
 }
 $("dkIcQ").oninput = renderIcons;
+$("dkIcTabs")
+  .querySelectorAll("[data-ict]")
+  .forEach(
+    (b) =>
+      (b.onclick = () => {
+        icKey = b.dataset.ict;
+        renderIcons();
+      }),
+  );
 $("dkIcAuto").onclick = () => setIcon("");
 $("dkIcNone").onclick = () => setIcon("none");
 $("dkIcClose").onclick = () => $("dkIcPick").classList.remove("show");

@@ -443,14 +443,6 @@ function bindTileOptions(v) {
         edited();
       }),
   );
-  el.querySelectorAll("[data-an]").forEach((x) => (x.onclick = () => openIcons(+x.dataset.an, "anim")));
-  el.querySelectorAll("[data-ana]").forEach(
-    (x) =>
-      (x.onclick = () => {
-        delete p.tiles[+x.dataset.ana].anim;
-        edited();
-      }),
-  );
   el.querySelectorAll("[data-li]").forEach(
     (x) =>
       (x.onclick = () => {
