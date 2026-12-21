@@ -1083,6 +1083,7 @@ void runAction(TileRt& r, const TileAction& a) {
   const String& entity = r.def->entity;
   const String domain = entityDomain(entity);
   const bool haUp = haLink() == HA_CONNECTED;
+  if (!entity.length() && a.kind != ACT_TOGGLE && a.kind != ACT_NOTHING) animPulse(r);
   switch (a.kind) {
     case ACT_TOGGLE: {
       if (!entity.length()) {

@@ -94,7 +94,7 @@ const scField = (t, i) =>
     : '<div class="field">' +
       lbl(
         "Animated icon",
-        "Takes the place of the tile's icon and plays each change of state, such as a lock opening. Off parts use Off icon colour, the rest On icon colour. Upload the icons in the Icons card.",
+        "Takes the place of the tile's icon and plays each change of state, such as a lock opening. On a button without an entity it plays once per tap. Off parts use Off icon colour, the rest On icon colour. Upload the icons in the Icons card.",
       ) +
       '<div class="dk-row"><button type="button" class="btn dk-oib" data-an="' +
       i +

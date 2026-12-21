@@ -680,6 +680,7 @@ void animCreate(TileRt& r);
 void animFit(TileRt& r, int px);
 // seen: the tile had a state before; the first one is shown without a transition.
 void animSetActive(TileRt& r, bool active, bool seen = true);
+void animPulse(TileRt& r);  // there and back once, for a button without a state
 void animColors(TileRt& r, const IconLook& look);
 bool animHaActive(const TileRt& r, const HaEntity& e, bool control);
 void animFree(AnimRt* a);

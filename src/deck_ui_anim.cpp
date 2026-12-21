@@ -9,6 +9,7 @@ namespace deckui {
 using namespace deck;
 
 constexpr uint32_t ANIM_OFF_RGB = 0x97A4B8;  // the Statecons "off" grey
+constexpr uint32_t ANIM_PULSE_HOLD_MS = 700;  // a button's icon stays in its active pose this long
 constexpr uint32_t ANIM_QUIET_MS = 1500;     // states applied this soon after a build do not animate
 
 struct AnimRt {
@@ -22,6 +23,8 @@ struct AnimRt {
   uint32_t offRgb, onRgb;
   lv_opa_t opa;
   uint32_t lastMs;
+  bool pulse;           // a button without a state: goes back by itself
+  uint32_t pulseEndMs;  // 0 = the way in still plays
   uint32_t bornMs;
 };
 
@@ -154,6 +157,13 @@ void animSetActive(TileRt& r, bool active, bool seen) {
   markPageStale(r.page);
 }
 
+void animPulse(TileRt& r) {
+  if (!r.anim) return;
+  r.anim->pulse = true;
+  r.anim->pulseEndMs = 0;
+  animSetActive(r, true);
+}
+
 void animFree(AnimRt* a) {
   if (!a) return;
   if (a->buf) lv_image_cache_drop(&a->dsc);
@@ -171,6 +181,10 @@ void animTick() {
     AnimRt* a = r.anim;
     if (!a) continue;
     if (!inView(r)) {
+      if (a->pulse) {
+        a->pulse = false;
+        animSetActive(r, false);
+      }
       // Left while moving: the page's swipe image must show the rest pose.
       if (!a->asleep && sconsMoving(a->player)) {
         sconsSettle(a->player);
@@ -185,6 +199,13 @@ void animTick() {
     if (!showing) {  // under a card or a dark screen: holds its frame
       a->lastMs = 0;
       continue;
+    }
+    if (a->pulse && !sconsPlaying(a->player)) {
+      if (!a->pulseEndMs) a->pulseEndMs = (now + ANIM_PULSE_HOLD_MS) | 1;
+      if ((int32_t)(now - a->pulseEndMs) >= 0) {
+        a->pulse = false;
+        animSetActive(r, false);
+      }
     }
     // Loops run for hours: 30 fps costs a third of 60 (measured on the 7B).
     if (!s_animDue && !sconsPlaying(a->player)) continue;
