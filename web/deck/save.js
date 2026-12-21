@@ -1,0 +1,159 @@
+/* The Sleep card's "After waking show" list (portal.js). */
+const pagesSync = () =>
+  window.snPagesSync &&
+  window.snPagesSync(
+    deck.pages.filter((p) => p.type !== "metrics").map((p, i) => ({ id: p.id || "page" + (i + 1), name: p.name })),
+  );
+
+/* save; the Printers page saves the same deck from its save bar */
+async function saveDeck() {
+  const rev = deckRev,
+    body = JSON.stringify(deck);
+  try {
+    await api("/api/deck", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body,
+    });
+    notePrnSaved(JSON.parse(body).printers);
+    if (rev === deckRev) setDirty(false);
+    pagesSync();
+    return true;
+  } catch (e) {
+    alert("Not saved: " + e.message);
+    return false;
+  }
+}
+/* Typed serial and code of LAN printers; empty fields keep what is stored. */
+const typedSecrets = () =>
+  (deck && deck.printers ? deck.printers : []).filter((d) => {
+    const v = prnSec.get(d);
+    return d.source !== "ha" && v && (v.s || v.c);
+  });
+/* Taken before the deck is sent, so each secret goes to the id that deck holds. */
+const secretSnap = () =>
+  typedSecrets().map((d) => {
+    const v = prnSec.get(d);
+    return { d: d, id: d.id, s: v.s || "", c: v.c || "" };
+  });
+async function storeSecrets(list) {
+  for (const x of list) {
+    const q = new URLSearchParams();
+    q.set("id", x.id);
+    q.set("serial", x.s);
+    q.set("code", x.c);
+    await api("/api/printers/secret", { method: "POST", body: q });
+    const v = prnSec.get(x.d); /* retyped while it was sent: keep the newer one */
+    if (v && (v.s || "") === x.s && (v.c || "") === x.c) prnSec.delete(x.d);
+  }
+  if (list.length) {
+    renderPrinters();
+    printersStatus();
+  }
+}
+$("dkSave").onclick = saveDeck;
+/* The Printers page's save bar (portal.js) also stores the printer list and typed secrets. */
+window.snPageSave = window.snPageSave || {};
+/* Pages, tiles and printers are one deck.json: this bar saves and reverts editor changes too. */
+window.snPageSave.printers = {
+  dirty: () => dirty || typedSecrets().length > 0,
+  note: () => (dirty ? "Unsaved deck changes (printers, pages and tiles)" : "Unsaved changes"),
+  revertAsk: () =>
+    dirty ? "Revert also drops the unsaved changes on Pages & tiles. Revert?" : "",
+  async save() {
+    /* The device must know the printer before its serial and code apply. */
+    const snap = secretSnap();
+    if (dirty && !(await saveDeck())) return false;
+    try {
+      await storeSecrets(snap);
+      return true;
+    } catch (e) {
+      alert("Serial and code not saved: " + e.message);
+      return false;
+    }
+  },
+  async revert() {
+    if (dirty) await loadDeck();
+    else
+      (deck && deck.printers ? deck.printers : []).forEach((d) => prnSec.delete(d));
+    renderPrinters();
+    if (window.snSaveBarUpdate) window.snSaveBarUpdate();
+  },
+};
+window.addEventListener("beforeunload", (e) => {
+  if (dirty || typedSecrets().length) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+function useDeck(r) {
+  deck = r.deck;
+  deck.pages = deck.pages.filter((p) => p.type !== "metrics");
+  /* Up to 1.7.0 "printer" on a page was its printer and a condition at once; read as deck_config.cpp does. */
+  deck.pages.forEach((p) => {
+    if (p.printer) {
+      p.printerPage = p.printerPage || p.printer;
+      if (!p.when) {
+        p.when = { printer: p.printer, state: "on" };
+        delete p.auto;
+      }
+    }
+    delete p.printer;
+  });
+  headerOn = r.header !== false;
+  notePrnSaved(deck.printers);
+}
+/* Revert on the Printers page: the deck as stored, so unsaved editor changes go too. */
+async function loadDeck() {
+  try {
+    useDeck(await api("/api/deck"));
+  } catch (e) {
+    alert("Not reloaded: " + e.message);
+    return;
+  }
+  sel = more = -1;
+  moreFrame = null;
+  msel.clear();
+  cur = Math.max(0, Math.min(cur, pages().length - 1));
+  setDirty(false);
+  render();
+  pagesSync();
+}
+
+$("dkPrnAdd").onclick = () => {
+  deck.printers = deck.printers || [];
+  let n = deck.printers.length + 1;
+  while (deck.printers.some((d) => d.id === "printer" + n)) n++;
+  deck.printers.push({ id: "printer" + n, name: "Printer " + n, ip: "" });
+  setDirty(true);
+  renderPrinters();
+  const ip = document.querySelector('[data-pr="' + (deck.printers.length - 1) + '"][data-prk="ip"]');
+  if (ip) ip.focus();
+};
+(async function init() {
+  const host = document.getElementById("prnListHost");
+  if (host) host.appendChild($("dkPrnCard"));
+  haStatus();
+  printersStatus();
+  setInterval(() => {
+    if (visible()) {
+      haStatus();
+      printersStatus();
+    }
+  }, 3000);
+  /* The pages first: the deck sends one file at a time, and the icon fonts are 1-2 MB each. */
+  try {
+    const [r] = await Promise.all([api("/api/deck"), loadPc()]);
+    ori = ori || "landscape";
+    useDeck(r);
+    render();
+    pagesSync();
+  } catch (e) {
+    $("dkPage").innerHTML = '<p class="dk-empty">' + esc(e.message) + "</p>";
+  }
+  try {
+    await loadEnts();
+  } catch (e) {}
+  icRefresh();
+  brRefresh();
+})();

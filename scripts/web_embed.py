@@ -4,6 +4,8 @@ Runs before every build (extra_scripts = pre:...), or standalone:
   python scripts/web_embed.py
 In the HTML pages, {{v:<file>}} becomes a short hash of that file, so the
 immutable-cached portal.css / portal.js URLs change whenever the file does.
+deck.js is built from the parts in web/deck/ (DECK_PARTS, in this order),
+wrapped in one function so they share its scope.
 """
 
 import gzip
@@ -19,8 +21,40 @@ ASSETS = [  # (file in web/, C name)
     ("deck.js", "WEB_DECK_JS"),
 ]
 
+# Order matters: the parts run top to bottom as one script.
+DECK_PARTS = [
+    "markup.js",
+    "state.js",
+    "pc.js",
+    "when.js",
+    "look.js",
+    "printers.js",
+    "tile-rows.js",
+    "tile-options.js",
+    "tile-extras.js",
+    "core.js",
+    "ha.js",
+    "grid.js",
+    "page-tabs.js",
+    "group.js",
+    "editor.js",
+    "entity-picker.js",
+    "icons.js",
+    "save.js",
+]
+
+
+def deck_js(root):
+    parts = []
+    for name in DECK_PARTS:
+        with open(os.path.join(root, "web", "deck", name), "rb") as f:
+            parts.append(f.read().replace(b"\r\n", b"\n"))
+    return b'(function () {\n"use strict";\n' + b"".join(parts) + b"})();\n"
+
 
 def read(root, name):
+    if name == "deck.js":
+        return deck_js(root)
     with open(os.path.join(root, "web", name), "rb") as f:
         return f.read().replace(b"\r\n", b"\n")  # same bytes whatever the checkout's line endings
 
@@ -68,4 +102,6 @@ try:
     Import("env")  # noqa: F821 - SCons
 except NameError:
     env = None
-main(env.subst("$PROJECT_DIR") if env else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Imported (debug/portal/serve.py uses deck_js): build nothing.
+if env or __name__ == "__main__":
+    main(env.subst("$PROJECT_DIR") if env else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
