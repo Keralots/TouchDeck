@@ -10,6 +10,8 @@ using namespace deck;
 
 constexpr uint32_t ANIM_OFF_RGB = 0x97A4B8;  // the Statecons "off" grey
 constexpr uint32_t ANIM_PULSE_HOLD_MS = 700;  // a button's icon stays in its active pose this long
+constexpr uint32_t ANIM_VALUE_MS = 30000;     // a reading animates its icon at most this often
+constexpr float ANIM_VALUE_STEP = 0.095f;     // and only for a change of 0.1 or more
 constexpr uint32_t ANIM_QUIET_MS = 1500;     // states applied this soon after a build do not animate
 
 struct AnimRt {
@@ -26,6 +28,9 @@ struct AnimRt {
   bool pulse;           // a button without a state: goes back by itself
   uint32_t pulseEndMs;  // 0 = the way in still plays
   uint32_t bornMs;
+  bool settled;         // ANIM_QUIET_MS are over
+  float value;          // sensors: the reading last taken, NAN = none
+  uint32_t valueMs;     // when one last played, 0 = never
 };
 
 static uint32_t rgbOf(lv_color_t c) { return lv_color_to_u32(c) & 0xFFFFFF; }
@@ -71,7 +76,12 @@ void animCreate(TileRt& r) {
   pickColors(r, look, a->offRgb, a->onRgb);
   a->opa = look.opa;
   a->bornMs = millis();
+  a->value = NAN;
   a->img = lv_image_create(r.chip);
+  if (!a->img) {
+    animFree(a);
+    return;
+  }
   lv_obj_remove_flag(a->img, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
   lv_obj_set_style_image_opa(a->img, a->opa, 0);
   r.anim = a;
@@ -135,8 +145,9 @@ bool animHaActive(const TileRt& r, const HaEntity& e, bool control) {
   const String domain = entityDomain(entity);
   const Wish* w = control ? findWish(entity) : nullptr;
   if (w) {
+    if (w->on.active && domain == "lock") return sconsStateActive(ha, domain, w->on.value ? "locked" : "unlocked", "");
     int want = -1;
-    if (w->on.active) want = (w->on.value != 0) != (domain == "lock");  // a lock's "on" is locked
+    if (w->on.active) want = w->on.value != 0;
     else if (w->level.active && levelControlsOn(domain)) want = w->level.value > 0;
     // Turning a thermostat on does not say it heats; its hvac_action will.
     if (want == 0 || (want == 1 && !sconsReadsAttr(ha, domain))) return want == 1;
@@ -149,7 +160,7 @@ void animSetActive(TileRt& r, bool active, bool seen) {
   if (!a || a->active == active) return;
   a->active = active;
   // A fresh page takes its states without a show; a hidden one has nobody watching.
-  const bool animate = seen && millis() - a->bornMs > ANIM_QUIET_MS && tilesShowing() && inView(r);
+  const bool animate = seen && a->settled && tilesShowing() && inView(r);
   sconsSetActive(a->player, active, animate);
   a->lastMs = 0;
   if (animate && sconsPlaying(a->player)) return;
@@ -158,10 +169,22 @@ void animSetActive(TileRt& r, bool active, bool seen) {
 }
 
 void animPulse(TileRt& r) {
-  if (!r.anim) return;
+  if (!r.anim || r.on) return;  // on already: a PC mute or a conversation holds it
   r.anim->pulse = true;
   r.anim->pulseEndMs = 0;
   animSetActive(r, true);
+}
+
+void animValue(TileRt& r, float value) {
+  AnimRt* a = r.anim;
+  if (!a || fabsf(value - a->value) < ANIM_VALUE_STEP) return;
+  const bool first = isnan(a->value);
+  a->value = value;
+  const uint32_t now = millis();
+  if (first || !a->settled || !tilesShowing() || !inView(r)) return;
+  if (a->valueMs && now - a->valueMs < ANIM_VALUE_MS) return;
+  a->valueMs = now | 1;
+  animPulse(r);
 }
 
 void animFree(AnimRt* a) {
@@ -180,10 +203,11 @@ void animTick() {
   for (TileRt& r : s_tiles) {
     AnimRt* a = r.anim;
     if (!a) continue;
+    if (!a->settled) a->settled = millis() - a->bornMs > ANIM_QUIET_MS;
     if (!inView(r)) {
       if (a->pulse) {
         a->pulse = false;
-        animSetActive(r, false);
+        animSetActive(r, r.on);
       }
       // Left while moving: the page's swipe image must show the rest pose.
       if (!a->asleep && sconsMoving(a->player)) {
@@ -204,7 +228,7 @@ void animTick() {
       if (!a->pulseEndMs) a->pulseEndMs = (now + ANIM_PULSE_HOLD_MS) | 1;
       if ((int32_t)(now - a->pulseEndMs) >= 0) {
         a->pulse = false;
-        animSetActive(r, false);
+        animSetActive(r, r.on);  // a state may have come meanwhile
       }
     }
     // Loops run for hours: 30 fps costs a third of 60 (measured on the 7B).

@@ -8,6 +8,7 @@
 namespace deck {
 
 const char* sconsPath();
+constexpr size_t SCONS_MAX_BYTES = 2 * 1024 * 1024;  // held in PSRAM; LittleFS keeps the old pack during an upload
 struct SconsPack;
 // Reads and checks a pack into PSRAM, next to the one in use; null and err when it is bad.
 SconsPack* sconsRead(const char* path, String& err);

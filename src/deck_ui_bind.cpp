@@ -615,7 +615,9 @@ void applyHaToTile(TileRt& r, bool force) {
   if (control) r.on = on;
   if (d.type == TILE_TOGGLE) setTileOn(r, on, &e);
   if (d.type == TILE_SLIDER && seen && wasOn != on) fxLevelOn(r, on);
-  if (r.anim) animSetActive(r, animHaActive(r, e, control), seen);
+  float reading = 0;
+  if (r.anim && d.type == TILE_SENSOR && e.known && haNumericState(e.state, reading)) animValue(r, reading);
+  else if (r.anim) animSetActive(r, animHaActive(r, e, control), seen);
   else if (r.icon) r.iconCp = showIcon(r.icon, d, &e, on, r.iconPx, r.iconCp);
   if (d.lightIcon && d.type != TILE_TOGGLE) tileIconColor(r, &e);
   lv_obj_set_style_opa(r.obj, avail ? LV_OPA_COVER : LV_OPA_50, 0);

@@ -2636,6 +2636,14 @@ static const char* const SCONS_UPLOAD = "/statecons.pack.up";
 static File sconsUpload;
 static String sconsError;
 static bool sconsUploaded = false;  // a whole "pack" part arrived in this request
+static size_t sconsBytes = 0;
+
+static void sconsUploadCleanup() {
+  if (sconsUpload) sconsUpload.close();
+  LittleFS.remove(SCONS_UPLOAD);
+  sconsError = "";
+  sconsUploaded = false;
+}
 
 // GET /api/deck/statecons -> {"loaded", "count", "size", "version", "renders", "renderAvgUs",
 // "renderMaxUs", "icons": [{"id", "title"}]}. Render numbers count since the last call.
@@ -2682,6 +2690,7 @@ static void handleSconsUpload() {
       return;
     }
     sconsError = "";
+    sconsBytes = 0;
     if (!deck::deckFsReady()) {
       sconsError = "file system not available";
       return;
@@ -2691,10 +2700,11 @@ static void handleSconsUpload() {
     if (!sconsUpload) sconsError = "cannot create the file";
   } else if (up.status == UPLOAD_FILE_WRITE) {
     esp_task_wdt_reset();
-    if (sconsUpload && sconsUpload.write(up.buf, up.currentSize) != up.currentSize) {
-      sconsError = "flash full";
-      sconsUpload.close();
-    }
+    if (!sconsUpload) return;
+    sconsBytes += up.currentSize;
+    if (sconsBytes > deck::SCONS_MAX_BYTES) sconsError = "pack too large (max 2 MB)";
+    else if (sconsUpload.write(up.buf, up.currentSize) != up.currentSize) sconsError = "flash full";
+    if (sconsError.length()) sconsUpload.close();
   } else if (up.status == UPLOAD_FILE_END) {
     if (sconsUpload) {
       sconsUpload.close();
@@ -2702,10 +2712,7 @@ static void handleSconsUpload() {
     }
   } else if (up.status == UPLOAD_FILE_ABORTED) {
     // The finish handler does not run for an aborted request.
-    if (sconsUpload) sconsUpload.close();
-    LittleFS.remove(SCONS_UPLOAD);
-    sconsError = "";
-    sconsUploaded = false;
+    sconsUploadCleanup();
   }
 }
 
@@ -3804,6 +3811,7 @@ void handleWebServer() {
     wallError = "";
   }
   if (brandParts) brandUploadCleanup();
+  if (sconsUploaded || sconsUpload) sconsUploadCleanup();
   // A failed update shows its error for a moment, then the previous screen.
   if (otaFailedAt && millis() - otaFailedAt > 4000) {
     otaFailedAt = 0;

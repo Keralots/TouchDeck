@@ -103,6 +103,21 @@ struct Step {
   Ease ease;
 };
 
+struct Key {
+  float time;
+  Pose pose;
+};
+struct Track {
+  uint8_t part;
+  int32_t start, ms;
+  Ease ease;
+  Vec<Key> keys;
+};
+struct Seq {
+  Vec<Track> tracks;
+  int32_t duration = 0;
+};
+
 struct Icon {
   String id;
   String title;
@@ -110,6 +125,7 @@ struct Icon {
   Vec<Part> parts;
   Vec<Step> to[2];  // steps played when entering state 0 / state 1
   Vec<Step> loop;   // while in state 1
+  Seq cycle;        // the loop's tracks, shared by the players
 };
 
 }  // namespace
@@ -129,21 +145,6 @@ namespace {
 SconsPack* s_pack = nullptr;
 
 // --- Engine (lib/engine.js) ---------------------------------------------------------
-struct Key {
-  float time;
-  Pose pose;
-};
-struct Track {
-  uint8_t part;
-  int32_t start, ms;
-  Ease ease;
-  Vec<Key> keys;
-};
-struct Seq {
-  Vec<Track> tracks;
-  int32_t duration = 0;
-};
-
 float smooth(float t) { return t * t * (3 - 2 * t); }
 
 float curve(Ease e, float t) {
@@ -198,7 +199,8 @@ void frames(const Preset& pr, const Pose& from, Pose to, float symmetry, Vec<Key
 }
 
 // target: the state being entered. loop: start every part from its rest pose there.
-void sequence(const Icon& ic, const Vec<Step>& steps, int target, bool loop, const Pose* current, Seq& seq) {
+void sequence(const Vec<Preset>& presets, const Icon& ic, const Vec<Step>& steps, int target, bool loop,
+              const Pose* current, Seq& seq) {
   seq.tracks.clear();
   seq.duration = 0;
   for (const Step& s : steps) {
@@ -210,7 +212,7 @@ void sequence(const Icon& ic, const Vec<Step>& steps, int target, bool loop, con
       t.start = s.at + n * s.stagger;
       t.ms = s.ms;
       t.ease = s.ease;
-      frames(s_pack->presets[s.preset], loop ? p.rest[1] : current[pi], p.rest[target], p.symmetry, t.keys);
+      frames(presets[s.preset], loop ? p.rest[1] : current[pi], p.rest[target], p.symmetry, t.keys);
       seq.duration = std::max(seq.duration, t.start + t.ms);
       seq.tracks.push_back(std::move(t));
     }
@@ -413,9 +415,12 @@ bool parseIcon(const char* id, JsonObjectConst src, const SconsPack& pk, const u
     ic.parts.push_back(p);
   }
   JsonVariantConst loop = m["loop"][ic.ha.active];
-  return parseSteps(m["transitions"][ic.ha.rest], parts, pk.presets, false, ic.to[0], err) &&
-         parseSteps(m["transitions"][ic.ha.active], parts, pk.presets, false, ic.to[1], err) &&
-         (loop.isNull() || parseSteps(loop, parts, pk.presets, true, ic.loop, err));
+  if (!parseSteps(m["transitions"][ic.ha.rest], parts, pk.presets, false, ic.to[0], err) ||
+      !parseSteps(m["transitions"][ic.ha.active], parts, pk.presets, false, ic.to[1], err) ||
+      (!loop.isNull() && !parseSteps(loop, parts, pk.presets, true, ic.loop, err)))
+    return false;
+  if (!ic.loop.empty()) sequence(pk.presets, ic, ic.loop, 1, true, nullptr, ic.cycle);
+  return true;
 }
 
 // pk.file and pk.size are set; fills the rest.
@@ -626,7 +631,6 @@ struct SconsPlayer {
   Seq play;
   int32_t time;
   int direction;
-  Seq cycle;
   int64_t clock;
 };
 
@@ -643,7 +647,7 @@ SconsPack* sconsRead(const char* path, String& err) {
   if (!deckFsReady() || !LittleFS.exists(path)) { err = "no Statecons pack on the device"; return nullptr; }
   File f = LittleFS.open(path, "r");
   const size_t size = f ? f.size() : 0;
-  if (!size || size > 4 * 1024 * 1024) { err = "pack missing or too large"; return nullptr; }
+  if (!size || size > SCONS_MAX_BYTES) { err = "pack missing or too large"; return nullptr; }
   void* mem = heap_caps_malloc(sizeof(SconsPack), MALLOC_CAP_SPIRAM);
   if (!mem) { err = "no memory for the pack"; return nullptr; }
   SconsPack* pk = new (mem) SconsPack();
@@ -696,12 +700,6 @@ SconsPlayer* sconsCreate(const String& id, bool active) {
   p->ic = ic;
   p->active = active ? 1 : 0;
   for (size_t i = 0; i < ic->parts.size(); i++) p->pose[i] = ic->parts[i].rest[p->active];
-  try {
-    if (!ic->loop.empty()) sequence(*ic, ic->loop, 1, true, p->pose, p->cycle);
-  } catch (const std::bad_alloc&) {
-    sconsFree(p);
-    return nullptr;
-  }
   return p;
 }
 
@@ -715,6 +713,7 @@ const SconsHa& sconsHa(const SconsPlayer* p) { return p->ic->ha; }
 
 static void rest(SconsPlayer* p) {
   p->playing = false;
+  p->play.tracks = {};
   p->clock = 0;
   for (size_t i = 0; i < p->ic->parts.size(); i++) p->pose[i] = p->ic->parts[i].rest[p->active];
 }
@@ -730,7 +729,7 @@ void sconsSetActive(SconsPlayer* p, bool active, bool animate) {
   // A second change during travel retraces the path from this frame.
   if (p->playing) { p->direction = -p->direction; return; }
   try {
-    sequence(*p->ic, p->ic->to[p->active], p->active, false, p->pose, p->play);
+    sequence(s_pack->presets, *p->ic, p->ic->to[p->active], p->active, false, p->pose, p->play);
   } catch (const std::bad_alloc&) {
     rest(p);
     return;
@@ -748,18 +747,18 @@ bool sconsAdvance(SconsPlayer* p, uint32_t ms) {
       const bool rewind = p->direction < 0;
       const int64_t clock = p->clock;
       rest(p);
-      if (rewind && p->active && !p->cycle.tracks.empty()) {
+      if (rewind && p->active && !p->ic->cycle.tracks.empty()) {
         p->clock = clock;
-        sample(p->cycle, clock, true, p->pose);
+        sample(p->ic->cycle, clock, true, p->pose);
       }
     } else {
       sample(p->play, p->time, false, p->pose);
     }
     return true;
   }
-  if (p->active && !p->cycle.tracks.empty()) {
+  if (p->active && !p->ic->cycle.tracks.empty()) {
     p->clock += ms;
-    sample(p->cycle, p->clock, true, p->pose);
+    sample(p->ic->cycle, p->clock, true, p->pose);
     return true;
   }
   return false;
@@ -768,7 +767,7 @@ bool sconsAdvance(SconsPlayer* p, uint32_t ms) {
 bool sconsPlaying(const SconsPlayer* p) { return p && p->playing; }
 
 bool sconsMoving(const SconsPlayer* p) {
-  return p && (p->playing || (p->active && !p->cycle.tracks.empty()));
+  return p && (p->playing || (p->active && !p->ic->cycle.tracks.empty()));
 }
 
 static uint32_t s_renders = 0, s_renderMaxUs = 0;
