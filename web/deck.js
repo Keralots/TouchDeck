@@ -62,7 +62,7 @@
 .dk-pset{display:grid;grid-template-columns:minmax(0,760px) minmax(0,1fr);gap:0 24px;align-items:start}
 .dk-split{display:grid;grid-template-columns:minmax(0,760px) minmax(0,1fr);gap:24px;align-items:start;margin-top:12px}
 .dk-left{position:sticky;top:calc(var(--topbar-h) + 12px)}.dk-left .dk-grid{margin-top:0;max-width:760px}}
-@media(max-width:560px){.dk-tile{grid-template-columns:36px minmax(0,1fr)}.dk-tact{grid-column:1/-1}.dk-save{margin:18px -16px -18px;padding:12px 16px}}
+@media(max-width:560px){.dk-tile{grid-template-columns:36px minmax(0,1fr)}.dk-tact{grid-column:1/-1}.dk-gbar{grid-template-columns:minmax(0,1fr)}.dk-gbar .dk-tact{justify-content:flex-start}.dk-save{margin:18px -16px -18px;padding:12px 16px}}
 `;
   const st = document.createElement("style");
   st.textContent = CSS;
@@ -3443,8 +3443,32 @@
       (ts.length === 1 ? " tile" : " tiles") +
       ' selected</b><div class="dk-tsub">' +
       (gnote ? '<span class="dk-warn" style="margin:0">' + esc(gnote) + "</span>" : "Changes here apply to all of them.") +
-      '</div></div><div class="dk-tact"><button type="button" class="btn" id="dkGClr">Clear</button></div><div class="dk-more">';
-    if (ts.length > 1)
+      '</div></div><div class="dk-tact">';
+    /* One section open at a time; gtab stays across renders. */
+    const tabs = [["style", "Style"]];
+    if (ts.length > 1 || gframe) tabs.push(["frame", "Frame"]);
+    tabs.push(["show", "Show"]);
+    if (ps.length > 1) tabs.push(["page", "Move / copy"]);
+    if (!tabs.some((x) => x[0] === gtab)) gtab = "";
+    h +=
+      tabs
+        .map(
+          (x) =>
+            '<button type="button" class="btn' +
+            (gtab === x[0] ? " on" : "") +
+            '" data-gt="' +
+            x[0] +
+            '" aria-expanded="' +
+            (gtab === x[0]) +
+            '">' +
+            x[1] +
+            "</button>",
+        )
+        .join("") +
+      '<button type="button" class="btn btn-danger" id="dkGDel">Delete</button><button type="button" class="btn" id="dkGClr">Deselect</button></div>';
+    if (!gtab) return h + "</div>";
+    h += '<div class="dk-more">';
+    if (gtab === "frame" && ts.length > 1)
       h +=
         '<div class="field wide"><label class="check-row standalone"><input type="checkbox" id="dkGFrame"' +
         (gframe ? " checked" : "") +
@@ -3459,7 +3483,8 @@
         "</span></span></label></div>";
     /* With a frame, Background and Opacity are the frame's: its tiles have none of their own. */
     const [bo, bk] = gframe ? [gframe, "f"] : [f, "m"];
-    h += grp(
+    if (gtab === "style")
+      h += grp(
       "Colours",
       colRow(
         bo,
@@ -3494,7 +3519,7 @@
             })),
       true,
     );
-    if (gframe)
+    if (gtab === "frame" && gframe)
       h += grp(
         "Dividers",
         '<div class="field">' +
@@ -3541,7 +3566,7 @@
               )
             : ""),
       );
-    if (gframe)
+    if (gtab === "frame" && gframe)
       h += grp(
         "Outline",
         '<div class="field">' +
@@ -3564,7 +3589,8 @@
               )
             : ""),
       );
-    h += grp(
+    if (gtab === "show")
+      h += grp(
       "Visibility",
       '<div class="field">' +
         lbl(
@@ -3578,7 +3604,7 @@
         (wsame && k0 === "printer" ? prnWhenHtml(w0, "g") : "") +
         (wsame && k0 === "entity" ? entWhenHtml(w0, "g") : ""),
     );
-    if (ps.length > 1)
+    if (gtab === "page")
       h += grp(
         "Page",
         '<div class="field wide">' +
@@ -3591,11 +3617,7 @@
           '</select><button type="button" class="btn" id="dkGMv">Move</button><button type="button" class="btn" id="dkGCp">Copy</button></div></div>',
         true,
       );
-    h +=
-      '<div class="field wide"><div class="dk-row"><button type="button" class="btn btn-danger" id="dkGDel">Remove ' +
-      (ts.length === 1 ? "tile" : ts.length + " tiles") +
-      "</button></div></div></div></div>";
-    return h;
+    return h + "</div></div>";
   }
   /* Move or copy the selected tiles to page q, keeping their arrangement in each
    orientation where it fits there; where it does not they lose their cells and flow. */
@@ -3705,6 +3727,8 @@
   });
   /* Shown once in the group bar after a move or copy that could not keep the arrangement. */
   let gnote = "";
+  /* The open section of the group bar: style, frame, show, page or "" (none). */
+  let gtab = "";
   /* Page settings fold away; a new page opens them so it can be named. */
   let psetOpen = false;
   function pageSummary(p, c, r, land) {
@@ -4130,6 +4154,13 @@
         msel.clear();
         renderPage();
       };
+      el.querySelectorAll("[data-gt]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            gtab = gtab === b.dataset.gt ? "" : b.dataset.gt;
+            renderPage();
+          }),
+      );
       if ($("dkGFrame"))
         $("dkGFrame").onchange = (e) => {
           if (e.target.checked) {
@@ -4181,6 +4212,7 @@
           renderPage();
         };
       /* A newly hidden tile would drop out of the selection: the preview switches to show it. */
+      if ($("dkGWhen"))
       $("dkGWhen").onchange = (e) => {
         const v = e.target.value,
           ids = new Set([...msel].filter((t) => t.type === "printer").map((t) => t.printer)),
