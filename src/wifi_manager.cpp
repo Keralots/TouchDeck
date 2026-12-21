@@ -66,18 +66,20 @@ static void stopAP() {
   }
 }
 
+String deviceMacName() {
+  char buf[32];
+  snprintf(buf, sizeof(buf), "%s%04X", WIFI_AP_PREFIX, (unsigned)(ESP.getEfuseMac() & 0xFFFF));
+  return String(buf);
+}
+
 static void startAP() {
   MDNS.end();  // tear down any responder bound to the now-dead STA interface
 
-  // Build SSID from MAC
-  uint32_t mac = (uint32_t)(ESP.getEfuseMac() & 0xFFFF);
-  char ssidBuf[32];
-  snprintf(ssidBuf, sizeof(ssidBuf), "%s%04X", WIFI_AP_PREFIX, mac);
-  apSSID = ssidBuf;
+  apSSID = deviceMacName();
 
   // Use AP+STA so we can probe STA while serving the config portal
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(ssidBuf, WIFI_AP_PASSWORD);
+  WiFi.softAP(apSSID.c_str(), WIFI_AP_PASSWORD);
 
   // Captive portal: redirect all DNS to our IP
   if (!dnsServer) {
@@ -90,7 +92,7 @@ static void startAP() {
   lastStaProbe = millis();
   staProbing = false;
 
-  Serial.printf("AP started: %s (IP: %s)\n", ssidBuf,
+  Serial.printf("AP started: %s (IP: %s)\n", apSSID.c_str(),
                 WiFi.softAPIP().toString().c_str());
   setScreenState(SCREEN_AP_MODE);
 }

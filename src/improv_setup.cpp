@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "settings.h"
+#include "wifi_manager.h"
 
 static ImprovWiFi improvSerial(&Serial);
 static bool improvInited = false;
@@ -22,13 +23,6 @@ static ImprovTypes::ChipFamily detectChipFamily() {
 #else
   return ImprovTypes::ChipFamily::CF_ESP32;
 #endif
-}
-
-static String buildDeviceName() {
-  uint32_t mac = (uint32_t)(ESP.getEfuseMac() & 0xFFFF);
-  char buf[32];
-  snprintf(buf, sizeof(buf), "%s-%04X", PRODUCT_NAME, mac);
-  return String(buf);
 }
 
 static void onImprovError(ImprovTypes::Error err) {
@@ -61,7 +55,7 @@ static bool improvCustomConnect(const char *ssid, const char *password) {
 void improvSetupBegin(uint32_t windowMs) {
   if (improvInited) return;
 
-  String deviceName = buildDeviceName();
+  String deviceName = deviceMacName();
   improvSerial.setDeviceInfo(
       detectChipFamily(),
       PRODUCT_NAME,

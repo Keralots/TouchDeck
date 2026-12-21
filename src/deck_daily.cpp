@@ -164,7 +164,8 @@ bool fetchApi(std::vector<Pick>& picks) {
     setError("Spotlight sent an unexpected reply");
     return false;
   }
-  for (JsonVariant item : doc["batchrsp"]["items"].as<JsonArray>()) {
+  JsonArray items = doc["batchrsp"]["items"];
+  for (JsonVariant item : items) {
     // Each item is a JSON document stored as a string.
     JsonDocument ad(psramJson());
     if (deserializeJson(ad, item["item"].as<const char*>())) continue;

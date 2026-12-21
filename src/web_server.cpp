@@ -156,6 +156,7 @@ static long clampedArg(const char* name, long current, long minValue, long maxVa
 }
 
 static void formatMinuteOfDay(uint16_t minute, char* out, size_t outSize) {
+  minute %= 1440;
   snprintf(out, outSize, "%02u:%02u", minute / 60, minute % 60);
 }
 
@@ -1250,7 +1251,7 @@ static void handleConfigImport() {
     }
   }
   MqttSettings nextMqtt;
-  if (root.containsKey("mqtt")) {
+  if (!root["mqtt"].isNull()) {
     JsonObjectConst mqtt = root["mqtt"].as<JsonObjectConst>();
     const char* host = nullptr;
     const char* user = nullptr;

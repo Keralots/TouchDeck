@@ -329,7 +329,7 @@ static int glyphTop(const lv_font_t* f, uint32_t cp) {
 
 // The temperature in the clock font (digits only): sign, degree and unit drawn beside it.
 static int bigTemp(const Ink& k, float v, const lv_font_t* f, int x, int y, bool unit, bool measure) {
-  char num[8];
+  char num[12];
   const long r = lroundf(v);
   snprintf(num, sizeof(num), "%ld", labs(r));
   const bool clock = f == &deck_font_clock_56 || f == &deck_font_clock_72;

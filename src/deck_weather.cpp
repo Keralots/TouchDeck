@@ -337,7 +337,7 @@ void task(void*) {
   memcpy(j.entity, s_entity, sizeof(j.entity));
   portEXIT_CRITICAL(&s_mux);
   WeatherData w = {};
-  char err[96] = "";
+  char err[128] = "";  // s_error keeps the first 95 chars
   const bool ok = j.entity[0] ? fetchHa(j, w, err, sizeof(err)) : fetchOpenMeteo(j, w, err, sizeof(err));
   w.valid = true;
   w.fetchedMs = millis();

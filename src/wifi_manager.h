@@ -13,6 +13,8 @@ void configureClock();
 String mdnsHostname();
 bool isAPMode();
 String getAPSSID();
+// "TouchDeck-XXXX" from the MAC: the setup AP and the Improv device name.
+String deviceMacName();
 uint32_t wifiDisconnectCount();
 uint8_t  wifiLastDisconnectReason();
 

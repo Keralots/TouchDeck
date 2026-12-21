@@ -448,7 +448,7 @@ bool pcMetricsHandle() {
     if (packetSize > (int)sizeof(buffer) - 1) {
       Serial.printf("pc_metrics: packet %d bytes exceeds buffer %d, discarding\n",
                     packetSize, (int)sizeof(buffer));
-      udp.flush();
+      udp.clear();
       continue;
     }
     int len = udp.read(buffer, sizeof(buffer) - 1);
