@@ -327,8 +327,8 @@ function lookOn(t, i) {
       "On icon colour",
       t.iconStyle === "plain" || t.iconStyle === "large"
         ? t.onTextColor || "#221602"
-        : t.iconColor || t.color || autoCol(t),
-      "The icon while the tile is on. Auto keeps Off icon colour in a circle; without a circle the icon takes On text colour." +
+        : (t.anim ? "" : t.iconColor) || t.color || autoCol(t),
+      "The icon while the tile is on. Auto keeps Off icon colour in a circle (an animated icon takes Accent colour); without a circle the icon takes On text colour." +
         LIGHT_HINT(t),
       { extra: lightBtn(t, i) },
     );
@@ -377,7 +377,7 @@ function iconFields(t, i) {
     '<div class="field">' +
     lbl(
       "Icon style",
-      "Without a circle the icon fills its place. No icon leaves its corner empty." +
+      "The round button left of the tile's name picks the icon. Without a circle the icon fills its place. No icon leaves its corner empty." +
         (textOk
           ? " Name only, centred puts the name in the middle of the tile, as large as it fits, with the state under it."
           : "") +
@@ -394,7 +394,7 @@ function iconFields(t, i) {
     opt("noicon", "No icon", t.icon === "none" && t.iconStyle !== "text") +
     (textOk || t.iconStyle === "text" ? opt("text", "Name only, centred", t.iconStyle === "text") : "") +
     "</select></div>";
-  if (t.type === "toggle") {
+  if (t.type === "toggle" && !scTile(t)) {
     const cp = iconCp(t.onIcon);
     h +=
       '<div class="field">' +

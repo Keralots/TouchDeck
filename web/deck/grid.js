@@ -161,18 +161,22 @@ const rgba = (h, a) => "rgba(" + [1, 3, 5].map((n) => parseInt(h.substr(n, 2), 1
 function gchip(t, col, cp) {
   if (t.icon === "none") return "";
   const plain = t.iconStyle === "plain" || t.iconStyle === "large",
-    ic = t.iconColor || col;
+    ic = t.iconColor || col,
+    sc = scTile(t);
   return (
     '<span class="dk-chip' +
     (plain ? " pl" : "") +
     '" style="color:' +
     ic +
     (plain ? "" : ";background:" + rgba(ic, 0.18)) +
-    '"><i' +
-    (cp ? "" : ' class="tx"') +
-    ">" +
-    (cp ? String.fromCodePoint(cp) : esc((domainOf(t.entity) || "?").slice(0, 2).toUpperCase())) +
-    "</i></span>"
+    '">' +
+    (sc ||
+      "<i" +
+        (cp ? "" : ' class="tx"') +
+        ">" +
+        (cp ? String.fromCodePoint(cp) : esc((domainOf(t.entity) || "?").slice(0, 2).toUpperCase())) +
+        "</i>") +
+    "</span>"
   );
 }
 function gtile(t, k, a) {

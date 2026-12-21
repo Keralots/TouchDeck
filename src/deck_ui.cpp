@@ -63,11 +63,17 @@ void setPalette(uint8_t theme) {
 
 // An icon in its round chip: on Daylight a light tint of the accent behind a
 // darker accent, since pale accents (amber, yellow) vanish on white.
+// An icon in this accent on its chip: darker on Daylight's light chips.
+lv_color_t iconInk(uint32_t accent) {
+  const lv_color_t a = lv_color_hex(accent);
+  return s_theme == THEME_DAYLIGHT ? lv_color_mix(a, lv_color_black(), 165) : a;
+}
+
 void styleIconChip(lv_obj_t* chip, uint32_t accent) {
   const lv_color_t a = lv_color_hex(accent);
   const bool day = s_theme == THEME_DAYLIGHT;
   lv_obj_set_style_bg_color(chip, day ? lv_color_mix(a, lv_color_white(), 60) : lv_color_hex(C_CHIP), 0);
-  lv_obj_set_style_text_color(chip, day ? lv_color_mix(a, lv_color_black(), 165) : a, 0);
+  lv_obj_set_style_text_color(chip, iconInk(accent), 0);
 }
 
 lv_display_t* s_disp = nullptr;
@@ -724,6 +730,7 @@ void destroyPages(bool keepGlass = false) {
     sparkFree(r.spark);
     vizFree(r.vz);
     wxFree(r.wx);
+    animFree(r.anim);
     clockFxFree(r.cfx);
     prnFxFree(r.pfx);
   }
@@ -1720,6 +1727,11 @@ bool deckBegin(uint8_t rotation) {
   lv_obj_set_scrollbar_mode(scr, LV_SCROLLBAR_MODE_OFF);
 
   if (!iconsLoad(iconsPath(), err)) Serial.printf("Deck: icons: %s\n", err.c_str());
+  LittleFS.remove(String(sconsPath()) + ".up");  // an upload cut off by a power loss
+  if (LittleFS.exists(sconsPath())) {
+    if (SconsPack* pack = sconsRead(sconsPath(), err)) sconsUse(pack);
+    else Serial.printf("Deck: Statecons: %s\n", err.c_str());
+  }
   if (wallOnSd() && !brandLoad(err)) Serial.printf("Deck: brand icons: %s\n", err.c_str());
   {
     Preferences prefs;
@@ -1753,6 +1765,9 @@ namespace deckui {
 bool s_animDue = false, s_animPainted = false, s_animFastDue = false;
 uint32_t s_animMs = 0;
 int64_t s_animAtUs = 0, s_animFastAtUs = 0;
+static bool s_animClocked = false;     // the panel times animClockTick
+static int64_t s_animDrawnUs = 0;      // last frame drawn for the animation clock
+constexpr int64_t ANIM_DRIVE_US = 60000;  // longer than two 30 fps steps apart
 
 // animDue every second refresh, animFastDue every refresh, timed for the
 // refresh the frame reaches the glass on, so steps match what the eye sees.
@@ -1761,6 +1776,7 @@ void animClockTick() {
   s_animDue = s_animFastDue = false;
   int64_t period = 0;
   const int64_t at = panelAnimTargetUs(esp_timer_get_time(), &period);
+  s_animClocked = at != 0;
   if (!at) {
     // Steps on a fixed grid, so loop jitter does not stretch the frame period.
     static uint32_t grid = 0;
@@ -1923,6 +1939,7 @@ void deckTick() {
     heroTick();
     vizTick();
     wxTick();
+    animTick();
     liveTick();
     clockFxTick();
     agentTileSync();
@@ -1930,12 +1947,29 @@ void deckTick() {
     encoderAnimTick();
 #endif
   }
-  // Draw the animation frame now, not at LVGL's next refresh.
-  if (s_animPainted) {
+  // Draw the animation frame now, not at LVGL's next refresh. While such frames come,
+  // LVGL's own animations ride in them: its tick has another phase, and a second frame
+  // per refresh halves the frame rate of both.
+  bool drive = false;
+  if (!systemScreen) {
+    const int64_t now = esp_timer_get_time();
+    if (s_animPainted) s_animDrawnUs = now;
+    drive = s_animClocked && s_animDrawnUs && now - s_animDrawnUs < ANIM_DRIVE_US;
+  }
+  // Between 30 fps steps only when LVGL has something to move or draw (an invalid area
+  // resumes its refresh timer).
+  const auto lvWants = [] {
+    return lv_anim_count_running() || !lv_timer_get_paused(lv_display_get_refr_timer(s_disp));
+  };
+  if (s_animPainted || (drive && s_animFastDue && lvWants())) {
+    if (s_animPainted) s_animDrewPass = s_animDue;
     s_animPainted = false;
     panelLvShowAt(s_animFastAtUs);
     lv_refr_now(nullptr);
-    s_animDrewPass = s_animDue;
+  }
+  if (drive) {
+    lv_timer_reset(lv_anim_get_timer());
+    lv_timer_reset(lv_display_get_refr_timer(s_disp));
   }
   syncSwipeZones();
   lap(PP_ANIM);
@@ -2271,6 +2305,31 @@ bool deckInstallIcons(const char* uploaded, String& err) {
   s_gen++;
   lv_obj_invalidate(lv_screen_active());
   return ok && !err.length();
+}
+
+bool deckInstallScons(const char* uploaded, String& err) {
+  SconsPack* pack = nullptr;
+  if (!s_disp) err = "display not running";
+  else if (s_ed.root) err = "finish editing the page on the device first";
+  else pack = sconsRead(uploaded, err);
+  // Renamed over the old pack: a failure leaves that one, on flash and on screen.
+  if (pack && !LittleFS.rename(uploaded, sconsPath())) {
+    err = "could not store the pack";
+    sconsDrop(pack);
+    pack = nullptr;
+  }
+  if (!pack) {
+    LittleFS.remove(uploaded);
+    return false;
+  }
+  // Tile players point into the pack in use.
+  stopGestures();
+  destroyPages(true);
+  sconsUse(pack);
+  buildPages();
+  s_gen++;
+  lv_obj_invalidate(lv_screen_active());
+  return true;
 }
 
 void deckReleaseIcons() {

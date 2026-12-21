@@ -67,7 +67,10 @@ bool iconOff(const TileRt& r) { return r.def->icon == "none"; }
 void fitChip(TileRt& r, int size, int px = 0) {
   lv_obj_set_size(r.chip, size, size);
   if (!px) px = r.def->iconPlain ? (size >= 28 ? 28 : size >= 20 ? 20 : 16) : size >= 28 ? 20 : 16;
-  if (px != r.iconPx) {
+  if (r.anim) {  // no glyph: each size would take one of the few font slots
+    r.iconPx = px;
+    animFit(r, px);
+  } else if (px != r.iconPx) {
     r.iconPx = px;
     HaEntity e;
     const bool known = r.def->entity.length() && haGetEntity(r.def->entity, e);
@@ -284,7 +287,9 @@ static bool fitButtonBare(TileRt& r, int cw, int ch) {
     return false;
   const int room = LV_MIN(cw, ch);
   int size, px;
-  if (d.iconPlain) {  // the glyph is the icon
+  if (d.iconPlain && r.anim) {  // an image, not a font slot: any size
+    px = size = LV_MIN(room, ANIM_MAX_PX) & ~1;
+  } else if (d.iconPlain) {  // the glyph is the icon
     px = room >= LARGE_ICON ? LARGE_ICON : room >= 28 ? 28 : room >= 20 ? 20 : 16;
     size = px;
   } else {  // a circle with the glyph at two thirds, as the 30 px chip has

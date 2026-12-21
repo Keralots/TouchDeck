@@ -458,6 +458,9 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.onIcon = (const char*)(tv["onIcon"] | "");
         t.lightIcon = tv["lightIcon"] | false;
       }
+      if (t.type == TILE_ACTION || t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_SENSOR ||
+          t.type == TILE_COVER || t.type == TILE_AGENT)
+        t.anim = (const char*)(tv["anim"] | "");
       t.hasColor = parseColor(tv["color"] | (const char*)nullptr, t.color);
       t.hasTextColor = parseColor(tv["textColor"] | (const char*)nullptr, t.textColor);
       t.hasChartColor = parseColor(tv["chartColor"] | (const char*)nullptr, t.chartColor);

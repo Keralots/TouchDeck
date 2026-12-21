@@ -32,6 +32,7 @@
 #include "deck_mqtt.h"
 #include "deck_weather.h"
 #include "deck_icons.h"
+#include "deck_statecons.h"
 #include "deck_art.h"
 #include "deck_wall.h"
 #include "deck_panel.h"
@@ -2630,6 +2631,105 @@ static void handleIconsFinish() {
   handleIconsStatus();
 }
 
+// --- Statecons pack (animated icons on LittleFS) -------------------------------
+static const char* const SCONS_UPLOAD = "/statecons.pack.up";
+static File sconsUpload;
+static String sconsError;
+static bool sconsUploaded = false;  // a whole "pack" part arrived in this request
+static size_t sconsBytes = 0;
+
+static void sconsUploadCleanup() {
+  if (sconsUpload) sconsUpload.close();
+  LittleFS.remove(SCONS_UPLOAD);
+  sconsError = "";
+  sconsUploaded = false;
+}
+
+// GET /api/deck/statecons -> {"loaded", "count", "size", "version", "renders", "renderAvgUs",
+// "renderMaxUs", "icons": [{"id", "title"}]}. Render numbers count since the last call.
+static void handleSconsStatus() {
+  JsonDocument doc;
+  doc["loaded"] = deck::sconsCount() > 0;
+  doc["count"] = deck::sconsCount();
+  doc["size"] = deck::sconsFileSize();
+  doc["version"] = String(deck::sconsVersion(), HEX);
+  uint32_t renders, avgUs, maxUs;
+  deck::sconsStats(renders, avgUs, maxUs);
+  doc["renders"] = renders;
+  doc["renderAvgUs"] = avgUs;
+  doc["renderMaxUs"] = maxUs;
+  JsonArray icons = doc["icons"].to<JsonArray>();
+  String id, title;
+  for (size_t i = 0; deck::sconsInfo(i, id, title); i++) {
+    JsonObject o = icons.add<JsonObject>();
+    o["id"] = id;
+    o["title"] = title;
+  }
+  sendJson(doc);
+}
+
+// GET /statecons.pack - the pack in use, for the portal's pictures; ?v=<version> as for the font.
+static void handleSconsPack() {
+  File f = deck::sconsCount() ? LittleFS.open(deck::sconsPath(), "r") : File();
+  if (!f) {
+    server.send(404, "text/plain", "No Statecons pack");
+    return;
+  }
+  server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+  server.streamFile(f, "application/octet-stream");
+  f.close();
+}
+
+// POST /api/deck/statecons (multipart "pack") - store, then load on finish.
+static void handleSconsUpload() {
+  if (!multipartRequest()) return;
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    if (sconsUploaded || up.name != "pack") {
+      sconsError = "expected one file named pack";
+      return;
+    }
+    sconsError = "";
+    sconsBytes = 0;
+    if (!deck::deckFsReady()) {
+      sconsError = "file system not available";
+      return;
+    }
+    LittleFS.remove(SCONS_UPLOAD);
+    sconsUpload = LittleFS.open(SCONS_UPLOAD, "w");
+    if (!sconsUpload) sconsError = "cannot create the file";
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    esp_task_wdt_reset();
+    if (!sconsUpload) return;
+    sconsBytes += up.currentSize;
+    if (sconsBytes > deck::SCONS_MAX_BYTES) sconsError = "pack too large (max 2 MB)";
+    else if (sconsUpload.write(up.buf, up.currentSize) != up.currentSize) sconsError = "flash full";
+    if (sconsError.length()) sconsUpload.close();
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (sconsUpload) {
+      sconsUpload.close();
+      sconsUploaded = true;
+    }
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    // The finish handler does not run for an aborted request.
+    sconsUploadCleanup();
+  }
+}
+
+static void handleSconsFinish() {
+  String err = sconsError;
+  if (!err.length() && !sconsUploaded) err = "expected a file named pack";
+  sconsError = "";
+  sconsUploaded = false;
+  if (err.length()) LittleFS.remove(SCONS_UPLOAD);
+  else deckInstallScons(SCONS_UPLOAD, err);
+  if (err.length()) {
+    sendJsonMessage(400, false, err.c_str());
+    return;
+  }
+  handleSconsStatus();
+}
+
 // --- Brand icons (CFF font and sorted names on microSD) -------------------------
 static const char* const BRAND_FONT_UPLOAD = "/touchdeck/icons/cbi.otf.up";
 static const char* const BRAND_NAMES_UPLOAD = "/touchdeck/icons/cbi.names.up";
@@ -3675,7 +3775,10 @@ void initWebServer() {
   server.on("/api/deck/frame", HTTP_POST, handleFramePost);
   server.on("/api/deck/prefs", HTTP_POST, handleDeckPrefs);
   server.on("/api/deck/icons", HTTP_POST, handleIconsFinish, portalAuthUpload(handleIconsUpload));
+  server.on("/api/deck/statecons", HTTP_GET, handleSconsStatus);
+  server.on("/api/deck/statecons", HTTP_POST, handleSconsFinish, portalAuthUpload(handleSconsUpload));
   server.on("/mdi.ttf", HTTP_GET, handleIconsFont);
+  server.on("/statecons.pack", HTTP_GET, handleSconsPack);
   server.on("/api/deck", HTTP_GET, handleDeckGet);
   server.on("/api/deck", HTTP_POST, handleDeckPost);
   server.on("/api/ha/status", HTTP_GET, handleHaStatus);
@@ -3708,6 +3811,7 @@ void handleWebServer() {
     wallError = "";
   }
   if (brandParts) brandUploadCleanup();
+  if (sconsUploaded || sconsUpload) sconsUploadCleanup();
   // A failed update shows its error for a moment, then the previous screen.
   if (otaFailedAt && millis() - otaFailedAt > 4000) {
     otaFailedAt = 0;

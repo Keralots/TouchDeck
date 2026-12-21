@@ -6,6 +6,7 @@
 #include "deck_ha.h"
 #include "deck_http.h"
 #include "deck_icons.h"
+#include "deck_statecons.h"
 #include "deck_printers.h"
 #include "deck_sys.h"
 #include "deck_touch.h"
@@ -178,6 +179,7 @@ struct TileRt {
   lv_obj_t* climModeBtns[CLIM_MAX_MODES];  // climate tiles: hvac mode chips along the bottom edge
   lv_obj_t* presetBtns[MAX_LIGHT_PRESETS];  // light presets, as many as the tile has
   struct WxRt* wx;         // weather tiles: data and layout
+  struct AnimRt* anim;     // "anim": Statecons player and its image
   struct ClockFx* cfx;     // clock tiles with a drawn style
   uint32_t sunKey;         // clock and weather tiles with "sun" or "moon": sunKey() as last drawn
   // Glass auto text: the colour picked from the picture under the tile.
@@ -382,6 +384,7 @@ void setTileOn(TileRt& r, bool on, const HaEntity* e = nullptr);
 bool sliderDomain(const String& d);
 float sliderFrac(const String& d, const HaEntity& e);
 Wish* findWish(const String& entity);
+bool levelControlsOn(const String& domain);
 bool wishOn(const String& entity, const HaEntity& e);
 float wishFrac(const String& entity, const HaEntity& e);
 String wishText(const String& entity, const HaEntity& e, bool slider);
@@ -660,6 +663,29 @@ void fitWeather(TileRt& r, int cw, int ch);
 void wxDrawEvent(lv_event_t* e);
 void wxTap(lv_event_t* e);
 void wxTick();
+
+// Where a tile's icon colour comes from; rgb is unset for ICON_TEXT.
+enum IconFrom : uint8_t { ICON_SENSOR, ICON_LIGHT, ICON_ON, ICON_TEXT, ICON_OFF, ICON_ACCENT };
+struct IconLook {
+  IconFrom from;
+  uint32_t rgb;
+  lv_opa_t opa;
+};
+IconLook tileIconLook(const TileRt& r, const HaEntity* e = nullptr);
+lv_color_t iconInk(uint32_t accent);
+
+// deck_ui_anim.cpp: Statecons icons on tiles ("anim")
+constexpr int ANIM_MAX_PX = 96;  // a bare plain tile may grow its icon this far
+void animCreate(TileRt& r);
+void animFit(TileRt& r, int px);
+// seen: the tile had a state before; the first one is shown without a transition.
+void animSetActive(TileRt& r, bool active, bool seen = true);
+void animPulse(TileRt& r);  // there and back once, for a button without a state
+void animValue(TileRt& r, float value);  // a sensor's new reading: a pulse now and then
+void animColors(TileRt& r, const IconLook& look);
+bool animHaActive(const TileRt& r, const HaEntity& e, bool control);
+void animFree(AnimRt* a);
+void animTick();
 
 // deck_ui_live.cpp
 void liveTick();
