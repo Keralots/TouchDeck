@@ -1162,7 +1162,7 @@
       { 1: "OK", 2: "Sensor API error", 3: "LHM offline", 4: "LHM starting" }[code] || "Waiting for telemetry"
     );
   }
-  let statusTimer = 0, statusBusy = false;
+  let statusTimer = 0, statusBusy = false, apRouted = false;
   function encoderStatusVisible() {
     return config?.encoders?.supported && !document.hidden &&
       document.querySelector(".page.active")?.dataset.page === "hardware";
@@ -1191,6 +1191,11 @@
       }
       $("srLed").classList.remove("offline");
       $("srTitle").textContent = s.ap_mode ? "setup access point" : "device online";
+      // Setup access point: the WiFi form first, once per visit.
+      if (s.ap_mode && !apRouted) {
+        apRouted = true;
+        showPage("network");
+      }
       $("srIp").textContent = s.ip || "--";
       $("srHost").textContent = (s.hostname || "touchdeck") + ".local";
       $("srPc").textContent = s.pc_online ? "online, " + s.metric_count + " metrics" : "offline";
