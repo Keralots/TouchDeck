@@ -5,11 +5,13 @@ Runs before every build (extra_scripts = pre:...), or standalone:
 In the HTML pages, {{v:<file>}} becomes a short hash of that file, so the
 immutable-cached portal.css / portal.js URLs change whenever the file does.
 deck.js is built from the parts in web/deck/ (DECK_PARTS, in this order),
-wrapped in one function so they share its scope.
+wrapped in one function so they share its scope; web/deck/deck.css becomes
+its CSS constant.
 """
 
 import gzip
 import hashlib
+import json
 import os
 import re
 
@@ -49,7 +51,10 @@ def deck_js(root):
     for name in DECK_PARTS:
         with open(os.path.join(root, "web", "deck", name), "rb") as f:
             parts.append(f.read().replace(b"\r\n", b"\n"))
-    return b'(function () {\n"use strict";\n' + b"".join(parts) + b"})();\n"
+    with open(os.path.join(root, "web", "deck", "deck.css"), encoding="utf-8") as f:
+        css = re.sub(r"\s*([{};])\s*", r"\1", re.sub(r"\s+", " ", f.read())).strip()  # compact; no CSS string here holds them
+    head = '(function () {\n"use strict";\nconst CSS = %s;\n' % json.dumps(css, ensure_ascii=False)
+    return head.encode() + b"".join(parts) + b"})();\n"
 
 
 def read(root, name):
