@@ -1765,6 +1765,9 @@ namespace deckui {
 bool s_animDue = false, s_animPainted = false, s_animFastDue = false;
 uint32_t s_animMs = 0;
 int64_t s_animAtUs = 0, s_animFastAtUs = 0;
+static bool s_animClocked = false;     // the panel times animClockTick
+static int64_t s_animDrawnUs = 0;      // last frame drawn for the animation clock
+constexpr int64_t ANIM_DRIVE_US = 60000;  // longer than two 30 fps steps apart
 
 // animDue every second refresh, animFastDue every refresh, timed for the
 // refresh the frame reaches the glass on, so steps match what the eye sees.
@@ -1773,6 +1776,7 @@ void animClockTick() {
   s_animDue = s_animFastDue = false;
   int64_t period = 0;
   const int64_t at = panelAnimTargetUs(esp_timer_get_time(), &period);
+  s_animClocked = at != 0;
   if (!at) {
     // Steps on a fixed grid, so loop jitter does not stretch the frame period.
     static uint32_t grid = 0;
@@ -1943,12 +1947,29 @@ void deckTick() {
     encoderAnimTick();
 #endif
   }
-  // Draw the animation frame now, not at LVGL's next refresh.
-  if (s_animPainted) {
+  // Draw the animation frame now, not at LVGL's next refresh. While such frames come,
+  // LVGL's own animations ride in them: its tick has another phase, and a second frame
+  // per refresh halves the frame rate of both.
+  bool drive = false;
+  if (!systemScreen) {
+    const int64_t now = esp_timer_get_time();
+    if (s_animPainted) s_animDrawnUs = now;
+    drive = s_animClocked && s_animDrawnUs && now - s_animDrawnUs < ANIM_DRIVE_US;
+  }
+  // Between 30 fps steps only when LVGL has something to move or draw (an invalid area
+  // resumes its refresh timer).
+  const auto lvWants = [] {
+    return lv_anim_count_running() || !lv_timer_get_paused(lv_display_get_refr_timer(s_disp));
+  };
+  if (s_animPainted || (drive && s_animFastDue && lvWants())) {
+    if (s_animPainted) s_animDrewPass = s_animDue;
     s_animPainted = false;
     panelLvShowAt(s_animFastAtUs);
     lv_refr_now(nullptr);
-    s_animDrewPass = s_animDue;
+  }
+  if (drive) {
+    lv_timer_reset(lv_anim_get_timer());
+    lv_timer_reset(lv_display_get_refr_timer(s_disp));
   }
   syncSwipeZones();
   lap(PP_ANIM);
