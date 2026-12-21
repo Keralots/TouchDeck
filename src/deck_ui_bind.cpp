@@ -278,8 +278,8 @@ void setTileOn(TileRt& r, bool on, const HaEntity* e) {
   if (was != on) fxBeforeTileOn(r, on);
   if (on) lv_obj_add_state(r.obj, LV_STATE_CHECKED);
   else lv_obj_remove_state(r.obj, LV_STATE_CHECKED);
+  HaEntity own;  // outlives the block: e may point at it below
   if (was != on && r.def->onIcon.length() && r.icon) {
-    HaEntity own;
     if (!e && r.def->entity.length() && haGetEntity(r.def->entity, own)) e = &own;
     r.iconCp = showIcon(r.icon, *r.def, e, on, r.iconPx, r.iconCp);
   }
