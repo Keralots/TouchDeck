@@ -475,7 +475,14 @@ function gdrag(e, p, at, k, size) {
   e.preventDefault();
   e.stopPropagation();
   if (selectMode) {
-    e.currentTarget.onpointerup = (ev) => tapTile(p, k, ev, false);
+    const n = e.currentTarget,
+      done = () => (n.onpointerup = n.onpointercancel = null);
+    n.setPointerCapture(e.pointerId);
+    n.onpointerup = (ev) => {
+      done();
+      if (Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) < 6) tapTile(p, k, ev, false);
+    };
+    n.onpointercancel = done;
     return;
   }
   /* A press on a framed tile that is not picked yet takes its whole frame along. */

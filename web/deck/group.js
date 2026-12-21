@@ -400,6 +400,7 @@ function bindGroupBar(v) {
       p.tiles = p.tiles.filter((t) => !msel.has(t));
       pruneFrames(p);
       msel.clear();
+      selectMode = false;
       deselect();
       edited();
     };
