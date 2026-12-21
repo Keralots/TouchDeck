@@ -173,8 +173,6 @@ const char* printErrorText(uint32_t err) {
   return nullptr;
 }
 
-const char* hmsTableVersion() { return HMS_TABLE_VER; }
-
 // "The task was canceled." / "Printing was cancelled."
 bool printErrorIsCancel(uint32_t err) { return err == 0x0300400CUL || err == 0x0500400EUL; }
 

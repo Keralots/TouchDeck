@@ -15,8 +15,7 @@ static uint32_t lastTickMs     = 0;
 
 // Live preview from the portal. While set, the tick uses previewBrightness and
 // ignores the schedule, so the 60 Hz tick does not fight a slider drag with the
-// stale saved value. Cleared by initLed() (which the save handler calls) and by
-// shutdownLed().
+// stale saved value. Cleared by initLed(), which the save handler calls.
 static int16_t haLevel           = LED_HA_NONE;
 static bool    previewActive     = false;
 static uint8_t previewBrightness = 0;
@@ -136,11 +135,6 @@ void initLed() {
   writeDuty(ledSettings.brightness);
   Serial.printf("LED: GPIO %u at brightness %u\n",
                 (unsigned)ledSettings.pin, (unsigned)ledSettings.brightness);
-}
-
-void shutdownLed() {
-  previewActive = false;
-  detachAndForceLow();
 }
 
 void previewLed(bool enabled, uint8_t pin, uint8_t brightness) {

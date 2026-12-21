@@ -54,7 +54,6 @@ void printErrorFormatCode(uint32_t err, char* out, size_t size);
 // Bambu's English text, nullptr when the table has none.
 const char* hmsText(uint32_t attr, uint32_t code);
 const char* printErrorText(uint32_t err);
-const char* hmsTableVersion();
 
 // A user cancel also sets print_error; it is a state, not a fault.
 bool printErrorIsCancel(uint32_t err);

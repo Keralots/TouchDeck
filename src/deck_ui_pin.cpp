@@ -78,8 +78,6 @@ void onKey(lv_event_t* e) {
 }
 }  // namespace
 
-bool pinPadOpen() { return (bool)s_then; }
-
 // From closeModal, whoever closed the card.
 void pinPadClosed() {
   s_then = nullptr;

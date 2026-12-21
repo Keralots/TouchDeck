@@ -793,7 +793,6 @@ bool edAdd(const String& entity, const String& name);
 void pickClose();
 void pickFill(int dom, size_t first);
 void pickOpen(int dom);
-bool pinPadOpen();
 void pinPadAsk(const char* title, std::function<void()> then);
 void pinPadClosed();
 void pinTick();

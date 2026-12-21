@@ -20,7 +20,6 @@
 // apply a changed pin or brightness. ledTick() must run every loop pass.
 void initLed();
 void ledTick();
-void shutdownLed();
 
 // Portal live preview: drive the LED from unsaved form values so the slider
 // moves the real LED. NVS is untouched; the next initLed() clears it.

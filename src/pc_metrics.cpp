@@ -102,12 +102,6 @@ void pcMetricsBegin() {
   Serial.printf("pc_metrics: UDP listening on port %u\n", (unsigned)UDP_PORT);
 }
 
-void pcMetricsRestartUdp() {
-  udp.stop();
-  udp.begin(UDP_PORT);
-  Serial.println("pc_metrics: UDP socket re-bound");
-}
-
 // Track names use typographic quotes, dashes and ellipses the deck fonts lack
 // (they stop at Latin Extended-A): turn them into ASCII, in place.
 static void asciiPunct(char* s) {

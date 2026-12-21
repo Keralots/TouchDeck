@@ -86,8 +86,6 @@ void pcMetricsPause(bool pause);
 // Service the socket: parse any pending packet, refresh the online flags.
 // Returns true if a new packet was parsed this call.
 bool pcMetricsHandle();
-// Re-bind the socket after a WiFi reconnect (old fd goes stale).
-void pcMetricsRestartUdp();
 
 // The PC a tile names: id "" = the default (first known) PC. Null when none.
 PcSource* pcSource(const String& id);

@@ -33,8 +33,6 @@ bool danimEnable(bool on) {
   return s_on;
 }
 
-bool danimOn() { return s_on; }
-
 void danimDrain(String& out) {
   if (!s_ev) return;
   portENTER_CRITICAL(&s_mux);

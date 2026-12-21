@@ -16,5 +16,4 @@ enum : uint8_t {
 void danim(uint8_t type, int32_t a = 0, int32_t b = 0, int32_t c = 0, int32_t d = 0);
 // On allocates the ring (about 200 KB PSRAM, kept until restart); off stops logging.
 bool danimEnable(bool on);
-bool danimOn();
 void danimDrain(String& out);

@@ -942,8 +942,6 @@ void wallNightSkip(bool portrait) { s_nightOn[portrait] = false; }
 
 void wallNightChanged() { nightTick(true); }
 
-bool wallNightShown() { return s_loadedNight; }
-
 bool wallNext(bool portrait) {
   initGallery(portrait);
   auto files = wallFiles(portrait);

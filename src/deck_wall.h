@@ -82,7 +82,6 @@ void wallRestartTimer();
 // the setting changed; the night picture is on screen.
 void wallNightSkip(bool portrait);
 void wallNightChanged();
-bool wallNightShown();
 
 // Where the wallpaper for a w x h screen lives on LittleFS.
 const char* wallPath(int w, int h);
