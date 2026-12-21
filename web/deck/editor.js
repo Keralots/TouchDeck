@@ -579,9 +579,9 @@ function bindAddTile(v) {
     const t = { id: "w" + Date.now().toString(36), type: "weather" };
     setSize(t, "2x2");
     addTile(p, t);
-    /* A deck without a place: open the new tile's options on the place fields. */
-    if (!deck.weather || (!deck.weather.lat && !deck.weather.lon)) more = p.tiles.length - 1;
     edited();
+    /* A deck without a place: go to the place fields. */
+    if (!deck.weather || (!deck.weather.lat && !deck.weather.lon && !deck.weather.entity)) showWeatherCard();
   };
   $("dkAddClock").onclick = () => {
     const t = { id: "k" + Date.now().toString(36), type: "clock" };
@@ -650,6 +650,7 @@ function bindAddTile(v) {
 function render() {
   renderTabs();
   renderPage();
+  renderWeather();
   ledSync();
   renderPrinters();
 }

@@ -32,6 +32,7 @@ DECK_PARTS = [
     "look.js",
     "printers.js",
     "tile-rows.js",
+    "weather.js",
     "tile-options.js",
     "tile-extras.js",
     "core.js",

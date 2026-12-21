@@ -166,6 +166,22 @@
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+#dkWx .dk-more {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 0;
+  padding-top: 0;
+}
+#dkWx .dk-wx2 {
+  grid-column: span 2;
+}
+@media (max-width: 560px) {
+  #dkWx .dk-more {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #dkWx .dk-wx2 {
+    grid-column: auto;
+  }
+}
 .dk-more .field {
   margin: 0;
 }

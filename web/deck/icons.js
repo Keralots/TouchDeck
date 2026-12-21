@@ -61,7 +61,7 @@ function lateRender() {
   const a = document.activeElement,
     band = $("dkBand");
   if (
-    ($("dkPage").contains(a) && a.matches("input:not([type=checkbox]),select,textarea")) ||
+    (($("dkPage").contains(a) || $("dkWx").contains(a)) && a.matches("input:not([type=checkbox]),select,textarea")) ||
     tilePickerOpen() ||
     document.querySelector(".dk-gt.drag") ||
     (band && !band.hidden)
@@ -70,6 +70,7 @@ function lateRender() {
     return;
   }
   renderPage();
+  renderWeather();
 }
 async function loadMdi(size) {
   try {
