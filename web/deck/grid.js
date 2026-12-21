@@ -326,7 +326,7 @@ function pruneFrames(p) {
  selected toggles it in the multi-selection; a plain tap selects it alone. */
 function tapTile(p, k, ev, long) {
   const t = p.tiles[k];
-  if (long || ev.ctrlKey || ev.metaKey || ev.shiftKey || (msel.size && ev.pointerType !== "mouse")) {
+  if (selectMode || long || ev.ctrlKey || ev.metaKey || ev.shiftKey || (msel.size && ev.pointerType !== "mouse")) {
     if (!msel.size && sel >= 0 && sel !== k && p.tiles[sel]) msel.add(p.tiles[sel]);
     if (msel.has(t)) msel.delete(t);
     else msel.add(t);
@@ -474,6 +474,10 @@ function gdrag(e, p, at, k, size) {
   if (e.button > 0) return;
   e.preventDefault();
   e.stopPropagation();
+  if (selectMode) {
+    e.currentTarget.onpointerup = (ev) => tapTile(p, k, ev, false);
+    return;
+  }
   /* A press on a framed tile that is not picked yet takes its whole frame along. */
   let fresh = false;
   if (!size && at[k] && sel !== k && !msel.has(p.tiles[k]) && !(e.ctrlKey || e.metaKey || e.shiftKey)) {

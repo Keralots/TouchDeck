@@ -123,6 +123,13 @@ function pageHtml(v) {
   let h =
     '<div class="dk-bar"><button type="button" class="btn btn-accent" id="dkAddToggle" aria-expanded="false" aria-controls="dkAddPanel">+ Add tile</button>' +
     '<button type="button" class="btn' +
+    (selectMode ? " on" : "") +
+    '" id="dkSelT" aria-pressed="' +
+    selectMode +
+    '" title="Tap tiles to select several, then change them together">' +
+    (selectMode ? "Done" : "Select") +
+    "</button>" +
+    '<button type="button" class="btn' +
     (psetOpen ? " on" : "") +
     '" id="dkPsetT" aria-expanded="' +
     psetOpen +
@@ -166,6 +173,7 @@ function pageHtml(v) {
   h +=
     '<div class="dk-split"><div class="dk-left"><div class="dk-grid' +
     (land ? "" : " pt") +
+    (selectMode ? " selmode" : "") +
     '" id="dkGrid" style="grid-template-columns:repeat(' +
     2 * c +
     ",minmax(0,1fr));grid-template-rows:repeat(" +
@@ -214,7 +222,7 @@ function pageHtml(v) {
       lost.map((k) => gtile(p.tiles[k], k, null)).join("") +
       "</div>";
   h +=
-    '<p class="field-hint">Drag a tile to move it, or onto another tile, which then moves to where the dragged one was; the corner handle resizes. Both go in half-cell steps. Tap a tile to put its settings first in the list. To select several, Ctrl+click or long-press them, or drag across them from an empty cell: they then move together and share one set of settings.</p>';
+    '<p class="field-hint">Drag a tile to move it, or onto another tile, which then moves to where the dragged one was; the corner handle resizes. Both go in half-cell steps. Tap a tile to put its settings first in the list. To select several, press Select and tap them (or Ctrl+click or long-press them, or drag across them from an empty cell): they then move together and share one set of settings.</p>';
   if (sel >= 0 && p.tiles[sel] && ps.length > 1)
     h +=
       '<div class="dk-row"><span class="dk-tsub" style="margin:0">Move the selected tile to</span><select id="dkMvPg" style="width:auto">' +
@@ -322,7 +330,9 @@ function bindRows(v) {
     if (x)
       row.onclick = (e) => {
         const k = +x.dataset.x;
-        if (k === sel || e.target.closest("input,select,button,textarea,a,label,.dk-more")) return;
+        if (e.target.closest("input,select,button,textarea,a,label,.dk-more")) return;
+        if (selectMode) return tapTile(p, k, e, false);
+        if (k === sel) return;
         msel.clear();
         sel = k;
         picked = null;
@@ -518,6 +528,14 @@ function bindPageSettings(v) {
 /* The grid preview: drag, resize, band select and the Preview as if switches. */
 function bindGrid(v) {
   const { el, p, at } = v;
+  $("dkSelT").onclick = () => {
+    selectMode = !selectMode;
+    if (selectMode) {
+      deselect();
+      picked = null;
+    }
+    renderPage();
+  };
   el.querySelectorAll("[data-g]").forEach((n) => (n.onpointerdown = (e) => gdrag(e, p, at, +n.dataset.g, false)));
   el.querySelectorAll("[data-rs]").forEach((n) => (n.onpointerdown = (e) => gdrag(e, p, at, +n.dataset.rs, true)));
   $("dkGrid").onpointerdown = (e) => {

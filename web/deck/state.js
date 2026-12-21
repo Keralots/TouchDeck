@@ -88,6 +88,8 @@ let gframe = null,
   gnote = "";
 /* Page settings fold away; a new page opens them so it can be named. */
 let psetOpen = false;
+/* Select mode: a tap on a tile adds it to the selection or takes it out, and tiles do not drag. */
+let selectMode = false;
 /* The open section of a tile's options (OPT_SECTIONS); it stays when another tile opens. */
 let otab = "content";
 function deselect() {

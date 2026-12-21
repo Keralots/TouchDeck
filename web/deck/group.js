@@ -309,6 +309,7 @@ function bindGroupBar(v) {
   if (msel.size) {
     $("dkGClr").onclick = () => {
       msel.clear();
+      selectMode = false;
       renderPage();
     };
     el.querySelectorAll("[data-gt]").forEach(
