@@ -2,6 +2,7 @@
 #include "deck_ha.h"
 #include "deck_config.h"
 #include "deck_panel.h"
+#include "psram_json.h"
 #include <LittleFS.h>
 #include <time.h>
 #include <sys/time.h>
@@ -24,19 +25,6 @@ namespace {
 constexpr size_t SUB_BATCH = 4;
 constexpr uint32_t RECONNECT_MS = 5000;
 constexpr size_t MAX_QUEUED_CALLS = 8;
-
-// ArduinoJson grows a document in small blocks, and small blocks land in
-// internal RAM. A filtered /api/states of a real installation is hundreds of
-// blocks; it emptied the internal heap and stalled the portal's sockets.
-struct PsramAllocator : ArduinoJson::Allocator {
-  void* allocate(size_t n) override { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); }
-  void deallocate(void* p) override { heap_caps_free(p); }
-  void* reallocate(void* p, size_t n) override { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM); }
-};
-ArduinoJson::Allocator* psram() {
-  static PsramAllocator a;
-  return &a;
-}
 
 SemaphoreHandle_t s_lock = nullptr;
 struct Lock {
@@ -312,25 +300,7 @@ float* climateField(HaEntity& e, const char* k) {
   return nullptr;
 }
 
-void clearClimate(HaEntity& e) {
-  e.target = e.targetLow = e.targetHigh = e.current = NAN;
-  e.tempMin = e.tempMax = e.tempStep = e.humidity = NAN;
-  e.hvacAction = "";
-  e.hvacModes = "";
-}
-
 bool historyEpoch(const char* s, time_t& epoch);
-
-void clearMedia(HaEntity& e) {
-  e.mediaTitle = "";
-  e.mediaArtist = "";
-  e.mediaPicture = "";
-  e.mediaPictureRemote = "";
-  e.mediaSource = "";
-  e.mediaInputs = "";
-  e.mediaDuration = e.mediaPosition = 0;
-  e.mediaPosAt = 0;
-}
 
 // True when k is a media attribute (absent or null clears it).
 bool mediaField(HaEntity& e, const char* k, JsonVariantConst v) {
@@ -440,22 +410,12 @@ void applyEvent(JsonObjectConst ev) {
     Entry* en = findEntry(kv.key().c_str());
     if (!en) continue;
     HaEntity& e = en->e;
+    const uint32_t version = e.version;
+    e = HaEntity{};  // a full state: attributes it leaves out are gone (String buffers are reused)
+    e.version = version + 1;
     e.known = true;
     e.state = (const char*)(kv.value()["s"] | "");
-    e.name = "";
-    e.icon = "";
-    e.unit = "";
-    e.deviceClass = "";
-    e.brightness = -1;
-    e.rgb = e.iconRgb = -1;
-    e.kelvin = e.kelvinMin = e.kelvinMax = -1;
-    e.level = -1;
-    e.features = -1;
-    e.numMin = e.numMax = e.numStep = NAN;
-    clearClimate(e);
-    clearMedia(e);
     entityFromAttrs(e, kv.value()["a"].as<JsonObjectConst>());
-    e.version++;
     changed = true;
   }
   for (JsonPairConst kv : ev["c"].as<JsonObjectConst>()) {
@@ -547,7 +507,7 @@ void timeError(const String& e) {
 
 void timeStop(bool retry) {
   if (s_timeId) {
-    JsonDocument u(psram());
+    JsonDocument u(psramJson());
     u["id"] = s_nextId++;
     u["type"] = "unsubscribe_events";
     u["subscription"] = s_timeId;
@@ -574,7 +534,7 @@ void timeTick() {
     return;
   }
   if (!s_timeDue && (int32_t)(now - s_timeNextMs) < 0) return;
-  JsonDocument d(psram());
+  JsonDocument d(psramJson());
   s_timeId = s_nextId++;
   d["id"] = s_timeId;
   d["type"] = "render_template";
@@ -610,7 +570,7 @@ void regReply(bool ok, JsonDocument& doc);
 void regStep();
 
 void handleText(const uint8_t* payload, size_t len) {
-  JsonDocument doc(psram());
+  JsonDocument doc(psramJson());
   if (deserializeJson(doc, payload, len)) return;
   const char* type = doc["type"] | "";
   if (!strcmp(type, "auth_required")) {
@@ -619,7 +579,7 @@ void handleText(const uint8_t* payload, size_t len) {
       Lock g;
       token = s_token;
     }
-    JsonDocument a(psram());
+    JsonDocument a(psramJson());
     a["type"] = "auth";
     a["access_token"] = token;
     sendJson(a);
@@ -698,13 +658,8 @@ void onWsEvent(WStype_t type, uint8_t* payload, size_t length) {
       setLink(HA_AUTHENTICATING);
       break;
     case WStype_DISCONNECTED: {
-      HaLink l;
-      {
-        Lock g;
-        l = s_link;
-      }
-      if (l != HA_AUTH_FAILED) setLink(s_everConnected ? HA_CONNECTING : HA_UNREACHABLE,
-                                       s_everConnected ? String() : String("no answer from Home Assistant"));
+      if (haLink() != HA_AUTH_FAILED) setLink(s_everConnected ? HA_CONNECTING : HA_UNREACHABLE,
+                                              s_everConnected ? String() : String("no answer from Home Assistant"));
       s_subscribedGen = 0;
       s_subIds.clear();
       s_timeId = 0;
@@ -742,7 +697,7 @@ void resubscribe() {
   for (size_t i = 0; i < rawCount; i++)
     if (!std::binary_search(wanted.begin(), wanted.end(), String(raw[i].id))) ids.push_back(raw[i].id);
   for (uint32_t sub : s_subIds) {
-    JsonDocument u(psram());
+    JsonDocument u(psramJson());
     u["id"] = s_nextId++;
     u["type"] = "unsubscribe_events";
     u["subscription"] = sub;
@@ -750,7 +705,7 @@ void resubscribe() {
   }
   s_subIds.clear();
   for (size_t i = 0; i < ids.size(); i += SUB_BATCH) {
-    JsonDocument d(psram());
+    JsonDocument d(psramJson());
     const uint32_t id = s_nextId++;
     d["id"] = id;
     d["type"] = "subscribe_entities";
@@ -772,7 +727,7 @@ void sendQueuedCalls() {
       c = s_calls.front();
       s_calls.pop_front();
     }
-    JsonDocument d(psram());
+    JsonDocument d(psramJson());
     const uint32_t id = s_nextId++;
     d["id"] = id;
     d["type"] = "call_service";
@@ -780,7 +735,7 @@ void sendQueuedCalls() {
     d["service"] = c.service;
     if (c.target.length()) d["target"]["entity_id"] = c.target;
     if (c.data.length()) {
-      JsonDocument data(psram());
+      JsonDocument data(psramJson());
       if (!deserializeJson(data, c.data)) d["service_data"] = data.as<JsonObjectConst>();
     }
     s_pending.push_back({id, c.target, c.tracking});
@@ -803,7 +758,7 @@ void ttsStep() {
   }
   // A newer request replaces one still out; its late reply no longer matches the id.
   if (s_ttsId && s_ttsFor == asked) return;
-  JsonDocument d(psram());
+  JsonDocument d(psramJson());
   s_ttsId = s_nextId++;
   s_ttsFor = asked;
   s_ttsSentMs = millis();
@@ -1307,20 +1262,10 @@ void recordsToJson(const char* body, size_t len, String& out, size_t& count, Str
   }
 }
 
-bool openHa(HTTPClient& http, const char* path, String& token, String& err) {
-  String url;
-  {
-    Lock g;
-    url = s_url;
-    token = s_token;
-  }
-  if (!url.length() || !token.length()) {
-    err = "Home Assistant is not set up";
-    return false;
-  }
-  String host;
+bool openHa(HTTPClient& http, const char* path, String& err) {
+  String host, token;
   uint16_t port;
-  if (!parseUrl(url, host, port, err)) return false;
+  if (!haEndpoint(host, port, token, err)) return false;
   http.useHTTP10(true);  // plain body, no chunked framing
   http.setTimeout(8000);
   if (!http.begin("http://" + host + ":" + String(port) + path)) {
@@ -1344,10 +1289,9 @@ void regFinish(bool ok, const char* err) {
 // Rendered text in a PSRAM buffer (caller frees).
 bool renderTemplate(const String& tmpl, char*& text, size_t& len, String& err) {
   HTTPClient http;
-  String token;
-  if (!openHa(http, "/api/template", token, err)) return false;
+  if (!openHa(http, "/api/template", err)) return false;
   http.addHeader("Content-Type", "application/json");
-  JsonDocument req(psram());
+  JsonDocument req(psramJson());
   req["template"] = tmpl;
   String body;
   serializeJson(req, body);
@@ -1390,7 +1334,7 @@ bool regRender(RegJob& j, String& err) {
 }
 
 void regSendBatch() {
-  JsonDocument d(psram());
+  JsonDocument d(psramJson());
   s_reg->waitId = s_nextId++;
   d["id"] = s_reg->waitId;
   d["type"] = "config/entity_registry/get_entries";
@@ -1537,11 +1481,10 @@ bool fetchHistory(const HaHistoryKey& key, time_t now, HistoryData& out, String&
   const time_t start = now - key.hours * 3600;
   clearHistory(out, now, NAN);
   HTTPClient http;
-  String token;
   const String path = "/api/history/period/" + historyIso(start) + "?filter_entity_id=" +
                       historyEscape(key.entity) + "&end_time=" + historyIso(now) +
                       "&minimal_response&no_attributes";
-  if (!openHa(http, path.c_str(), token, err)) return false;
+  if (!openHa(http, path.c_str(), err)) return false;
   http.setConnectTimeout(3000);
   const int code = http.GET();
   if (code != 200) { err = "HTTP " + String(code); http.end(); return false; }
@@ -1558,7 +1501,7 @@ bool fetchHistory(const HaHistoryKey& key, time_t now, HistoryData& out, String&
       at = to;
     }
   };
-  JsonDocument filter(psram()), doc(psram());
+  JsonDocument filter(psramJson()), doc(psramJson());
   filter["state"] = true;
   filter["last_changed"] = true;
   // [[{...}, {...}]], or [] when the entity has no history.
@@ -1665,9 +1608,8 @@ void historyTask(void*) {
 bool templatePage(const String& after, size_t page, String& objs, size_t& n, String& last, int& code,
                   String& err) {
   HTTPClient http;
-  String token;
   code = 0;
-  if (!openHa(http, "/api/template", token, err)) return false;
+  if (!openHa(http, "/api/template", err)) return false;
   http.addHeader("Content-Type", "application/json");
   code = http.POST(listRequest(after, page));
   if (code != 200) {
@@ -1720,8 +1662,7 @@ bool fetchViaTemplate(ListFile& lf, String& err) {
 // tripped the loop watchdog (#5).
 bool fetchViaStates(ListFile& lf, String& err) {
   HTTPClient http;
-  String token;
-  if (!openHa(http, "/api/states", token, err)) return false;
+  if (!openHa(http, "/api/states", err)) return false;
   const int code = http.GET();
   if (code != 200) {
     err = code == 401 ? String("token rejected") : String("Home Assistant answered ") + code;
@@ -1730,7 +1671,7 @@ bool fetchViaStates(ListFile& lf, String& err) {
   }
   HistoryStream s{http.getStreamPtr(), millis() + 60000};
   s.feedWdt = true;
-  JsonDocument filter(psram()), doc(psram());
+  JsonDocument filter(psramJson()), doc(psramJson());
   filter["entity_id"] = true;
   filter["state"] = true;
   filter["attributes"]["friendly_name"] = true;
@@ -1854,25 +1795,15 @@ uint32_t haHistoryVersion() {
 const char* haEntityListPath() { return LIST_PATH; }
 
 String haBaseUrl() {
-  String url, host, err;
-  uint16_t port;
   if (!s_lock) return "";
-  {
-    Lock g;
-    url = s_url;
-  }
+  const String url = haUrl();
+  String host, err;
+  uint16_t port;
   if (!url.length() || !parseUrl(url, host, port, err)) return "";
   return "http://" + host + ":" + String(port);
 }
 
-bool haOpenRest(HTTPClient& http, const char* path, String& err) {
-  String token;
-  if (!s_lock) {
-    err = "Home Assistant is not set up";
-    return false;
-  }
-  return openHa(http, path, token, err);
-}
+bool haOpenRest(HTTPClient& http, const char* path, String& err) { return openHa(http, path, err); }
 
 bool haTtsVoice(HaTtsVoice& out, String& err, uint32_t timeoutMs) {
   if (!s_lock) {

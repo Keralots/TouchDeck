@@ -1,6 +1,7 @@
 // Guition deck: HTTP tile actions. See deck_http.h.
 #include "deck_http.h"
 #include "board.h"
+#include "psram_json.h"
 #include <HTTPClient.h>
 #include <JPEGDEC.h>
 #include <WiFi.h>
@@ -44,11 +45,6 @@ struct TestResult {
 TestResult s_tests[4];
 uint8_t s_testNext = 0;
 
-struct PsramAllocator : ArduinoJson::Allocator {
-  void* allocate(size_t n) override { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); }
-  void deallocate(void* p) override { heap_caps_free(p); }
-  void* reallocate(void* p, size_t n) override { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM); }
-};
 template<class T> struct PsramVectorAllocator {
   using value_type = T;
   PsramVectorAllocator() = default;
@@ -225,8 +221,7 @@ void pollOne() {
   String err;
   const uint32_t started = millis();
   fetchSensor(a, body, code, err);
-  PsramAllocator allocator;
-  JsonDocument doc(&allocator);
+  JsonDocument doc(psramJson());
   if (!err.length()) {
     const auto de = deserializeJson(doc, body.data, body.size);
     if (de) err = String("JSON: ") + de.c_str();

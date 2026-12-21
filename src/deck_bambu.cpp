@@ -12,18 +12,13 @@
 #include <new>
 #include "deck_bambu_ha.h"
 #include "tls_psram.h"
+#include "psram_json.h"
 
 namespace deck {
 namespace {
 
 constexpr size_t RX_SIZE = 65536;
 constexpr uint32_t STACK_SIZE = 10240;
-
-struct PsramAllocator : ArduinoJson::Allocator {
-  void* allocate(size_t n) override { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); }
-  void deallocate(void* p) override { heap_caps_free(p); }
-  void* reallocate(void* p, size_t n) override { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM); }
-};
 
 SemaphoreHandle_t mutex() {
   static StaticSemaphore_t storage;
@@ -427,8 +422,7 @@ void activeTray(Session& c) {
 void report(void* context, const char* topic, const uint8_t* payload, size_t length) {
   Session& c = *(Session*)context;
   if (!current(c.index, c.generation) || String(topic) != "device/" + c.conn.serial + "/report") return;
-  PsramAllocator allocator;
-  JsonDocument filter(&allocator), doc(&allocator), sub(&allocator);
+  JsonDocument filter(psramJson()), doc(psramJson()), sub(psramJson());
   JsonObject pf = filter["print"].to<JsonObject>();
   for (const char* key : {"gcode_state", "subtask_name", "task_id", "mapping", "mc_percent",
                          "mc_remaining_time", "layer_num", "total_layer_num", "spd_lvl",
