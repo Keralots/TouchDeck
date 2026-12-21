@@ -50,12 +50,8 @@ function weatherCardHtml() {
     "</div>"
   );
 }
-/* The source list names Home Assistant's weather entities: fetch the list once the card comes into view. */
-new IntersectionObserver((es, ob) => {
-  if (!es.some((e) => e.isIntersecting)) return;
-  ob.disconnect();
-  if (window.snHa && !ents && !entsBusy && !entsErr) loadEnts().catch(() => {});
-}).observe($("dkWxCard"));
+/* The deck's last Home Assistant weather fetch, as the card last asked for it. */
+let wxStat = { entity: "", at: 0, text: "" };
 /* Drawn with the deck and again when the entity list arrives. */
 function renderWeather() {
   if (!deck) return;
@@ -80,7 +76,7 @@ function bindWeather() {
     if (name) w.name = name;
     else delete w.name;
     deck.weather = w;
-    setDirty(true);
+    edited(); // the weather tile rows show the place
   };
   ["dkWxLat", "dkWxLon"].forEach((id) => ($(id).onchange = () => place($("dkWxCity").value.trim())));
   $("dkWxUnits").onchange = () => {
@@ -124,17 +120,22 @@ function bindWeather() {
         msg.textContent = e.message;
       }
     };
-  /* How the deck's last fetch went, for the source it runs now. */
-  if (src)
+  /* How the deck's last fetch went, for the source it runs now: asked again only for a new source or after a minute. */
+  if (src && wxStat.entity === src && Date.now() - wxStat.at < 60000) {
+    if (wxStat.text) msg.textContent = wxStat.text;
+  } else if (src) {
+    wxStat = { entity: src, at: Date.now(), text: "" };
     api("/api/deck/weather").then(
       (s) => {
-        if (!s || s.entity !== (deck.weather || {}).entity || !$("dkWxMsg")) return;
-        if (s.error) $("dkWxMsg").textContent = s.error;
+        if (!s || s.entity !== (deck.weather || {}).entity) return;
+        if (s.error) wxStat.text = s.error;
         else if (s.age >= 0)
-          $("dkWxMsg").textContent = "Forecast from Home Assistant, updated " + Math.round(s.age / 60) + " min ago.";
+          wxStat.text = "Forecast from Home Assistant, updated " + Math.round(s.age / 60) + " min ago.";
+        if (wxStat.text && $("dkWxMsg")) $("dkWxMsg").textContent = wxStat.text;
       },
       () => {},
     );
+  }
   $("dkWxCity").oninput = () => {
     const q = $("dkWxCity").value.trim();
     if (q && q !== (deck.weather || {}).name) msg.textContent = "Press Find (or Enter) to look up " + q + ".";

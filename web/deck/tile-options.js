@@ -365,6 +365,7 @@ function moreRow(t, i) {
     "</select></div>";
   return (
     '<div class="dk-more">' +
+    (isHttpSensor(t) ? httpSensorFields(t, i) : "") +
     (sensorPart ? grp("Sensor", sensorPart, true) : "") +
     grp(t.type === "sensor" ? "Tap" : "Action", h, wideAct) +
     (presetTile(t) ? presetField(t, i) : "") +

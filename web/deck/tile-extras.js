@@ -197,8 +197,8 @@ function parseHdrs(s) {
 }
 function httpSensorFields(t, i) {
   const h = t.http;
-  return (
-    '<div class="dk-more">' +
+  return grp(
+    "HTTP sensor",
     [
       ["url", "URL", "http://192.168.0.10:8080/status"],
       ["path", "JSON path", "ups.load"],
@@ -225,17 +225,18 @@ function httpSensorFields(t, i) {
           '" spellcheck="false"></div>',
       )
       .join("") +
-    '<p class="field-hint wide" style="margin:0">Detail line: a small line under the name. {path} inserts a value from the same reply, {path|min} shows a number of minutes as 1h 49m (also s, h, d). Test, then + Detail next to a value adds it.</p>' +
-    '<div class="field wide"><label class="field-label">Headers (Name: value)</label><textarea data-hsh="' +
-    i +
-    '" spellcheck="false">' +
-    esc(hdrText(h.headers)) +
-    "</textarea></div>" +
-    '<div class="field wide"><button type="button" class="btn" data-hst="' +
-    i +
-    '">Test</button><div id="dkHs' +
-    i +
-    '" style="max-height:260px;overflow:auto;overflow-wrap:anywhere">Fetch JSON from the device, then click a value to select its path.</div></div></div>'
+      '<p class="field-hint wide" style="margin:0">Detail line: a small line under the name. {path} inserts a value from the same reply, {path|min} shows a number of minutes as 1h 49m (also s, h, d). Test, then + Detail next to a value adds it.</p>' +
+      '<div class="field wide"><label class="field-label">Headers (Name: value)</label><textarea data-hsh="' +
+      i +
+      '" spellcheck="false">' +
+      esc(hdrText(h.headers)) +
+      "</textarea></div>" +
+      '<div class="field wide"><button type="button" class="btn" data-hst="' +
+      i +
+      '">Test</button><div id="dkHs' +
+      i +
+      '" style="max-height:260px;overflow:auto;overflow-wrap:anywhere">Fetch JSON from the device, then click a value to select its path.</div></div>',
+    true,
   );
 }
 function sensorTree(out, data, t, i) {

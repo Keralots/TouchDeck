@@ -290,7 +290,6 @@ function pageHtml(v) {
         : '<button type="button" class="btn" data-e="' + i + '">Entity</button>') +
       rowTail(i) +
       "</div>" +
-      (isHttpSensor(t) && i === more ? httpSensorFields(t, i) : "") +
       (i === more ? moreRow(t, i) : "") +
       "</div>"
     );

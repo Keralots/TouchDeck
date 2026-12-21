@@ -51,7 +51,7 @@ function skyChecks(t, i) {
     box(
       "sun",
       "Sunrise and sunset",
-      "Sunrise and sunset of the day at the weather place (set on a weather tile). Small tiles leave them out.",
+      "Sunrise and sunset of the day at the deck's weather place (the Weather card). Small tiles leave them out.",
     ) +
     box(
       "moon",
