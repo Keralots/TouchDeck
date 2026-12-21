@@ -1,3 +1,4 @@
+// The group bar: settings and actions for several selected tiles.
 /* The group bar: fields that set every selected tile at once. A value the tiles
  do not share shows as Auto with "Mixed" beside it. */
 /* Orientations where tiles ts (those shown) cannot share a frame: the deck hides it there. */

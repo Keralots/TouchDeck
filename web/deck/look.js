@@ -1,3 +1,4 @@
+// Tile look: colours, opacity, icons and the shared field helpers (labels, groups, row buttons).
 /* Tile colours: a picker, presets, Auto = the key left out of deck.json. */
 const SW = [
   "#F6C56B",

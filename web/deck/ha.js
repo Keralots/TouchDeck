@@ -1,3 +1,4 @@
+// The Home Assistant connection card.
 /* Home Assistant. The status poll fills the address only until the user types in it. */
 let haUrlTyped = false;
 $("dkHaUrl").addEventListener("input", () => (haUrlTyped = true));

@@ -1,3 +1,4 @@
+// Page tabs and moving pages and their stacked columns.
 function renderTabs() {
   const ps = pages();
   if (cur >= ps.length) cur = Math.max(0, ps.length - 1);

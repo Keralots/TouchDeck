@@ -1,3 +1,4 @@
+// A tile's options: PC commands, tap and hold actions and the options panel of entity tiles.
 const opt = (v, l, on) => '<option value="' + esc(v) + '"' + (on ? " selected" : "") + ">" + esc(l) + "</option>";
 const isHttpSensor = (t) => t.type === "sensor" && !!t.http;
 const isHttp = (t) => !!(t.tap && t.tap.action === "http");

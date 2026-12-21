@@ -1,3 +1,4 @@
+// Light presets, climate and camera fields, HTTP buttons and HTTP sensors.
 /* Light presets: up to 4 round keys on the tile and its card, each a colour or a white shade. */
 const presetTile = (t) => (t.type === "toggle" || t.type === "slider") && domainOf(t.entity) === "light";
 /* Approximate colour of a white shade, the same fit the deck uses for the key. */

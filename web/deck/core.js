@@ -1,3 +1,5 @@
+// Core helpers: requests, escaping, the unsaved state and the page list. portal.js and the deck
+// talk through window hooks: window.sn* are set by portal.js, window.dk* by the deck.
 async function api(p, o) {
   const r = await fetch(p, o);
   const t = await r.text();

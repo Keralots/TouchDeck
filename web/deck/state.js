@@ -1,3 +1,4 @@
+// Shared state: the deck being edited, the editor's selection, tile types and the screen limits.
 const $ = (id) => document.getElementById(id);
 const TOGGLE = [
   "light",

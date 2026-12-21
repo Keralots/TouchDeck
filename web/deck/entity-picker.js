@@ -1,4 +1,4 @@
-/* entity picker */
+// The Home Assistant entity picker.
 function setList(r) {
   ents = (r.entities || []).slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   entMap = {};

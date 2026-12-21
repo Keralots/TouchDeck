@@ -1,4 +1,4 @@
-/* pages and tiles */
+// The grid preview: positions and sizes per orientation, layout, frames, taps and drags.
 /* Grid and positions are per orientation (ori: the deck's rotation, the one edited).
  The editor counts positions and spans in half cells (deck.json: 1.5). */
 const grid = (p) => {

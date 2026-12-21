@@ -1,3 +1,4 @@
+// The page editor: Add tile, page summary, renderPage() and the bindings of rows, settings and grid.
 function tilePicker() {
   const entry = (id, label) => `<button type="button" class="btn" id="${id}">${label}</button>`;
   const group = (title, buttons) =>

@@ -1,3 +1,4 @@
+// PC tiles: the companion PCs and their metrics, metric rows and the PC volume slider.
 async function loadPc() {
   try {
     const c = await api("/api/config");

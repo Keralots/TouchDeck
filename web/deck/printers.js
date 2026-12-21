@@ -1,3 +1,4 @@
+// Bambu printers: the Printers page, printer tiles and the printer pages built from them.
 /* Bambu printers: deck.printers is saved with the deck; serial and code go
  straight to the device and are never read back. */
 /* "temp" is a portal group: the tile stores nozzle / bed / chamber (PTEMP). */

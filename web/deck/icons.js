@@ -1,4 +1,4 @@
-/* icons */
+// Icon fonts (Material Design Icons, brand icons) and the icon picker.
 const MDI_URL = "https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.ttf";
 let mdi = null,
   mdiNames = [],

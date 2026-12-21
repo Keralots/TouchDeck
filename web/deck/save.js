@@ -1,3 +1,4 @@
+// Saving and loading the deck, printer secrets, the Printers save bar and start-up.
 /* The Sleep card's "After waking show" list (portal.js). */
 const pagesSync = () =>
   window.snPagesSync &&

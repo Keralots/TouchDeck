@@ -1,3 +1,4 @@
+// Rows of the clock, weather, AI agent, visualizer and now playing tiles, and their fields.
 /* The clock tile: no entity or actions, just its size and colours. */
 function clockRow(t, i) {
   return (

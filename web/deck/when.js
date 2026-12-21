@@ -1,3 +1,4 @@
+// Conditions ("when"): when a tile or page shows, the Preview as if bar and the Visibility fields.
 /* "when" on a printer: key = tile index, "p" for the page or "g" for the selected tiles. */
 const whenKind = (w) => (!w ? "" : typeof w === "string" ? w : w.printer !== undefined ? "printer" : "entity");
 const prnWhenHtml = (w, key) =>
