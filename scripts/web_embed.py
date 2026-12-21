@@ -46,13 +46,24 @@ DECK_PARTS = [
 ]
 
 
+def compact_css(css):
+    """Collapse whitespace and drop it around { } ; outside quoted strings."""
+    out = []
+    for i, piece in enumerate(re.split(r"(\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')", css)):
+        if i % 2:
+            out.append(piece)  # a quoted string, kept as written
+        else:
+            out.append(re.sub(r"\s*([{};])\s*", r"\1", re.sub(r"\s+", " ", piece)))
+    return "".join(out).strip()
+
+
 def deck_js(root):
     parts = []
     for name in DECK_PARTS:
         with open(os.path.join(root, "web", "deck", name), "rb") as f:
             parts.append(f.read().replace(b"\r\n", b"\n"))
     with open(os.path.join(root, "web", "deck", "deck.css"), encoding="utf-8") as f:
-        css = re.sub(r"\s*([{};])\s*", r"\1", re.sub(r"\s+", " ", f.read())).strip()  # compact; no CSS string here holds them
+        css = compact_css(f.read())
     head = '(function () {\n"use strict";\nconst CSS = %s;\n' % json.dumps(css, ensure_ascii=False)
     return head.encode() + b"".join(parts) + b"})();\n"
 
