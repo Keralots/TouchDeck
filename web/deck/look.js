@@ -394,7 +394,7 @@ function iconFields(t, i) {
     opt("noicon", "No icon", t.icon === "none" && t.iconStyle !== "text") +
     (textOk || t.iconStyle === "text" ? opt("text", "Name only, centred", t.iconStyle === "text") : "") +
     "</select></div>";
-  if (t.type === "toggle") {
+  if (t.type === "toggle" && !t.anim) {
     const cp = iconCp(t.onIcon);
     h +=
       '<div class="field">' +
@@ -407,7 +407,7 @@ function iconFields(t, i) {
       (t.onIcon ? '<button type="button" class="btn" data-oia="' + i + '">Same</button>' : "") +
       "</div></div>";
   }
-  return grp("Icon", h);
+  return grp("Icon", h + scField(t, i));
 }
 /* Tiles with an icon chip: icon style and icon colours apply. */
 const iconTile = (t) => ["action", "toggle", "slider", "sensor", "cover", "agent"].includes(t.type) && !isPcVol(t);

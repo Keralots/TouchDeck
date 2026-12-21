@@ -29,7 +29,11 @@ sec.innerHTML = `<div class="page-header"><h1 class="page-h1">Pages &amp; tiles<
 <h3 class="card-title" style="margin-top:18px">Brand icons</h3>
 <p class="field-hint">Custom Brand Icons (phu:) by elax46, installed from <a href="https://github.com/elax46/custom-brand-icons" target="_blank" rel="noopener">their GitHub</a>, not bundled. Needs a mounted microSD card. Enable it in <a href="#" data-page="maintenance">Maintenance &gt; microSD card</a>. You can also upload a .js subset from the upstream Icon Finder.</p>
 <div class="dk-row" style="margin-top:10px"><button type="button" class="btn btn-accent" id="dkBrNet" disabled>Install latest from GitHub</button><button type="button" class="btn" id="dkBrFile" disabled>Upload .js files</button><button type="button" class="btn" id="dkBrRemove" disabled>Remove</button><input type="file" id="dkBrInput" accept=".js" multiple hidden></div>
-<div class="dk-status"><span class="dk-dot" id="dkBrDot"></span><span id="dkBrState">checking...</span></div></div>`;
+<div class="dk-status"><span class="dk-dot" id="dkBrDot"></span><span id="dkBrState">checking...</span></div>
+<h3 class="card-title" style="margin-top:18px">Animated icons</h3>
+<p class="field-hint">Statecons: icons that play a change of state, such as a lock opening. Upload a statecons.pack file, then pick one in a tile's options, Appearance.</p>
+<div class="dk-row" style="margin-top:10px"><button type="button" class="btn" id="dkScFile">Upload .pack file</button><input type="file" id="dkScInput" accept=".pack" hidden></div>
+<div class="dk-status"><span class="dk-dot" id="dkScDot"></span><span id="dkScState">checking...</span></div></div>`;
 const haSec = document.getElementById("haSection");
 if (haSec)
   haSec.innerHTML = `<div class="page-header"><h1 class="page-h1">Home Assistant</h1><p class="page-lede">The connection the entity tiles, scenes and printers use.</p></div>

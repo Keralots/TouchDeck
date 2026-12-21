@@ -156,4 +156,5 @@ $("dkPrnAdd").onclick = () => {
   } catch (e) {}
   icRefresh();
   brRefresh();
+  scRefresh();
 })();

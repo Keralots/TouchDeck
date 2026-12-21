@@ -43,6 +43,7 @@ DECK_PARTS = [
     "editor.js",
     "entity-picker.js",
     "icons.js",
+    "statecons.js",
     "save.js",
 ]
 

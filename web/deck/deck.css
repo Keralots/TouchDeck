@@ -372,6 +372,14 @@
 .dk-chip i {
   font-size: 17px;
 }
+.dk-chip .dk-sc {
+  width: 66%;
+  height: 66%;
+}
+.dk-chip.pl .dk-sc {
+  width: 100%;
+  height: 100%;
+}
 .dk-chip.pl i {
   font-size: 23px;
 }
@@ -559,6 +567,9 @@
     dkcbi;
   line-height: 1;
 }
+.dk-head .btn[hidden] {
+  display: none;
+}
 .dk-igrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
@@ -592,6 +603,17 @@
     dkcbi;
   font-style: normal;
   line-height: 1;
+}
+.dk-ibtn .dk-sc {
+  width: 30px;
+  height: 30px;
+  margin: 0 2px;
+}
+.dk-oib .dk-sc {
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  vertical-align: -5px;
 }
 .dk-ibtn small {
   font: 10px var(--mono);

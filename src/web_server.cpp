@@ -2637,13 +2637,14 @@ static File sconsUpload;
 static String sconsError;
 static bool sconsUploaded = false;  // a whole "pack" part arrived in this request
 
-// GET /api/deck/statecons -> {"loaded", "count", "size", "renders", "renderAvgUs",
+// GET /api/deck/statecons -> {"loaded", "count", "size", "version", "renders", "renderAvgUs",
 // "renderMaxUs", "icons": [{"id", "title"}]}. Render numbers count since the last call.
 static void handleSconsStatus() {
   JsonDocument doc;
   doc["loaded"] = deck::sconsCount() > 0;
   doc["count"] = deck::sconsCount();
   doc["size"] = deck::sconsFileSize();
+  doc["version"] = String(deck::sconsVersion(), HEX);
   uint32_t renders, avgUs, maxUs;
   deck::sconsStats(renders, avgUs, maxUs);
   doc["renders"] = renders;
@@ -2657,6 +2658,18 @@ static void handleSconsStatus() {
     o["title"] = title;
   }
   sendJson(doc);
+}
+
+// GET /statecons.pack - the pack in use, for the portal's pictures; ?v=<version> as for the font.
+static void handleSconsPack() {
+  File f = deck::sconsCount() ? LittleFS.open(deck::sconsPath(), "r") : File();
+  if (!f) {
+    server.send(404, "text/plain", "No Statecons pack");
+    return;
+  }
+  server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+  server.streamFile(f, "application/octet-stream");
+  f.close();
 }
 
 // POST /api/deck/statecons (multipart "pack") - store, then load on finish.
@@ -3758,6 +3771,7 @@ void initWebServer() {
   server.on("/api/deck/statecons", HTTP_GET, handleSconsStatus);
   server.on("/api/deck/statecons", HTTP_POST, handleSconsFinish, portalAuthUpload(handleSconsUpload));
   server.on("/mdi.ttf", HTTP_GET, handleIconsFont);
+  server.on("/statecons.pack", HTTP_GET, handleSconsPack);
   server.on("/api/deck", HTTP_GET, handleDeckGet);
   server.on("/api/deck", HTTP_POST, handleDeckPost);
   server.on("/api/ha/status", HTTP_GET, handleHaStatus);

@@ -644,6 +644,7 @@ $("dkBrRemove").onclick = async () => {
 };
 
 function renderIcons() {
+  if (icKey === "anim") return renderScons();
   const t = pages()[cur].tiles[icFor];
   const q = $("dkIcQ").value.trim().toLowerCase().replace(/^mdi:/, "");
   const cur0 = (t[icKey] || "").replace(/^mdi:/, "");
@@ -686,21 +687,22 @@ function setIcon(v) {
   const t = pages()[cur].tiles[icFor];
   if (v) t[icKey] = v;
   else delete t[icKey];
-  if (icKey === "icon" && v && v !== "none" && t.iconStyle === "text") delete t.iconStyle;
+  if (icKey !== "onIcon" && v && v !== "none" && t.iconStyle === "text") delete t.iconStyle;
+  if (icKey === "anim" && v && t.icon === "none") delete t.icon;
   setDirty(true);
   $("dkIcPick").classList.remove("show");
   renderPage();
 }
 function openIcons(i, key) {
-  if (!mdi && !cbi) {
-    alert("Install the icon font first (Icons card above).");
+  if (key === "anim" ? !scPack : !mdi && !cbi) {
+    alert(key === "anim" ? "Upload the animated icons first (Icons card)." : "Install the icon font first (Icons card above).");
     return;
   }
   icFor = i;
   icKey = key || "icon";
   const opt = iconOptional(pages()[cur].tiles[i]);
-  $("dkIcAuto").textContent = icKey === "onIcon" ? "Same" : opt ? "No icon" : "Automatic";
-  $("dkIcNone").hidden = icKey === "onIcon" || opt;
+  $("dkIcAuto").textContent = icKey === "onIcon" ? "Same" : icKey === "anim" ? "None" : opt ? "No icon" : "Automatic";
+  $("dkIcNone").hidden = icKey !== "icon" || opt;
   $("dkIcQ").value = "";
   $("dkIcPick").classList.add("show");
   renderIcons();

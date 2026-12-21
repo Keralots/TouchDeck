@@ -16,6 +16,7 @@ void sconsDrop(SconsPack* pack);
 void sconsUse(SconsPack* pack);
 size_t sconsCount();
 size_t sconsFileSize();
+uint32_t sconsVersion();  // hash of the file, changes with its content
 bool sconsHas(const String& id);
 bool sconsInfo(size_t i, String& id, String& title);
 

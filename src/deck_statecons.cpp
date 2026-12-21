@@ -65,7 +65,7 @@ struct PresetKey {
   float set[CN];
   float yOffset, rOffset;
 };
-enum PresetKind : uint8_t { PK_PLAIN, PK_SPIN, PK_SPIN_DOWN };
+enum PresetKind : uint8_t { PK_PLAIN, PK_SPIN, PK_SPIN_DOWN, PK_COAST };
 struct Preset {
   String name;
   PresetKind kind;
@@ -117,6 +117,7 @@ struct Icon {
 struct SconsPack {
   uint8_t* file = nullptr;
   size_t size = 0;
+  uint32_t version = 0;
   int levels[MAX_LEVELS] = {};
   int levelCount = 0;
   Vec<Preset> presets;
@@ -178,6 +179,8 @@ void frames(const Preset& pr, const Pose& from, Pose to, float symmetry, Vec<Key
     to.v[CR] = from.v[CR] + 360;
   } else if (pr.kind == PK_SPIN_DOWN) {
     to.v[CR] = symmetry * roundf((from.v[CR] + 305) / symmetry);
+  } else if (pr.kind == PK_COAST) {  // on to the next symmetric position, at least 20 degrees ahead
+    to.v[CR] = symmetry * ceilf((from.v[CR] + 20) / symmetry);
   }
   keys.clear();
   keys.push_back({0, from});
@@ -310,7 +313,8 @@ bool parseSteps(JsonArrayConst arr, const JsonArrayConst names, const Vec<Preset
 
 bool parsePreset(const char* name, JsonArrayConst keys, Preset& pr) {
   pr.name = name;
-  pr.kind = pr.name == "spin" ? PK_SPIN : pr.name == "spin-down" ? PK_SPIN_DOWN : PK_PLAIN;
+  pr.kind = pr.name == "spin" ? PK_SPIN : pr.name == "spin-down" ? PK_SPIN_DOWN
+          : pr.name == "coast" ? PK_COAST : PK_PLAIN;
   if (keys.size() > MAX_PRESET_KEYS) return false;
   float last = 0;  // times rise strictly between the implied 0 and 1
   for (JsonArrayConst k : keys) {
@@ -656,7 +660,11 @@ SconsPack* sconsRead(const char* path, String& err) {
     }
   }
   f.close();
-  if (ok) return pk;
+  if (ok) {
+    pk->version = 2166136261u;  // FNV-1a
+    for (size_t i = 0; i < size; i++) pk->version = (pk->version ^ pk->file[i]) * 16777619u;
+    return pk;
+  }
   sconsDrop(pk);
   return nullptr;
 }
@@ -668,6 +676,7 @@ void sconsUse(SconsPack* pack) {
 }
 
 size_t sconsCount() { return s_pack ? s_pack->icons.size() : 0; }
+uint32_t sconsVersion() { return s_pack ? s_pack->version : 0; }
 size_t sconsFileSize() { return s_pack ? s_pack->size : 0; }
 bool sconsHas(const String& id) { return findIcon(id) != nullptr; }
 
