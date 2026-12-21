@@ -109,7 +109,7 @@ async function loadDeck() {
     alert("Not reloaded: " + e.message);
     return;
   }
-  sel = more = -1;
+  deselect();
   moreFrame = null;
   msel.clear();
   cur = Math.max(0, Math.min(cur, pages().length - 1));

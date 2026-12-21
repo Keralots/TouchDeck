@@ -1,7 +1,5 @@
 /* The group bar: fields that set every selected tile at once. A value the tiles
  do not share shows as Auto with "Mixed" beside it. */
-/* The frame the selected tiles make up exactly (the group bar edits its look), else null. */
-let gframe = null;
 /* Orientations where tiles ts (those shown) cannot share a frame: the deck hides it there. */
 function frameMiss(p, ts) {
   const ks = ts.filter((t) => !hidT(t)).map((t) => p.tiles.indexOf(t)),

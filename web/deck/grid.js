@@ -330,8 +330,7 @@ function tapTile(p, k, ev, long) {
     if (!msel.size && sel >= 0 && sel !== k && p.tiles[sel]) msel.add(p.tiles[sel]);
     if (msel.has(t)) msel.delete(t);
     else msel.add(t);
-    sel = -1;
-    more = -1;
+    deselect();
     moreFrame = null;
     renderPage();
     return;
@@ -345,8 +344,7 @@ function tapTile(p, k, ev, long) {
   if (grab) {
     fm.forEach((x) => msel.add(x));
     if (keep) moreFrame = fm;
-    sel = -1;
-    more = -1;
+    deselect();
     renderPage();
     return;
   }
@@ -468,8 +466,7 @@ function gband(e, p, at) {
     at.forEach((a, i) => {
       if (a && ovl(a, box)) msel.add(p.tiles[i]);
     });
-    sel = -1;
-    more = -1;
+    deselect();
     renderPage();
   };
 }

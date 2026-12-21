@@ -22,8 +22,7 @@ function renderTabs() {
       (b) =>
         (b.onclick = () => {
           cur = +b.dataset.i;
-          sel = -1;
-          more = -1;
+          deselect();
           render();
         }),
     );

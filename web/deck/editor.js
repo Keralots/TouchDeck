@@ -36,12 +36,6 @@ document.addEventListener("keydown", (e) => {
   setTilePickerOpen(false);
   $("dkAddToggle").focus();
 });
-/* Shown once in the group bar after a move or copy that could not keep the arrangement. */
-let gnote = "";
-/* The open section of the group bar: style, frame, show, page or "" (none). */
-let gtab = "";
-/* Page settings fold away; a new page opens them so it can be named. */
-let psetOpen = false;
 function pageSummary(p, c, r, land) {
   const ps = pages(),
     w = p.when,
@@ -82,7 +76,7 @@ function renderPage() {
   /* sel and more are indexes into one page: drop them when another page shows. */
   if (p !== selPage) {
     selPage = p;
-    sel = more = -1;
+    deselect();
     moreFrame = null;
   }
   for (const t of msel) if (!p.tiles.includes(t) || hidT(t)) msel.delete(t);
@@ -341,8 +335,7 @@ function renderPage() {
       while (q.tiles.some((x) => x.id === id)) id = t.id + "_" + n++;
       t.id = id;
       q.tiles.push(t);
-      sel = -1;
-      more = -1;
+      deselect();
       edited();
     };
   if ($("dkAddPrinter"))
@@ -522,8 +515,7 @@ function renderPage() {
       if (!q || !tileRoom(q, q === p && !copy ? 0 : msel.size)) return;
       gnote = groupTo(p, q, copy) ? "" : "They did not fit together on " + (q.name || q.id) + "; move them into place.";
       cur = ps.indexOf(q);
-      sel = -1;
-      more = -1;
+      deselect();
       setDirty(true);
       render();
       gnote = "";
@@ -537,8 +529,7 @@ function renderPage() {
       p.tiles = p.tiles.filter((t) => !msel.has(t));
       pruneFrames(p);
       msel.clear();
-      sel = -1;
-      more = -1;
+      deselect();
       edited();
     };
   }
@@ -583,8 +574,7 @@ function renderPage() {
     while (end < ps.length && stackedAt(ps, end)) end++;
     deck.pages.splice(deck.pages.indexOf(ps[end - 1]) + 1, 0, copy);
     cur = pages().indexOf(copy);
-    sel = -1;
-    more = -1;
+    deselect();
     setDirty(true);
     render();
   };

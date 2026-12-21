@@ -48,32 +48,49 @@ const COL = {
 };
 /* Serial and code typed per printer object, until the Printers save bar stores them. */
 const prnSec = new WeakMap();
+/* The deck being edited; ori is the orientation the editor shows (the deck's rotation). */
 let deck = null,
+  dirty = false,
   headerOn = true /* the top bar, set on the General page */,
-  cur = 0,
-  ents = null,
+  ori = null,
+  pcm = []; /* the default PC's metrics */
+/* Home Assistant entities for the picker; dom is its domain filter. */
+let ents = null,
   entMap = {},
   entsErr = "",
-  domBefore = null,
   entsBusy = false,
-  dirty = false,
-  pickFor = -1,
-  pickAuto = false,
-  pickKeep = false,
   dom = "",
-  pcm = [],
-  ori = null,
+  domBefore = null;
+/* What the open entity picker fills in. */
+let pickFor = -1,
+  pickAuto = false,
+  pickKeep = false;
+
+/* Editor view state. cur = page shown, sel = selected tile, more = tile whose options are open
+ (indexes into selPage, reset when another page shows). */
+let cur = 0,
   sel = -1,
   more = -1,
-  /* The frame a tap selected while "More options" was open: the next tap on one of its tiles opens it again (#32). */
-  moreFrame = null,
-  selPage = null;
+  selPage = null,
+  /* The frame a tap selected while the options were open: the next tap on one of its tiles opens it again (#32). */
+  moreFrame = null;
 /* Tiles selected together on the current page (the group bar), kept as objects so a reorder keeps them. */
 const msel = new Set();
 /* The tile picked in the preview: while it is the selected one, its row stands first, apart from the list
  (a view only, the order stays). */
 let picked = null,
   showPicked = false;
+/* Group bar: the frame the selected tiles make up exactly (else null), its open section
+ (style, frame, show, page or "" for none) and a note shown once after a move or copy that could not keep the arrangement. */
+let gframe = null,
+  gtab = "",
+  gnote = "";
+/* Page settings fold away; a new page opens them so it can be named. */
+let psetOpen = false;
+function deselect() {
+  sel = -1;
+  more = -1;
+}
 const scrollToRow = (s) => {
   const row = document.querySelector(s);
   if (row) row.scrollIntoView({ block: "nearest", behavior: "smooth" });
