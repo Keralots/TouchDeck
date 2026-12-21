@@ -162,36 +162,39 @@ uint32_t tileOnFill(const TileDef& d) { return d.hasOnColor ? d.onColor : tileAc
 int tileTint(const TileDef& d) { return d.opacity >= 0 ? d.opacity : dispSettings.glassTint; }
 int tileOnOpa(const TileDef& d) { return d.onOpacity >= 0 ? d.onOpacity : dispSettings.glassOn; }
 
-// The icon's colour: a lit light's own colour ("lightIcon"; dimmer at low
-// brightness), else "onIconColor" / "iconColor", else the accent; a plain icon
-// on an on tile takes the text colour, as the accent would vanish on the on fill.
+// The icon's colour: a sensor's level or HA colour, a lit light's own colour
+// ("lightIcon"; dimmer at low brightness), "onIconColor" / "iconColor", else the
+// accent; a plain icon on an on tile takes the text colour, as the accent would
+// vanish on the on fill.
 // e: the tile's entity if the caller has it, else looked up when needed.
-void tileIconColor(TileRt& r, const HaEntity* e) {
+IconLook tileIconLook(const TileRt& r, const HaEntity* e) {
   const TileDef& d = *r.def;
-  if (!r.chip || (d.type != TILE_ACTION && d.type != TILE_TOGGLE && d.type != TILE_SLIDER && d.type != TILE_SENSOR &&
-                  d.type != TILE_COVER && d.type != TILE_AGENT))
-    return;
-  if (d.type == TILE_SENSOR && (r.iconLevel || r.haIcon)) {  // "iconLevel" wins
-    styleIconChip(r.chip, r.iconLevel ? sensorColour(r, true) : r.haIconRgb);
-    return;
-  }
+  if (d.type == TILE_SENSOR && (r.iconLevel || r.haIcon))  // "iconLevel" wins
+    return {ICON_SENSOR, r.iconLevel ? sensorColour(r, true) : r.haIconRgb, LV_OPA_COVER};
   const bool on = lv_obj_has_state(r.obj, LV_STATE_CHECKED);
   HaEntity own;
   if (d.lightIcon && !e && haGetEntity(d.entity, own)) e = &own;
   const bool lit = d.lightIcon && e && e->state == "on";
   const lv_opa_t opa = lit && e->brightness >= 0 ? (lv_opa_t)(102 + e->brightness * 153 / 255) : LV_OPA_COVER;  // 40..100 %
-  if (lit && e->rgb >= 0) {
-    lv_obj_set_style_text_color(r.chip, lv_color_hex(e->rgb), 0);
-  } else if (on && d.hasOnIconColor) {
-    lv_obj_set_style_text_color(r.chip, lv_color_hex(d.onIconColor), 0);
-  } else if (on && d.iconPlain) {
-    lv_obj_remove_local_style_prop(r.chip, LV_STYLE_TEXT_COLOR, 0);
-  } else if (d.hasIconColor) {
-    lv_obj_set_style_text_color(r.chip, lv_color_hex(d.iconColor), 0);
-  } else {
-    styleIconChip(r.chip, tileAccent(d));
-  }
-  if (lv_obj_get_style_text_opa(r.icon, LV_PART_MAIN) != opa) lv_obj_set_style_text_opa(r.icon, opa, 0);
+  if (lit && e->rgb >= 0) return {ICON_LIGHT, (uint32_t)e->rgb, opa};
+  if (on && d.hasOnIconColor) return {ICON_ON, d.onIconColor, opa};
+  if (on && d.iconPlain) return {ICON_TEXT, 0, opa};
+  if (d.hasIconColor) return {ICON_OFF, d.iconColor, opa};
+  return {ICON_ACCENT, tileAccent(d), opa};
+}
+
+void tileIconColor(TileRt& r, const HaEntity* e) {
+  const TileDef& d = *r.def;
+  if (!r.chip || (d.type != TILE_ACTION && d.type != TILE_TOGGLE && d.type != TILE_SLIDER && d.type != TILE_SENSOR &&
+                  d.type != TILE_COVER && d.type != TILE_AGENT))
+    return;
+  const IconLook k = tileIconLook(r, e);
+  if (k.from == ICON_TEXT) lv_obj_remove_local_style_prop(r.chip, LV_STYLE_TEXT_COLOR, 0);
+  else if (k.from == ICON_SENSOR || k.from == ICON_ACCENT) styleIconChip(r.chip, k.rgb);
+  else lv_obj_set_style_text_color(r.chip, lv_color_hex(k.rgb), 0);
+  animColors(r, k);
+  if (k.from != ICON_SENSOR && lv_obj_get_style_text_opa(r.icon, LV_PART_MAIN) != k.opa)
+    lv_obj_set_style_text_opa(r.icon, k.opa, 0);
 }
 
 // Glass tiles are see-through: their glass is baked into the page
@@ -769,6 +772,7 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
   lv_label_set_text(sub, tileSub(r).c_str());
   const size_t idx = s_tiles.size();
   s_tiles.push_back(r);
+  animCreate(s_tiles.back());
   if (def.type == TILE_COVER) makeCoverButtons(s_tiles.back(), idx, accent);
   else if (box) makePresetButtons(s_tiles.back(), idx);
   if (isClimateTile(s_tiles.back())) makeClimateButtons(s_tiles.back(), idx);

@@ -625,7 +625,7 @@ void applyPcStateToTile(TileRt& r) {
     setTileOn(r, on);
     changed = true;
   }
-  if ((cmd == "volume_mute" || cmd == "media_play_pause") &&
+  if (!r.anim && (cmd == "volume_mute" || cmd == "media_play_pause") &&
       (d.icon.isEmpty() || d.icon == "mdi:volume-mute" || d.icon == "mdi:play-pause")) {
     const uint32_t was = r.iconCp;
     const lv_font_t* f = iconFont(r.iconPx);

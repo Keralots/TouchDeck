@@ -63,11 +63,17 @@ void setPalette(uint8_t theme) {
 
 // An icon in its round chip: on Daylight a light tint of the accent behind a
 // darker accent, since pale accents (amber, yellow) vanish on white.
+// An icon in this accent on its chip: darker on Daylight's light chips.
+lv_color_t iconInk(uint32_t accent) {
+  const lv_color_t a = lv_color_hex(accent);
+  return s_theme == THEME_DAYLIGHT ? lv_color_mix(a, lv_color_black(), 165) : a;
+}
+
 void styleIconChip(lv_obj_t* chip, uint32_t accent) {
   const lv_color_t a = lv_color_hex(accent);
   const bool day = s_theme == THEME_DAYLIGHT;
   lv_obj_set_style_bg_color(chip, day ? lv_color_mix(a, lv_color_white(), 60) : lv_color_hex(C_CHIP), 0);
-  lv_obj_set_style_text_color(chip, day ? lv_color_mix(a, lv_color_black(), 165) : a, 0);
+  lv_obj_set_style_text_color(chip, iconInk(accent), 0);
 }
 
 lv_display_t* s_disp = nullptr;
@@ -724,6 +730,7 @@ void destroyPages(bool keepGlass = false) {
     sparkFree(r.spark);
     vizFree(r.vz);
     wxFree(r.wx);
+    animFree(r.anim);
     clockFxFree(r.cfx);
     prnFxFree(r.pfx);
   }
@@ -1720,6 +1727,11 @@ bool deckBegin(uint8_t rotation) {
   lv_obj_set_scrollbar_mode(scr, LV_SCROLLBAR_MODE_OFF);
 
   if (!iconsLoad(iconsPath(), err)) Serial.printf("Deck: icons: %s\n", err.c_str());
+  LittleFS.remove(String(sconsPath()) + ".up");  // an upload cut off by a power loss
+  if (LittleFS.exists(sconsPath())) {
+    if (SconsPack* pack = sconsRead(sconsPath(), err)) sconsUse(pack);
+    else Serial.printf("Deck: Statecons: %s\n", err.c_str());
+  }
   if (wallOnSd() && !brandLoad(err)) Serial.printf("Deck: brand icons: %s\n", err.c_str());
   {
     Preferences prefs;
@@ -1923,6 +1935,7 @@ void deckTick() {
     heroTick();
     vizTick();
     wxTick();
+    animTick();
     liveTick();
     clockFxTick();
     agentTileSync();
@@ -2271,6 +2284,31 @@ bool deckInstallIcons(const char* uploaded, String& err) {
   s_gen++;
   lv_obj_invalidate(lv_screen_active());
   return ok && !err.length();
+}
+
+bool deckInstallScons(const char* uploaded, String& err) {
+  SconsPack* pack = nullptr;
+  if (!s_disp) err = "display not running";
+  else if (s_ed.root) err = "finish editing the page on the device first";
+  else pack = sconsRead(uploaded, err);
+  // Renamed over the old pack: a failure leaves that one, on flash and on screen.
+  if (pack && !LittleFS.rename(uploaded, sconsPath())) {
+    err = "could not store the pack";
+    sconsDrop(pack);
+    pack = nullptr;
+  }
+  if (!pack) {
+    LittleFS.remove(uploaded);
+    return false;
+  }
+  // Tile players point into the pack in use.
+  stopGestures();
+  destroyPages(true);
+  sconsUse(pack);
+  buildPages();
+  s_gen++;
+  lv_obj_invalidate(lv_screen_active());
+  return true;
 }
 
 void deckReleaseIcons() {

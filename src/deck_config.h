@@ -278,6 +278,7 @@ struct TileDef {
   bool hasOkColor = false;
   uint32_t okColor = 0;     // sensor "okColor"
   String onIcon;            // toggle: the icon while on, "" = icon
+  String anim;              // "anim": Statecons icon id, animated in place of the MDI icon
   bool lightIcon = false;   // "lightIcon": a light's icon takes its colour and brightness
   HttpSensorDef http;
   String unit;  // HTTP sensor: unit for JSON numbers only

@@ -25,7 +25,7 @@ const char* stateIcon(AgentState st) {
 }
 
 void showStateIcon(TileRt& r, AgentState st) {
-  if (!r.icon || r.def->icon.length()) return;  // a chosen icon stays
+  if (!r.icon || r.anim || r.def->icon.length()) return;  // a chosen icon stays
   const uint32_t cp = iconCodepoint(stateIcon(st));
   const lv_font_t* f = cp ? iconFont(r.iconPx, cp) : nullptr;
   if (!f || cp == r.iconCp) return;

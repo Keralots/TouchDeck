@@ -279,11 +279,12 @@ void setTileOn(TileRt& r, bool on, const HaEntity* e) {
   if (on) lv_obj_add_state(r.obj, LV_STATE_CHECKED);
   else lv_obj_remove_state(r.obj, LV_STATE_CHECKED);
   HaEntity own;  // outlives the block: e may point at it below
-  if (was != on && r.def->onIcon.length() && r.icon) {
+  if (was != on && r.def->onIcon.length() && r.icon && !r.anim) {
     if (!e && r.def->entity.length() && haGetEntity(r.def->entity, own)) e = &own;
     r.iconCp = showIcon(r.icon, *r.def, e, on, r.iconPx, r.iconCp);
   }
   tileIconColor(r, e);
+  if (!r.def->entity.length()) animSetActive(r, on);  // else applyHaToTile knows better
   fxTileOn(r, was);
 }
 
@@ -614,7 +615,8 @@ void applyHaToTile(TileRt& r, bool force) {
   if (control) r.on = on;
   if (d.type == TILE_TOGGLE) setTileOn(r, on, &e);
   if (d.type == TILE_SLIDER && seen && wasOn != on) fxLevelOn(r, on);
-  if (r.icon) r.iconCp = showIcon(r.icon, d, &e, on, r.iconPx, r.iconCp);
+  if (r.anim) animSetActive(r, animHaActive(r, e, control), seen);
+  else if (r.icon) r.iconCp = showIcon(r.icon, d, &e, on, r.iconPx, r.iconCp);
   if (d.lightIcon && d.type != TILE_TOGGLE) tileIconColor(r, &e);
   lv_obj_set_style_opa(r.obj, avail ? LV_OPA_COVER : LV_OPA_50, 0);
   if (!d.label.length() && !d.noName && e.name.length() && strcmp(tileNameText(r), e.name.c_str()))
