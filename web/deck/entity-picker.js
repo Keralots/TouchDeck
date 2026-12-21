@@ -10,9 +10,7 @@ function setList(r) {
 async function loadEnts(refresh) {
   if (ents && !refresh) return;
   $("dkEnts").innerHTML =
-    '<p class="dk-empty">' +
-    (refresh ? "Fetching the entity list from Home Assistant..." : "Loading...") +
-    "</p>";
+    '<p class="dk-empty">' + (refresh ? "Fetching the entity list from Home Assistant..." : "Loading...") + "</p>";
   $("dkListUpdate").disabled = true;
   entsBusy = true;
   try {
@@ -22,8 +20,7 @@ async function loadEnts(refresh) {
   } catch (e) {
     entsErr = e.message;
     $("dkEnts").innerHTML =
-      typedRow() +
-      '<p class="dk-empty">' + esc(e.message) + "<br>Check the Home Assistant settings above.</p>";
+      typedRow() + '<p class="dk-empty">' + esc(e.message) + "<br>Check the Home Assistant settings above.</p>";
     bindEnts();
     throw e;
   } finally {
@@ -56,8 +53,7 @@ $("dkListUpdate").onclick = async () => {
 };
 function renderDomains() {
   $("dkDomains").innerHTML = DOMS.map(
-    (d) =>
-      '<span class="chip' + (d[0] === dom ? " on" : "") + '" data-d="' + d[0] + '">' + d[1] + "</span>",
+    (d) => '<span class="chip' + (d[0] === dom ? " on" : "") + '" data-d="' + d[0] + '">' + d[1] + "</span>",
   ).join("");
   $("dkDomains")
     .querySelectorAll("[data-d]")

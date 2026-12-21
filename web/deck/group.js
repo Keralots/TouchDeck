@@ -22,7 +22,12 @@ function groupBar(p, ps, at) {
     f = {},
     fid = ts[0].frame;
   gframe = (fid && isSel(frameMates(p, ts[0])) && (p.frames || []).find((x) => x.id === fid)) || null;
-  const can = !!gframe || !!frameBox(at, ts.map((t) => p.tiles.indexOf(t))),
+  const can =
+      !!gframe ||
+      !!frameBox(
+        at,
+        ts.map((t) => p.tiles.indexOf(t)),
+      ),
     full = !gframe && (p.frames || []).length >= 8,
     miss = ts.length > 1 && can && !full ? frameMiss(p, gframe ? p.tiles.filter((t) => t.frame === fid) : ts) : [],
     missNote = miss.length
@@ -46,7 +51,9 @@ function groupBar(p, ps, at) {
     ts.length +
     (ts.length === 1 ? " tile" : " tiles") +
     ' selected</b><div class="dk-tsub">' +
-    (gnote ? '<span class="dk-warn" style="margin:0">' + esc(gnote) + "</span>" : "Changes here apply to all of them.") +
+    (gnote
+      ? '<span class="dk-warn" style="margin:0">' + esc(gnote) + "</span>"
+      : "Changes here apply to all of them.") +
     '</div></div><div class="dk-tact">';
   /* One section open at a time; gtab stays across renders. */
   const tabs = [["style", "Style"]];
@@ -89,40 +96,50 @@ function groupBar(p, ps, at) {
   const [bo, bk] = gframe ? [gframe, "f"] : [f, "m"];
   if (gtab === "style")
     h += grp(
-    "Colours",
-    colRow(
-      bo,
-      bk,
-      "bgColor",
-      gframe ? "Frame background" : "Background",
-      themeBg(),
-      "The " + (gframe ? "frame" : "tile") + " background; in Glass the tint of its glass, not used with No glass. Auto uses the theme.",
-      {
-        sw: ["#1A1D23", "#0B0E13", "#FFFFFF"].concat(SW),
-        warn: gframe ? "" : mx("bgColor"),
-        off: clearOn(bo),
-      },
-    ) +
-      opRow(
+      "Colours",
+      colRow(
         bo,
         bk,
-        "opacity",
-        gframe ? "Frame opacity" : "Opacity",
-        "glassTint",
-        10,
-        "Glass only: how much of the background colour covers the picture. Auto = Glass look.",
+        "bgColor",
+        gframe ? "Frame background" : "Background",
+        themeBg(),
+        "The " +
+          (gframe ? "frame" : "tile") +
+          " background; in Glass the tint of its glass, not used with No glass. Auto uses the theme.",
+        {
+          sw: ["#1A1D23", "#0B0E13", "#FFFFFF"].concat(SW),
+          warn: gframe ? "" : mx("bgColor"),
+          off: clearOn(bo),
+        },
       ) +
-      (onlyPrn
-        ? ""
-        : colRow(f, "m", "color", "Accent colour", "#7DB5FF", "Each tile's accent (icon, metric name). Auto picks it per tile.", {
-            warn: mx("color"),
-          }) +
-          colRow(f, "m", "textColor", "Text colour", "#E6E8EC", "Auto uses the theme text colour.", {
-            sw: TXT.concat(SW),
-            warn: mx("textColor") || readHint(f.textColor),
-          })),
-    true,
-  );
+        opRow(
+          bo,
+          bk,
+          "opacity",
+          gframe ? "Frame opacity" : "Opacity",
+          "glassTint",
+          10,
+          "Glass only: how much of the background colour covers the picture. Auto = Glass look.",
+        ) +
+        (onlyPrn
+          ? ""
+          : colRow(
+              f,
+              "m",
+              "color",
+              "Accent colour",
+              "#7DB5FF",
+              "Each tile's accent (icon, metric name). Auto picks it per tile.",
+              {
+                warn: mx("color"),
+              },
+            ) +
+            colRow(f, "m", "textColor", "Text colour", "#E6E8EC", "Auto uses the theme text colour.", {
+              sw: TXT.concat(SW),
+              warn: mx("textColor") || readHint(f.textColor),
+            })),
+      true,
+    );
   if (gtab === "frame" && gframe)
     h += grp(
       "Dividers",
@@ -195,19 +212,19 @@ function groupBar(p, ps, at) {
     );
   if (gtab === "show")
     h += grp(
-    "Visibility",
-    '<div class="field">' +
-      lbl(
-        "Show",
-        "Sets the same condition on every selected tile (printer tiles skip the PC, sound and music ones).",
-      ) +
-      '<select id="dkGWhen">' +
-      (wsame ? "" : '<option value="?" selected disabled>Mixed</option>') +
-      whens.map((o) => opt(o[0], o[1], wsame && o[0] === k0)).join("") +
-      "</select></div>" +
-      (wsame && k0 === "printer" ? prnWhenHtml(w0, "g") : "") +
-      (wsame && k0 === "entity" ? entWhenHtml(w0, "g") : ""),
-  );
+      "Visibility",
+      '<div class="field">' +
+        lbl(
+          "Show",
+          "Sets the same condition on every selected tile (printer tiles skip the PC, sound and music ones).",
+        ) +
+        '<select id="dkGWhen">' +
+        (wsame ? "" : '<option value="?" selected disabled>Mixed</option>') +
+        whens.map((o) => opt(o[0], o[1], wsame && o[0] === k0)).join("") +
+        "</select></div>" +
+        (wsame && k0 === "printer" ? prnWhenHtml(w0, "g") : "") +
+        (wsame && k0 === "entity" ? entWhenHtml(w0, "g") : ""),
+    );
   if (gtab === "page")
     h += grp(
       "Page",

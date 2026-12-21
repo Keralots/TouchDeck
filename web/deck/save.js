@@ -58,8 +58,7 @@ window.snPageSave = window.snPageSave || {};
 window.snPageSave.printers = {
   dirty: () => dirty || typedSecrets().length > 0,
   note: () => (dirty ? "Unsaved deck changes (printers, pages and tiles)" : "Unsaved changes"),
-  revertAsk: () =>
-    dirty ? "Revert also drops the unsaved changes on Pages & tiles. Revert?" : "",
+  revertAsk: () => (dirty ? "Revert also drops the unsaved changes on Pages & tiles. Revert?" : ""),
   async save() {
     /* The device must know the printer before its serial and code apply. */
     const snap = secretSnap();
@@ -74,8 +73,7 @@ window.snPageSave.printers = {
   },
   async revert() {
     if (dirty) await loadDeck();
-    else
-      (deck && deck.printers ? deck.printers : []).forEach((d) => prnSec.delete(d));
+    else (deck && deck.printers ? deck.printers : []).forEach((d) => prnSec.delete(d));
     renderPrinters();
     if (window.snSaveBarUpdate) window.snSaveBarUpdate();
   },

@@ -1,5 +1,4 @@
-const opt = (v, l, on) =>
-  '<option value="' + esc(v) + '"' + (on ? " selected" : "") + ">" + esc(l) + "</option>";
+const opt = (v, l, on) => '<option value="' + esc(v) + '"' + (on ? " selected" : "") + ">" + esc(l) + "</option>";
 const isHttpSensor = (t) => t.type === "sensor" && !!t.http;
 const isHttp = (t) => !!(t.tap && t.tap.action === "http");
 const isPcCmd = (t) => !!(t.tap && t.tap.action === "pc");
@@ -48,7 +47,12 @@ function actText(a) {
 /* Labels and icons the editor set itself; a user's own stay when the action changes. */
 const PAGE_ICON = "mdi:chevron-right";
 const autoLabel = (t) =>
-  !t.label || t.label === "HTTP" || t.label === "Button" || t.label === "Screensaver" || PCCMD.some((c) => c[1] === t.label) || pages().some((q) => (q.name || q.id) === t.label);
+  !t.label ||
+  t.label === "HTTP" ||
+  t.label === "Button" ||
+  t.label === "Screensaver" ||
+  PCCMD.some((c) => c[1] === t.label) ||
+  pages().some((q) => (q.name || q.id) === t.label);
 const autoIcon = (t) =>
   !t.icon || t.icon === "mdi:web" || t.icon === PAGE_ICON || PCCMD.some((c) => "mdi:" + c[2] === t.icon);
 function pageAuto(t) {
@@ -173,10 +177,7 @@ function moreRow(t, i) {
     ].forEach(([k, label]) => {
       h +=
         '<div class="field">' +
-        lbl(
-          label,
-          isHttpSensor(t) ? "" : "Thresholds use the sensor unit; Critical lower than Warn = low is bad.",
-        ) +
+        lbl(label, isHttpSensor(t) ? "" : "Thresholds use the sensor unit; Critical lower than Warn = low is bad.") +
         '<input type="number" step="any" data-th="' +
         i +
         '" data-tk="' +
@@ -186,27 +187,27 @@ function moreRow(t, i) {
         '" placeholder="Unset"></div>';
     });
     if (!(t.rows && t.rows.length))
-    h +=
-      '<div class="field">' +
-      lbl(
-        "Icon colour",
-        "Follows thresholds: the icon turns amber or red with the reading. From Home Assistant: the entity's icon_color attribute (#RRGGBB), set by a template sensor.",
-      ) +
-      '<select data-il="' +
-      i +
-      '">' +
-      opt("", "Own colour", !t.iconLevel && !t.iconFromHa) +
-      opt("level", "Follows thresholds", !!t.iconLevel) +
-      opt("ha", "From Home Assistant", !t.iconLevel && !!t.iconFromHa) +
-      "</select></div>" +
-      colRow(
-        t,
-        i,
-        "okColor",
-        "OK colour",
-        "#5cc9a7",
-        "With Warn or Critical set: the reading, and an icon that follows thresholds, while neither is reached. Auto keeps the normal colours.",
-      );
+      h +=
+        '<div class="field">' +
+        lbl(
+          "Icon colour",
+          "Follows thresholds: the icon turns amber or red with the reading. From Home Assistant: the entity's icon_color attribute (#RRGGBB), set by a template sensor.",
+        ) +
+        '<select data-il="' +
+        i +
+        '">' +
+        opt("", "Own colour", !t.iconLevel && !t.iconFromHa) +
+        opt("level", "Follows thresholds", !!t.iconLevel) +
+        opt("ha", "From Home Assistant", !t.iconLevel && !!t.iconFromHa) +
+        "</select></div>" +
+        colRow(
+          t,
+          i,
+          "okColor",
+          "OK colour",
+          "#5cc9a7",
+          "With Warn or Critical set: the reading, and an icon that follows thresholds, while neither is reached. Auto keeps the normal colours.",
+        );
   }
   const sensorPart = h;
   let wideAct = false;
@@ -290,17 +291,14 @@ function moreRow(t, i) {
     }
     if (k === "http") {
       wideAct = true;
-      const body =
-        typeof tp.body === "object" && tp.body !== null ? JSON.stringify(tp.body) : tp.body || "";
+      const body = typeof tp.body === "object" && tp.body !== null ? JSON.stringify(tp.body) : tp.body || "";
       h +=
         '<div class="field">' +
         lbl("Method") +
         '<select data-hm="' +
         i +
         '">' +
-        ["GET", "POST", "PUT", "PATCH", "DELETE"]
-          .map((m) => opt(m, m, (tp.method || "GET") === m))
-          .join("") +
+        ["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => opt(m, m, (tp.method || "GET") === m)).join("") +
         "</select></div>" +
         '<div class="field wide">' +
         lbl("URL") +
@@ -311,7 +309,10 @@ function moreRow(t, i) {
         '" placeholder="http://192.168.0.50/cm?cmnd=Power%20Toggle" spellcheck="false">' +
         '<p class="field-hint" style="margin:4px 0 0">Plain http on the local network. The request is stored in the deck configuration, which anyone on your network can read through this portal: avoid putting important passwords in it.</p></div>' +
         '<div class="field">' +
-        lbl("Body (optional)", "A body that starts with { or [ goes out as application/json, other text as text/plain.") +
+        lbl(
+          "Body (optional)",
+          "A body that starts with { or [ goes out as application/json, other text as text/plain.",
+        ) +
         '<textarea data-hb="' +
         i +
         '" spellcheck="false">' +

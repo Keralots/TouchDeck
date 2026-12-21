@@ -14,8 +14,7 @@ const SW = [
   "#C98500",
 ];
 const TXT = ["#FFFFFF", "#E6E8EC", "#1D2129"];
-const autoCol = (t) =>
-  t.type === "metric" ? PAL[((t.metric || 1) - 1) % 8] : COL[domainOf(t.entity)] || "#7DB5FF";
+const autoCol = (t) => (t.type === "metric" ? PAL[((t.metric || 1) - 1) % 8] : COL[domainOf(t.entity)] || "#7DB5FF");
 /* WCAG contrast against a dark tile (Midnight, Glass) and a light one (Daylight). */
 const lum = (h) => {
   const v = [1, 3, 5]
@@ -111,7 +110,9 @@ function colorField(t, i) {
       "Colours",
       colRow(t, i, "color", "Time colour", "#E6E8EC", theme, { sw: tx, warn: readHint(t.color) }) +
         colRow(t, i, "textColor", "Date colour", "#E6E8EC", theme, { sw: tx, warn: readHint(t.textColor) }) +
-        (t.style === "orbit" ? colRow(t, i, "chartColor", "Ring colour", "#5CC9A7", "Auto uses the theme accent.") : "") +
+        (t.style === "orbit"
+          ? colRow(t, i, "chartColor", "Ring colour", "#5CC9A7", "Auto uses the theme accent.")
+          : "") +
         lookOff(t, i),
       true,
     );
@@ -169,15 +170,10 @@ function colorField(t, i) {
       { extra: tg ? "" : lightBtn(t, i) },
     );
   h +=
-    colRow(
-      t,
-      i,
-      "textColor",
-      tg ? "Off text colour" : "Text colour",
-      "#E6E8EC",
-      (m ? "The value. " : "") + theme,
-      { sw: tx, warn: readHint(t.textColor) },
-    ) + lookOff(t, i);
+    colRow(t, i, "textColor", tg ? "Off text colour" : "Text colour", "#E6E8EC", (m ? "The value. " : "") + theme, {
+      sw: tx,
+      warn: readHint(t.textColor),
+    }) + lookOff(t, i);
   if (t.type === "cover")
     h += opRow(
       t,
@@ -275,7 +271,9 @@ function lookOn(t, i) {
       i,
       "onIconColor",
       "On icon colour",
-      t.iconStyle === "plain" || t.iconStyle === "large" ? t.onTextColor || "#221602" : t.iconColor || t.color || autoCol(t),
+      t.iconStyle === "plain" || t.iconStyle === "large"
+        ? t.onTextColor || "#221602"
+        : t.iconColor || t.color || autoCol(t),
       "The icon while the tile is on. Auto keeps Off icon colour in a circle; without a circle the icon takes On text colour." +
         LIGHT_HINT(t),
       { extra: lightBtn(t, i) },
@@ -326,7 +324,9 @@ function iconFields(t, i) {
     lbl(
       "Icon style",
       "Without a circle the icon fills its place. No icon leaves its corner empty." +
-        (textOk ? " Name only, centred puts the name in the middle of the tile, as large as it fits, with the state under it." : "") +
+        (textOk
+          ? " Name only, centred puts the name in the middle of the tile, as large as it fits, with the state under it."
+          : "") +
         (large
           ? " Large puts a big icon left of the name and the reading or state where the tile has room; on a smaller tile a button, switch or slider keeps the big icon in its corner, a sensor the normal layout."
           : ""),
@@ -356,5 +356,4 @@ function iconFields(t, i) {
   return grp("Icon", h);
 }
 /* Tiles with an icon chip: icon style and icon colours apply. */
-const iconTile = (t) =>
-  ["action", "toggle", "slider", "sensor", "cover", "agent"].includes(t.type) && !isPcVol(t);
+const iconTile = (t) => ["action", "toggle", "slider", "sensor", "cover", "agent"].includes(t.type) && !isPcVol(t);

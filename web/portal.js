@@ -149,9 +149,7 @@
     const open = document.documentElement.classList.toggle("nav-open");
     $("navToggle").setAttribute("aria-expanded", open ? "true" : "false");
   });
-  $("navScrim").addEventListener("click", () =>
-    showPage(document.querySelector(".nav-item.active").dataset.nav),
-  );
+  $("navScrim").addEventListener("click", () => showPage(document.querySelector(".nav-item.active").dataset.nav));
 
   /* formRev counts edits: a save clears dirty only if nothing changed while it was sent. */
   let formRev = 0;
@@ -184,8 +182,7 @@
     $("brightnessVal").textContent = pct("brightness");
     $("nightBrightnessVal").textContent = pct("nightBrightness");
     $("nightWakeLevelVal").textContent = pct("nightWakeLevel");
-    $("warnThresholdVal").textContent =
-      $("warnThreshold").value === "0" ? "Off" : $("warnThreshold").value + "%";
+    $("warnThresholdVal").textContent = $("warnThreshold").value === "0" ? "Off" : $("warnThreshold").value + "%";
     $("ledBrightnessVal").textContent = pct("ledBrightness");
     $("ledNightBrightnessVal").textContent = pct("ledNightBrightness");
     $("glassTintVal").textContent = $("glassTint").value + "%";
@@ -198,7 +195,8 @@
     $("hapticStrengthVal").textContent = $("hapticStrength").value + "%";
     $("hapticMsVal").textContent = $("hapticMs").value + " ms";
     $("audioVolumeVal").textContent = $("audioVolume").value + "%";
-    $("agentPgaVal").textContent = [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 34.5, 36, 37.5][Number($("agentPga").value)] + " dB";
+    $("agentPgaVal").textContent =
+      [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 34.5, 36, 37.5][Number($("agentPga").value)] + " dB";
     $("agentBoostVal").textContent = "+" + $("agentBoost").value + " dB";
   }
   [
@@ -228,7 +226,13 @@
   $("theme").addEventListener("change", updateGlassFields);
   // Animations: the presets as touch, on/off, page, card (as on the deck);
   // switching to Custom starts from the preset that was chosen.
-  const FX_SETS = [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3], [4, 4, 4, 1]];
+  const FX_SETS = [
+    [0, 0, 0, 0],
+    [1, 1, 1, 1],
+    [2, 2, 2, 2],
+    [3, 3, 3, 3],
+    [4, 4, 4, 1],
+  ];
   const FX_IDS = ["fxTouch", "fxToggle", "fxPage", "fxCard"];
   let fxPreset = 0;
   function updateFxFields() {
@@ -467,7 +471,8 @@
   });
 
   function fillEncoders(encoders) {
-    const card = $("encoderCard"), supported = !!encoders?.supported;
+    const card = $("encoderCard"),
+      supported = !!encoders?.supported;
     card.classList.toggle("hidden", !supported);
     qa("input, select, button", card).forEach((field) => (field.disabled = !supported));
     if (!supported) return;
@@ -537,8 +542,13 @@
       $("agentMeterFloor").style.left = agentMeterPos(st.floor) + "%";
       if (live)
         $("agentMeterText").textContent =
-          "Level " + Number(st.level).toFixed(0) + " dBFS, room " + Number(st.floor).toFixed(0) +
-          " dBFS (" + (Number(st.level) - Number(st.floor)).toFixed(0) + " dB above the room).";
+          "Level " +
+          Number(st.level).toFixed(0) +
+          " dBFS, room " +
+          Number(st.floor).toFixed(0) +
+          " dBFS (" +
+          (Number(st.level) - Number(st.floor)).toFixed(0) +
+          " dB above the room).";
       $("agentMicTest").textContent = st.state === "mic test" ? "Stop the test" : "Test microphones";
       $("agentUser").textContent = st.user || "--";
       $("agentReply").textContent = st.reply || "--";
@@ -665,7 +675,12 @@
     if (!t) return;
     if (t.dataset.audioTest) {
       const k = t.dataset.audioTest,
-        pick = { finished: "audioFileFinished", error: "audioFileError", cooled: "audioFileCooled", timer: "audioFileTimer" }[k];
+        pick = {
+          finished: "audioFileFinished",
+          error: "audioFileError",
+          cooled: "audioFileCooled",
+          timer: "audioFileTimer",
+        }[k];
       audioTest(k, pick ? $(pick).value : "");
     } else if (t.dataset.audioPlay) {
       audioTest("finished", t.dataset.audioPlay);
@@ -825,7 +840,7 @@
     updateHapticFields();
     const tof = c.tof || {};
     setCheck("tofEnabled", tof.enabled);
-    const tofAllowed = (l.allowedPins || []);
+    const tofAllowed = l.allowedPins || [];
     ["tofSda", "tofScl"].forEach((id) => {
       const field = $(id);
       field.replaceChildren(new Option("Choose GPIO", "0"));
@@ -836,7 +851,7 @@
     updateTofFields();
     const ths = c.tempHum || {};
     setCheck("thsEnabled", ths.enabled);
-    const thsAllowed = (l.allowedPins || []);
+    const thsAllowed = l.allowedPins || [];
     const thsPinField = $("thsPin");
     thsPinField.replaceChildren(new Option("Choose GPIO", "0"));
     thsAllowed.forEach((pin) => thsPinField.add(new Option("GPIO " + pin, pin)));
@@ -924,7 +939,8 @@
     $("fps60Card").classList.toggle("hidden", !adv.fps60);
     setVal("quickPanel", adv.quickPanel || "open");
     // A time set by a backup that the list lacks stays selectable.
-    const home = String(adv.homeAfterS || 0), homeSel = $("homeAfterS");
+    const home = String(adv.homeAfterS || 0),
+      homeSel = $("homeAfterS");
     if (homeSel && ![...homeSel.options].some((o) => o.value === home))
       homeSel.add(new Option("After " + home + " seconds without a touch", home));
     setVal("homeAfterS", home);
@@ -1158,14 +1174,17 @@
   });
 
   function pcStatusText(code) {
-    return (
-      { 1: "OK", 2: "Sensor API error", 3: "LHM offline", 4: "LHM starting" }[code] || "Waiting for telemetry"
-    );
+    return { 1: "OK", 2: "Sensor API error", 3: "LHM offline", 4: "LHM starting" }[code] || "Waiting for telemetry";
   }
-  let statusTimer = 0, statusBusy = false, apRouted = false;
+  let statusTimer = 0,
+    statusBusy = false,
+    apRouted = false;
   function encoderStatusVisible() {
-    return config?.encoders?.supported && !document.hidden &&
-      document.querySelector(".page.active")?.dataset.page === "hardware";
+    return (
+      config?.encoders?.supported &&
+      !document.hidden &&
+      document.querySelector(".page.active")?.dataset.page === "hardware"
+    );
   }
   function scheduleStatus(delay) {
     clearTimeout(statusTimer);
@@ -1181,7 +1200,8 @@
       const s = await getJson("/api/status?t=" + Date.now());
       if (encoderStatusVisible()) {
         encoderRows.forEach(({ status }, i) => {
-          const live = s.encoders?.[i], saved = config.encoders.items[i];
+          const live = s.encoders?.[i],
+            saved = config.encoders.items[i];
           if (!live || !saved.enabled) return;
           const detents = Math.trunc(live.count / saved.countsPerDetent);
           const key = saved.pinKey ? (live.key ? "pressed" : "released") : "none";
@@ -1375,8 +1395,7 @@
       }
       if (!parsed || parsed.format !== "touchdeck-config")
         throw new Error("This is not a TouchDeck configuration backup");
-      if (!confirm("Restore this configuration and restart the device? WiFi credentials will be preserved."))
-        return;
+      if (!confirm("Restore this configuration and restart the device? WiFi credentials will be preserved.")) return;
       $("backupImport").disabled = true;
       const data = await getJson("/api/config/import", {
         method: "POST",
@@ -1656,14 +1675,15 @@
       grid.appendChild(button);
     }
     $("wallSpace_" + o).textContent =
-      wallGallery() === "b" ? s.files.length + " pictures" :
-      (wallSource === 2 ? (wallGallery() === "d" ? "Daily: " : "My pictures: ") : "") +
-      s.files.length +
-      " of " +
-      (s.count || 0) +
-      " pictures - about " +
-      Math.max(0, Math.floor(((s.free || 0) - 256 * 1024) / (60 * 1024))) +
-      " more pictures fit";
+      wallGallery() === "b"
+        ? s.files.length + " pictures"
+        : (wallSource === 2 ? (wallGallery() === "d" ? "Daily: " : "My pictures: ") : "") +
+          s.files.length +
+          " of " +
+          (s.count || 0) +
+          " pictures - about " +
+          Math.max(0, Math.floor(((s.free || 0) - 256 * 1024) / (60 * 1024))) +
+          " more pictures fit";
     $("wallMore_" + o).classList.toggle("hidden", s.files.length >= (s.count || 0));
     pfxSync();
     $("wallMore_" + o).disabled = wallBusy || wallRefreshing;
@@ -1707,26 +1727,26 @@
         $("sdState").textContent =
           (sd.format ? "Format at the last restart: " + sd.format + "\n" : "") +
           (!sd.enabled
-          ? "Not enabled"
-          : !sd.mounted
-            ? "Card not mounted" +
-              (sd.error ? " (" + sd.error + ")" : "") +
-              " - using internal storage. " +
-              (/not accepted/.test(sd.error || "")
-                ? "Format card below erases it and makes it readable."
-                : "Power the deck off and on to retry.") +
-              (sd.log ? "\n" + sd.log : "")
-            : "Mounted" +
-              (sd.mode ? " (" + sd.mode + ")" : "") +
-              ": " +
-              Math.floor(data.free / 1048576) +
-              " MB free of " +
-              Math.floor(data.total / 1048576) +
-              " MB - My pictures: " +
-              sd.own.join(" landscape / ") +
-              " portrait; Daily: " +
-              sd.daily.join(" landscape / ") +
-              " portrait");
+            ? "Not enabled"
+            : !sd.mounted
+              ? "Card not mounted" +
+                (sd.error ? " (" + sd.error + ")" : "") +
+                " - using internal storage. " +
+                (/not accepted/.test(sd.error || "")
+                  ? "Format card below erases it and makes it readable."
+                  : "Power the deck off and on to retry.") +
+                (sd.log ? "\n" + sd.log : "")
+              : "Mounted" +
+                (sd.mode ? " (" + sd.mode + ")" : "") +
+                ": " +
+                Math.floor(data.free / 1048576) +
+                " MB free of " +
+                Math.floor(data.total / 1048576) +
+                " MB - My pictures: " +
+                sd.own.join(" landscape / ") +
+                " portrait; Daily: " +
+                sd.daily.join(" landscape / ") +
+                " portrait");
         wallRender(o);
       }
     } catch (e) {
@@ -1769,22 +1789,22 @@
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
       const blob = await new Promise((resolve, reject) =>
-        c.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error("JPEG conversion failed"))),
-          "image/jpeg",
-          0.9,
-        ),
+        c.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("JPEG conversion failed"))), "image/jpeg", 0.9),
       );
       const fx = await pfxFromFile(file);
       if (!fx) return blob;
-      const at = (v, from, off, to) => Math.round(((v / 100) * from * scale + off) / to * 1000) / 10;
+      const at = (v, from, off, to) => Math.round((((v / 100) * from * scale + off) / to) * 1000) / 10;
       const pts = (fx.glow || "")
         .split(";")
         .map((p) => p.split(",").map(Number))
         .filter((p) => p.length === 3 && p.every(Number.isFinite))
         .map(([x, y, r]) =>
-          [at(x, img.width, (c.width - w) / 2, c.width), at(y, img.height, (c.height - h) / 2, c.height),
-           Math.min(8, at(r, img.width, 0, c.width))].join(",")); /* the deck skips a radius over 8 */
+          [
+            at(x, img.width, (c.width - w) / 2, c.width),
+            at(y, img.height, (c.height - h) / 2, c.height),
+            Math.min(8, at(r, img.width, 0, c.width)),
+          ].join(","),
+        ); /* the deck skips a radius over 8 */
       /* The deck keeps 63 characters: drop whole points rather than cut one. */
       while (pts.join(";").length > 63) pts.pop();
       fx.glow = pts.join(";");
@@ -1799,7 +1819,7 @@
   async function pfxFromFile(file) {
     const b = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
     if (b[0] !== 0xff || b[1] !== 0xd8) return null;
-    for (let at = 2; at + 4 <= b.length && b[at] === 0xff && b[at + 1] !== 0xda && b[at + 1] !== 0xd9; ) {
+    for (let at = 2; at + 4 <= b.length && b[at] === 0xff && b[at + 1] !== 0xda && b[at + 1] !== 0xd9;) {
       const len = (b[at + 2] << 8) | b[at + 3];
       if (len < 2) break;
       if (b[at + 1] === 0xea && PFX_SIG.every((v, i) => b[at + 4 + i] === v)) {
@@ -1835,8 +1855,7 @@
     pfxPick = null,
     pfxLoaded = null; /* the target whose settings fill the card; Save waits for it */
   function pfxTarget() {
-    for (const o of ["l", "p"])
-      if (walls[o].selected.size === 1) return { o, n: [...walls[o].selected][0] };
+    for (const o of ["l", "p"]) if (walls[o].selected.size === 1) return { o, n: [...walls[o].selected][0] };
     /* Same rule as the deck editor: an odd rotation is landscape. */
     const o = config && config.display && config.display.rotation % 2 === 0 ? "p" : "l",
       cur = walls[o].current || "";
@@ -1862,7 +1881,11 @@
     const j = {
       fx: PFX_IDS.reduce((m, id, i) => m | ($(id).checked ? 1 << i : 0), 0),
       glow: $("photoGlow").value.trim(),
-      col: PFX_COL.map((c, i) => $("pfxCol" + i).value.replace("#", "").toLowerCase()),
+      col: PFX_COL.map((c, i) =>
+        $("pfxCol" + i)
+          .value.replace("#", "")
+          .toLowerCase(),
+      ),
       amt: PFX_IDS.map((id, i) => Number($("pfxAmt" + i).value)),
       spd: PFX_IDS.map((id, i) => Number($("pfxSpd" + i).value)),
     };

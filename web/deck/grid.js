@@ -10,8 +10,7 @@ const cl = (v, a, b) => Math.min(b, Math.max(a, v == null ? a : Math.round(v)));
 /* Like the firmware's parser: a non-integer takes the default, an integer is clamped to 1..gridMax. */
 const gi = (v, d) => (Number.isInteger(v) ? Math.min(scr.gridMax, Math.max(1, v)) : d);
 /* Like the firmware: a number rounds to the nearest half cell and is clamped, anything else takes the default. */
-const hv = (v, d, a, b) =>
-  typeof v === "number" && isFinite(v) ? Math.min(b, Math.max(a, Math.round(v * 2))) : d;
+const hv = (v, d, a, b) => (typeof v === "number" && isFinite(v) ? Math.min(b, Math.max(a, Math.round(v * 2))) : d);
 const tdim = (t) => {
   const q = tpos(t);
   return [hv(q.w, 2, 1, 2 * scr.gridMax), hv(q.h, 2, 1, 2 * scr.gridMax)];
@@ -119,9 +118,7 @@ const free = (at, k, q, c, r) =>
   q.y >= 0 &&
   q.x + q.w <= c &&
   q.y + q.h <= r &&
-  at.every(
-    (o, j) => j === k || !o || o.x >= q.x + q.w || o.x + o.w <= q.x || o.y >= q.y + q.h || o.y + o.h <= q.y,
-  );
+  at.every((o, j) => j === k || !o || o.x >= q.x + q.w || o.x + o.w <= q.x || o.y >= q.y + q.h || o.y + o.h <= q.y);
 const ovl = (a, b) => {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x),
     h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
@@ -159,8 +156,7 @@ function swapPlan(at, k, q, c, r) {
     }
   return null;
 }
-const rgba = (h, a) =>
-  "rgba(" + [1, 3, 5].map((n) => parseInt(h.substr(n, 2), 16)).join(",") + "," + a + ")";
+const rgba = (h, a) => "rgba(" + [1, 3, 5].map((n) => parseInt(h.substr(n, 2), 16)).join(",") + "," + a + ")";
 /* A button or sensor's icon in the grid: in a circle or plain, in its icon colour. */
 function gchip(t, col, cp) {
   if (t.icon === "none") return "";
@@ -197,17 +193,17 @@ function gtile(t, k, a) {
     ? "Now playing"
     : wx
       ? "Weather"
-    : vz
-      ? t.style === "scope"
-        ? "Oscilloscope"
-        : "Visualizer"
-      : ck
-      ? "Clock"
-      : pr
-        ? prnTileName(t)
-        : t.type === "agent"
-          ? t.label || "AI Agent"
-          : t.label || (m ? (mm ? mm.name : "Metric #" + t.metric) : (en && en.name) || t.entity || "Tile");
+      : vz
+        ? t.style === "scope"
+          ? "Oscilloscope"
+          : "Visualizer"
+        : ck
+          ? "Clock"
+          : pr
+            ? prnTileName(t)
+            : t.type === "agent"
+              ? t.label || "AI Agent"
+              : t.label || (m ? (mm ? mm.name : "Metric #" + t.metric) : (en && en.name) || t.entity || "Tile");
   const chip = iconTile(t) ? gchip(t, col, cp) : null;
   return (
     '<div class="dk-gt' +
@@ -262,7 +258,7 @@ function frameBox(at, ks) {
     box = { x: x, y: y, w: Math.max(...rs.map((a) => a.x + a.w)) - x, h: Math.max(...rs.map((a) => a.y + a.h)) - y };
   if (at.some((a, i) => a && !ks.includes(i) && ovl(a, box))) return null;
   const got = [0];
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false;
     rs.forEach((a, i) => {
       if (got.includes(i) || !got.some((j) => touch(a, rs[j]))) return;
@@ -276,7 +272,9 @@ function frameBox(at, ks) {
 function divLines(f, b, rs) {
   if (!f.dividers) return "";
   const full = f.dividers === "full",
-    bg = f.dividerColor ? rgba(f.dividerColor, (f.dividerOpacity != null ? f.dividerOpacity : 100) / 100) : "var(--mute)",
+    bg = f.dividerColor
+      ? rgba(f.dividerColor, (f.dividerOpacity != null ? f.dividerOpacity : 100) / 100)
+      : "var(--mute)",
     w = f.dividerWidth || 1,
     mg = "-" + (3 + w / 2) + "px";
   let h = "";
@@ -292,10 +290,22 @@ function divLines(f, b, rs) {
         /* -3px: half the preview grid's 6px gap */
         e1 = full && s1 > lo ? "-3px" : "0",
         e2 = full && s2 < hi ? "-3px" : "0",
-        area = side ? s1 + 1 + "/" + (c.x + 1) + "/" + (s2 + 1) + "/" + (c.x + 2) : c.y + 1 + "/" + (s1 + 1) + "/" + (c.y + 2) + "/" + (s2 + 1),
+        area = side
+          ? s1 + 1 + "/" + (c.x + 1) + "/" + (s2 + 1) + "/" + (c.x + 2)
+          : c.y + 1 + "/" + (s1 + 1) + "/" + (c.y + 2) + "/" + (s2 + 1),
         st = side
-          ? "justify-self:start;width:" + w + "px;margin-left:" + mg + ";" + (full ? "margin-top:" + e1 + ";margin-bottom:" + e2 : "align-self:center;height:60%")
-          : "align-self:start;height:" + w + "px;margin-top:" + mg + ";" + (full ? "margin-left:" + e1 + ";margin-right:" + e2 : "justify-self:center;width:60%");
+          ? "justify-self:start;width:" +
+            w +
+            "px;margin-left:" +
+            mg +
+            ";" +
+            (full ? "margin-top:" + e1 + ";margin-bottom:" + e2 : "align-self:center;height:60%")
+          : "align-self:start;height:" +
+            w +
+            "px;margin-top:" +
+            mg +
+            ";" +
+            (full ? "margin-left:" + e1 + ";margin-right:" + e2 : "justify-self:center;width:60%");
       h += '<div class="dk-div" style="grid-area:' + area + ";background:" + bg + ";" + st + '"></div>';
     }),
   );

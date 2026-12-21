@@ -13,10 +13,7 @@ function tilePicker() {
       : "") +
     (prnOn() && (deck.printers || []).length ? group("Printers", entry("dkAddPrinter", "Printer tile")) : "") +
     (window.snPc || window.snHa
-      ? group(
-          "Media",
-          entry("dkAddMedia", "Now playing") + (window.snPc ? entry("dkAddViz", "Visualizer") : ""),
-        )
+      ? group("Media", entry("dkAddMedia", "Now playing") + (window.snPc ? entry("dkAddViz", "Visualizer") : ""))
       : "") +
     group("Clock &amp; weather", entry("dkAddClock", "Clock") + entry("dkAddWeather", "Weather")) +
     group(
@@ -57,7 +54,11 @@ function pageSummary(p, c, r, land) {
   }
   if (k === "printer") {
     const pr = w.printer === "*" ? { name: "any printer" } : (deck.printers || []).find((x) => x.id === w.printer);
-    shown = "While " + (pr ? pr.name || pr.id : w.printer || "a printer") + " is " + (w.state === "printing" ? "printing" : "on");
+    shown =
+      "While " +
+      (pr ? pr.name || pr.id : w.printer || "a printer") +
+      " is " +
+      (w.state === "printing" ? "printing" : "on");
   }
   return [
     p.name || p.id,
@@ -139,12 +140,7 @@ function renderPage() {
   let g = "";
   for (let y = 0; y < r; y++)
     for (let x = 0; x < c; x++)
-      g +=
-        '<div class="dk-cell" style="grid-area:' +
-        (2 * y + 1) +
-        "/" +
-        (2 * x + 1) +
-        '/span 2/span 2"></div>';
+      g += '<div class="dk-cell" style="grid-area:' + (2 * y + 1) + "/" + (2 * x + 1) + '/span 2/span 2"></div>';
   const hd = headerOn ? 30 : 0;
   /* Wide windows: grid preview (sticky) left, tile list right; narrow: stacked. */
   h +=
@@ -179,7 +175,14 @@ function renderPage() {
                     : "var(--mute)")
                 : "") +
               '"></div>' +
-              divLines(f, b, p.tiles.map((t, k) => k).filter((k) => p.tiles[k].frame === f.id && at[k]).map((k) => at[k]))
+              divLines(
+                f,
+                b,
+                p.tiles
+                  .map((t, k) => k)
+                  .filter((k) => p.tiles[k].frame === f.id && at[k])
+                  .map((k) => at[k]),
+              )
           : "";
       })
       .join("") +
@@ -197,90 +200,88 @@ function renderPage() {
       '<div class="dk-row"><span class="dk-tsub" style="margin:0">Move the selected tile to</span><select id="dkMvPg" style="width:auto">' +
       ps.map((q, i) => (i === cur ? "" : opt(String(i), q.name || q.id, false))).join("") +
       '</select><button type="button" class="btn" id="dkMv">Move</button></div>';
-  const rows = p.tiles
-      .map((t, i) => {
-        if (t.type === "metric") return metricRow(t, i);
-        if (t.type === "clock") return clockRow(t, i);
-        if (t.type === "media") return mediaRow(t, i);
-        if (t.type === "viz") return vizRow(t, i);
-        if (t.type === "weather") return weatherRow(t, i);
-        if (t.type === "agent") return agentRow(t, i);
-        if (isPcVol(t)) return pcVolRow(t, i);
-        if (t.type === "printer") return offT(t) ? "" : printerRow(t, i);
-        const d = domainOf(t.entity);
-        const en = entMap[t.entity];
-        const nm = en && en.name ? en.name : t.entity || (isHttpSensor(t) ? "HTTP sensor" : "No entity");
-        const cp = iconOptional(t) ? iconCp(t.icon) : tileCp(t);
-        const acts = isHttpSensor(t)
-          ? ""
-          : [t.tap && "Tap: " + actText(t.tap), t.hold && "Hold: " + actText(t.hold)].filter(Boolean).join(" \u00b7 ");
-        return (
-          '<div class="dk-tile' +
-          (i === sel ? " sel" : "") +
-          '"><button type="button" class="dk-ic' +
-          (cp ? " mdi" : "") +
-          '" data-ic="' +
+  const rows = p.tiles.map((t, i) => {
+    if (t.type === "metric") return metricRow(t, i);
+    if (t.type === "clock") return clockRow(t, i);
+    if (t.type === "media") return mediaRow(t, i);
+    if (t.type === "viz") return vizRow(t, i);
+    if (t.type === "weather") return weatherRow(t, i);
+    if (t.type === "agent") return agentRow(t, i);
+    if (isPcVol(t)) return pcVolRow(t, i);
+    if (t.type === "printer") return offT(t) ? "" : printerRow(t, i);
+    const d = domainOf(t.entity);
+    const en = entMap[t.entity];
+    const nm = en && en.name ? en.name : t.entity || (isHttpSensor(t) ? "HTTP sensor" : "No entity");
+    const cp = iconOptional(t) ? iconCp(t.icon) : tileCp(t);
+    const acts = isHttpSensor(t)
+      ? ""
+      : [t.tap && "Tap: " + actText(t.tap), t.hold && "Hold: " + actText(t.hold)].filter(Boolean).join(" \u00b7 ");
+    return (
+      '<div class="dk-tile' +
+      (i === sel ? " sel" : "") +
+      '"><button type="button" class="dk-ic' +
+      (cp ? " mdi" : "") +
+      '" data-ic="' +
+      i +
+      '" title="' +
+      esc(t.icon === "none" ? "No icon" : cp ? t.icon || (en && en.icon) || "automatic" : "Choose an icon") +
+      '" style="background:' +
+      (t.color || COL[d] || "#7DB5FF") +
+      '">' +
+      (cp ? String.fromCodePoint(cp) : esc((d || "?").slice(0, 2).toUpperCase())) +
+      '</button><div class="dk-tmain"><input type="text" data-l="' +
+      i +
+      '" value="' +
+      esc(t.label === "" ? " " : t.label || "") +
+      '" placeholder="' +
+      esc(nm) +
+      '"><div class="dk-tsub">' +
+      esc(
+        t.entity || (isHttpSensor(t) ? "HTTP sensor" + (t.http.path ? ": " + t.http.path : "") : acts || "no entity"),
+      ) +
+      (en && en.state ? " - " + esc(en.state) + (en.unit ? " " + esc(en.unit) : "") : "") +
+      "</div>" +
+      (t.entity && acts ? '<div class="dk-tsub" style="margin-top:2px">' + esc(acts) + "</div>" : "") +
+      "</div>" +
+      '<div class="dk-tact">' +
+      (isHttpSensor(t)
+        ? "<span>HTTP sensor</span>"
+        : '<select data-t="' +
           i +
-          '" title="' +
-          esc(t.icon === "none" ? "No icon" : cp ? t.icon || (en && en.icon) || "automatic" : "Choose an icon") +
-          '" style="background:' +
-          (t.color || COL[d] || "#7DB5FF") +
-          '">' +
-          (cp ? String.fromCodePoint(cp) : esc((d || "?").slice(0, 2).toUpperCase())) +
-          '</button><div class="dk-tmain"><input type="text" data-l="' +
-          i +
-          '" value="' +
-          esc(t.label === "" ? " " : t.label || "") +
-          '" placeholder="' +
-          esc(nm) +
-          '"><div class="dk-tsub">' +
-          esc(
-            t.entity ||
-              (isHttpSensor(t) ? "HTTP sensor" + (t.http.path ? ": " + t.http.path : "") : acts || "no entity"),
-          ) +
-          (en && en.state ? " - " + esc(en.state) + (en.unit ? " " + esc(en.unit) : "") : "") +
-          "</div>" +
-          (t.entity && acts ? '<div class="dk-tsub" style="margin-top:2px">' + esc(acts) + "</div>" : "") +
-          "</div>" +
-          '<div class="dk-tact">' +
-          (isHttpSensor(t)
-            ? "<span>HTTP sensor</span>"
-            : '<select data-t="' +
-              i +
-              '"><option value="toggle"' +
-              (t.type === "toggle" ? " selected" : "") +
-              ">" +
-              (d === "climate" ? "Thermostat" : "Switch") +
-              '</option><option value="action"' +
-              (t.type === "action" ? " selected" : "") +
-              '>Button</option><option value="sensor"' +
-              (t.type === "sensor" ? " selected" : "") +
-              ">Sensor</option>" +
-              (SLIDER.includes(d) || t.type === "slider"
-                ? '<option value="slider"' + (t.type === "slider" ? " selected" : "") + ">Slider</option>"
-                : "") +
-              (d === "cover" || t.type === "cover"
-                ? '<option value="cover"' + (t.type === "cover" ? " selected" : "") + ">Cover</option>"
-                : "") +
-              "</select>") +
-          sizeSel(t, i) +
-          (isHttpSensor(t) || t.type === "action"
-            ? ""
-            : '<button type="button" class="btn" data-e="' + i + '">Entity</button>') +
-          '<button type="button" class="btn' +
-          (i === more ? " on" : "") +
-          '" data-mo="' +
-          i +
-          '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-          i +
-          '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-          i +
-          '" title="Remove">&#215;</button></div>' +
-          (isHttpSensor(t) && i === more ? httpSensorFields(t, i) : "") +
-          (i === more ? moreRow(t, i) : "") +
-          "</div>"
-        );
-      });
+          '"><option value="toggle"' +
+          (t.type === "toggle" ? " selected" : "") +
+          ">" +
+          (d === "climate" ? "Thermostat" : "Switch") +
+          '</option><option value="action"' +
+          (t.type === "action" ? " selected" : "") +
+          '>Button</option><option value="sensor"' +
+          (t.type === "sensor" ? " selected" : "") +
+          ">Sensor</option>" +
+          (SLIDER.includes(d) || t.type === "slider"
+            ? '<option value="slider"' + (t.type === "slider" ? " selected" : "") + ">Slider</option>"
+            : "") +
+          (d === "cover" || t.type === "cover"
+            ? '<option value="cover"' + (t.type === "cover" ? " selected" : "") + ">Cover</option>"
+            : "") +
+          "</select>") +
+      sizeSel(t, i) +
+      (isHttpSensor(t) || t.type === "action"
+        ? ""
+        : '<button type="button" class="btn" data-e="' + i + '">Entity</button>') +
+      '<button type="button" class="btn' +
+      (i === more ? " on" : "") +
+      '" data-mo="' +
+      i +
+      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
+      i +
+      '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
+      i +
+      '" title="Remove">&#215;</button></div>' +
+      (isHttpSensor(t) && i === more ? httpSensorFields(t, i) : "") +
+      (i === more ? moreRow(t, i) : "") +
+      "</div>"
+    );
+  });
   h +=
     '</div><div class="dk-right">' +
     (msel.size ? groupBar(p, ps, at) : "") +
@@ -454,12 +455,8 @@ function renderPage() {
   };
   $("dkPCols").onchange = (e) => setGrid(+e.target.value, r);
   $("dkPRows").onchange = (e) => setGrid(c, +e.target.value);
-  el.querySelectorAll("[data-g]").forEach(
-    (n) => (n.onpointerdown = (e) => gdrag(e, p, at, +n.dataset.g, false)),
-  );
-  el.querySelectorAll("[data-rs]").forEach(
-    (n) => (n.onpointerdown = (e) => gdrag(e, p, at, +n.dataset.rs, true)),
-  );
+  el.querySelectorAll("[data-g]").forEach((n) => (n.onpointerdown = (e) => gdrag(e, p, at, +n.dataset.g, false)));
+  el.querySelectorAll("[data-rs]").forEach((n) => (n.onpointerdown = (e) => gdrag(e, p, at, +n.dataset.rs, true)));
   $("dkGrid").onpointerdown = (e) => {
     if (!e.target.closest(".dk-gt")) gband(e, p, at);
   };
@@ -527,28 +524,26 @@ function renderPage() {
       };
     /* A newly hidden tile would drop out of the selection: the preview switches to show it. */
     if ($("dkGWhen"))
-    $("dkGWhen").onchange = (e) => {
-      const v = e.target.value,
-        ids = new Set([...msel].filter((t) => t.type === "printer").map((t) => t.printer)),
-        prn = ids.size === 1 ? [...ids][0] : "",
-        ents = new Set([...msel].map((t) => t.entity)),
-        ent = ents.size === 1 && domainOf([...ents][0]) ? [...ents][0] : "";
-      msel.forEach((t) => {
-        if (t.type === "printer" && PC_WHEN.test(v)) return;
-        if (v) t.when = newWhen(v, ent, prn);
-        else delete t.when;
-        const w = whenOf(t);
-        if (w) pv[w.k] = !w.neg;
-      });
-      setDirty(true);
-      renderPage();
-    };
+      $("dkGWhen").onchange = (e) => {
+        const v = e.target.value,
+          ids = new Set([...msel].filter((t) => t.type === "printer").map((t) => t.printer)),
+          prn = ids.size === 1 ? [...ids][0] : "",
+          ents = new Set([...msel].map((t) => t.entity)),
+          ent = ents.size === 1 && domainOf([...ents][0]) ? [...ents][0] : "";
+        msel.forEach((t) => {
+          if (t.type === "printer" && PC_WHEN.test(v)) return;
+          if (v) t.when = newWhen(v, ent, prn);
+          else delete t.when;
+          const w = whenOf(t);
+          if (w) pv[w.k] = !w.neg;
+        });
+        setDirty(true);
+        renderPage();
+      };
     const toPage = (copy) => {
       const q = ps[+$("dkGPg").value];
       if (!q || !tileRoom(q, q === p && !copy ? 0 : msel.size)) return;
-      gnote = groupTo(p, q, copy)
-        ? ""
-        : "They did not fit together on " + (q.name || q.id) + "; move them into place.";
+      gnote = groupTo(p, q, copy) ? "" : "They did not fit together on " + (q.name || q.id) + "; move them into place.";
       cur = ps.indexOf(q);
       sel = -1;
       more = -1;
@@ -624,12 +619,18 @@ function renderPage() {
     /* Go to page tiles that open it would keep a dead id: they do nothing instead. */
     const links = [];
     deck.pages.forEach((q) =>
-      q.tiles.forEach((t) => ["tap", "hold"].forEach((k) => t[k] && t[k].action === "page" && t[k].page === p.id && links.push([t, k]))),
+      q.tiles.forEach((t) =>
+        ["tap", "hold"].forEach((k) => t[k] && t[k].action === "page" && t[k].page === p.id && links.push([t, k])),
+      ),
     );
     if (
       !confirm(
-        'Delete the page "' + (p.name || p.id) + '"?' +
-          (links.length ? "\n" + links.length + (links.length > 1 ? " tiles open" : " tile opens") + " it; they will do nothing." : ""),
+        'Delete the page "' +
+          (p.name || p.id) +
+          '"?' +
+          (links.length
+            ? "\n" + links.length + (links.length > 1 ? " tiles open" : " tile opens") + " it; they will do nothing."
+            : ""),
       )
     )
       return;
@@ -1461,15 +1462,7 @@ function renderPage() {
   };
   const tapOf = (x) =>
     p.tiles[
-      +(
-        x.dataset.ak ||
-        x.dataset.hm ||
-        x.dataset.hu ||
-        x.dataset.hb ||
-        x.dataset.hh ||
-        x.dataset.hc ||
-        x.dataset.ht
-      )
+      +(x.dataset.ak || x.dataset.hm || x.dataset.hu || x.dataset.hb || x.dataset.hh || x.dataset.hc || x.dataset.ht)
     ];
   el.querySelectorAll("[data-ak]").forEach(
     (x) =>
@@ -1593,9 +1586,7 @@ function renderPage() {
         return;
       }
       const metrics = pc.metrics;
-      const usedIds = p.tiles
-        .filter((t) => t.type === "metric" && (t.pc || pcs[0].id) === pc.id)
-        .map((t) => t.metric);
+      const usedIds = p.tiles.filter((t) => t.type === "metric" && (t.pc || pcs[0].id) === pc.id).map((t) => t.metric);
       const m = metrics.find((x) => !usedIds.includes(x.id)) || metrics[0];
       addTile(
         p,
@@ -1625,10 +1616,7 @@ function renderPage() {
       (x.onclick = async (e) => {
         e.preventDefault();
         const pc = pcs.find((y) => y.id === x.dataset.fpc);
-        if (
-          !pc ||
-          !confirm('Forget the PC "' + pc.name + '"? Its tiles show it as unknown until it sends again.')
-        )
+        if (!pc || !confirm('Forget the PC "' + pc.name + '"? Its tiles show it as unknown until it sends again.'))
           return;
         try {
           await api("/api/pc/forget?id=" + encodeURIComponent(pc.id), { method: "POST" });

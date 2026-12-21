@@ -7,7 +7,13 @@ function kelvinHex(k) {
   const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592),
     g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492),
     b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
-  return "#" + [r, g, b].map((v) => c(v).toString(16).padStart(2, "0")).join("").toUpperCase();
+  return (
+    "#" +
+    [r, g, b]
+      .map((v) => c(v).toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase()
+  );
 }
 const WHITES = [
   [2200, "Candle 2200 K"],
@@ -56,11 +62,7 @@ function presetField(t, i) {
       j +
       '" title="Remove">&#215;</button></div>';
   });
-  if (ps.length < 4)
-    h +=
-      '<button type="button" class="btn" data-lpa="' +
-      i +
-      '">+ Add preset</button>';
+  if (ps.length < 4) h += '<button type="button" class="btn" data-lpa="' + i + '">+ Add preset</button>';
   return grp(
     "Presets",
     '<div class="field wide">' +
@@ -82,7 +84,10 @@ function climateField(t, i) {
     t.type === "sensor" && t.style === "chart"
       ? ""
       : '<div class="field">' +
-        lbl("Temperatures on the tile", "After the mode, for example Heat 21\u00B0 \u2022 19.5\u00B0: the set one, then the room's.") +
+        lbl(
+          "Temperatures on the tile",
+          "After the mode, for example Heat 21\u00B0 \u2022 19.5\u00B0: the set one, then the room's.",
+        ) +
         '<select data-ctp="' +
         i +
         '">' +
@@ -130,8 +135,16 @@ function climField(t, i) {
     "</strong></span></label>";
   return grp(
     "Climate",
-    ck("big", "Big setpoint", "On a tile of about 2x2 or more: the setpoint big, with the mode, room temperature and humidity under it. A smaller tile shows the setpoint alone, large, with the mode under it where it fits.") +
-      ck("tint", "Tint by mode", "With Big setpoint, on any tile size: warm for heat, blue for cool and dry, green for auto, fan and heat/cool.") +
+    ck(
+      "big",
+      "Big setpoint",
+      "On a tile of about 2x2 or more: the setpoint big, with the mode, room temperature and humidity under it. A smaller tile shows the setpoint alone, large, with the mode under it where it fits.",
+    ) +
+      ck(
+        "tint",
+        "Tint by mode",
+        "With Big setpoint, on any tile size: warm for heat, blue for cool and dry, green for auto, fan and heat/cool.",
+      ) +
       ck("keys", "- / + keys", "With Big setpoint: keys beside the number; taps in a row are sent as one change.") +
       ck("modes", "Mode chips", "With Big setpoint: a row of modes along the bottom of tiles of about 3x2 or more.") +
       ck("modeIcons", "Chips as icons", "Mode chips as icons (power, fire, snowflake, fan) instead of words."),
@@ -158,7 +171,10 @@ function cameraField(t, i) {
   return grp(
     "Camera",
     '<div class="field">' +
-      lbl("Frames per second", "1 to 15, for the live card, which streams through Home Assistant. Frames over that are dropped.") +
+      lbl(
+        "Frames per second",
+        "1 to 15, for the live card, which streams through Home Assistant. Frames over that are dropped.",
+      ) +
       num("fps", 1, 15, 5) +
       '<div class="field">' +
       lbl("Tile picture every (s)", "A still on the tile, every 1 to 600 seconds. 0 shows no picture.") +

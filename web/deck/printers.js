@@ -89,11 +89,7 @@ function printerRow(t, i) {
     PSHOW.map(([v, l]) => opt(v, l, (isTempShow(t.show) ? "temp" : t.show || "hero") === v)).join("") +
     "</select>" +
     (isTempShow(t.show)
-      ? '<select data-ptemp="' +
-        i +
-        '">' +
-        PTEMP.map(([v, l]) => opt(v, l, prnTemp(t) === v)).join("") +
-        "</select>"
+      ? '<select data-ptemp="' + i + '">' + PTEMP.map(([v, l]) => opt(v, l, prnTemp(t) === v)).join("") + "</select>"
       : "") +
     (t.show === "ams" || t.show === "ams_climate"
       ? '<select data-pau="' +
@@ -195,7 +191,15 @@ function prnGuide(d, s) {
     n = 3;
     t = "Online. Create its page to show it on the deck.";
   }
-  return { n: n, html: '<div class="note wide" style="margin:0"><span class="note-k">Step ' + n + " of 3</span><span>" + esc(t) + "</span></div>" };
+  return {
+    n: n,
+    html:
+      '<div class="note wide" style="margin:0"><span class="note-k">Step ' +
+      n +
+      " of 3</span><span>" +
+      esc(t) +
+      "</span></div>",
+  };
 }
 async function printersStatus() {
   if (!prnOn()) return;
@@ -398,8 +402,14 @@ function renderPrinters() {
         const add = printerPage(d, s);
         if (deck.pages.length + add.length > MAX_PAGES)
           return alert(
-            "The deck holds at most " + MAX_PAGES + " pages and " + (d.name || d.id) + " needs " + add.length +
-              (add.length > 1 ? " (with its AMS page)" : "") + ". Delete a page first.",
+            "The deck holds at most " +
+              MAX_PAGES +
+              " pages and " +
+              (d.name || d.id) +
+              " needs " +
+              add.length +
+              (add.length > 1 ? " (with its AMS page)" : "") +
+              ". Delete a page first.",
           );
         deck.pages.push(...add);
         cur = pages().length - add.length;
@@ -442,7 +452,15 @@ function printerPage(d, s) {
     u = Date.now().toString(36).slice(-4);
   const t = (show, w, ex, h) =>
     Object.assign(
-      { id: show + ((ex && (ex.nozzle || ex.unit)) || "") + u, type: "printer", printer: id, show: show, pos: {}, w: w, h: h || 1 },
+      {
+        id: show + ((ex && (ex.nozzle || ex.unit)) || "") + u,
+        type: "printer",
+        printer: id,
+        show: show,
+        pos: {},
+        w: w,
+        h: h || 1,
+      },
       ex || {},
     );
   /* First free spot, row by row; returns the rows used. flat: every tile one row high. */
@@ -492,7 +510,8 @@ function printerPage(d, s) {
       t("layer", 1),
       t("light", 1),
     );
-  else if (s.chamber) tiles.push(t("nozzle", 1), t("bed", 1), t("chamber", 1), t("layer", 1), t("filament", 3), t("light", 1));
+  else if (s.chamber)
+    tiles.push(t("nozzle", 1), t("bed", 1), t("chamber", 1), t("layer", 1), t("filament", 3), t("light", 1));
   else tiles.push(t("nozzle", 1), t("bed", 1), t("layer", 1), t("light", 1), t("filament", 4));
   let pid = "prn_" + id,
     n = 2;
@@ -506,8 +525,6 @@ function printerPage(d, s) {
   }
   const own = () => ({ group: pid, printerPage: id, when: { printer: id, state: "on" } });
   return [{ id: pid, name: d.name || id, ...own(), layouts: page(tiles), tiles: tiles }].concat(
-    count
-      ? [{ id: pid + "_ams", name: (d.name || id) + " AMS", ...own(), layouts: page(ams), tiles: ams }]
-      : [],
+    count ? [{ id: pid + "_ams", name: (d.name || id) + " AMS", ...own(), layouts: page(ams), tiles: ams }] : [],
   );
 }

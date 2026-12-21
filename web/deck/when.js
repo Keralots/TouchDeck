@@ -71,9 +71,7 @@ const WHEN_OPTS = [
 const PC_WHEN = /^(pc|sound|music)-/;
 const whenOpts = (cur, { page = false, noPc = false, printer = true } = {}) =>
   WHEN_OPTS.filter(
-    ([v]) =>
-      v === cur ||
-      (v === "button" ? page : v === "printer" ? printer : !(noPc && PC_WHEN.test(v))),
+    ([v]) => v === cur || (v === "button" ? page : v === "printer" ? printer : !(noPc && PC_WHEN.test(v))),
   );
 /* A new condition of kind v: entity / printer pick the given ones. Undefined = Always. */
 const newWhen = (v, ent, prn) =>

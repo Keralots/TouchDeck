@@ -143,7 +143,10 @@ function wxField(t, i) {
       opt("", "As many as fit", !t.days) +
       [2, 3, 4, 5, 6].map((n) => opt(String(n), n + " days", t.days === n)).join("") +
       '</select></div><div class="field">' +
-      lbl("Days and hours", "A tap on the tile flips between the next days and the next hours. It can flip back to this tile's view after a while, or keep turning by itself.") +
+      lbl(
+        "Days and hours",
+        "A tap on the tile flips between the next days and the next hours. It can flip back to this tile's view after a while, or keep turning by itself.",
+      ) +
       '<select id="dkWxFlip">' +
       opt("", "Flip on a tap", !t.flipBack && !t.flipEvery) +
       /* A hand-set time joins the list, so the select shows what the tile does. */
@@ -156,7 +159,10 @@ function wxField(t, i) {
         .map((s) => opt("e" + s, "Turn every " + s + " s", t.flipEvery === s))
         .join("") +
       '</select></div><div class="field">' +
-      lbl("Forecast layout", "Rows put each day on its own line, with a bar from its low to its high where there is room. Columns put the days side by side. Auto picks rows on narrow or very tall tiles and columns on the rest.") +
+      lbl(
+        "Forecast layout",
+        "Rows put each day on its own line, with a bar from its low to its high where there is room. Columns put the days side by side. Auto picks rows on narrow or very tall tiles and columns on the rest.",
+      ) +
       '<select id="dkWxLayout">' +
       opt("", "Auto", !t.layout) +
       opt("rows", "Rows", t.layout === "rows") +

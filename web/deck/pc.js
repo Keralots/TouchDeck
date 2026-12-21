@@ -15,8 +15,7 @@ async function loadPc() {
 let pcs = [];
 /* The deck's own readings: a metric tile with pc "@deck". */
 const DECK = { id: "@deck", name: "This deck", online: true, metrics: [] };
-const pcOf = (t) =>
-  t.pc === DECK.id ? DECK : pcs.find((x) => x.id === (t.pc || "")) || (!t.pc && pcs[0]) || null;
+const pcOf = (t) => (t.pc === DECK.id ? DECK : pcs.find((x) => x.id === (t.pc || "")) || (!t.pc && pcs[0]) || null);
 const mlist = (t) => {
   const p = pcOf(t);
   return p ? (p.metrics || []).slice().sort((a, b) => a.id - b.id) : pcm;
@@ -87,9 +86,7 @@ function metricRow(t, i) {
           ")</option>",
       )
       .join("") +
-    (m
-      ? ""
-      : '<option value="' + t.metric + '" selected>#' + t.metric + " (not in the last packet)</option>");
+    (m ? "" : '<option value="' + t.metric + '" selected>#' + t.metric + " (not in the last packet)</option>");
   return (
     '<div class="dk-tile' +
     (i === sel ? " sel" : "") +
@@ -160,14 +157,16 @@ function metricRow(t, i) {
 /* Rows style: up to four metrics with bars, up to three more in the line under them. */
 function rowsField(t, i, ml) {
   const sel = (kind, k, cur) =>
-    '<select data-' +
+    "<select data-" +
     kind +
     '="' +
     i +
     ":" +
     k +
     '"><option value="">-</option>' +
-    ml.map((x) => '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") +
+    ml
+      .map((x) => '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "") + ">" + esc(x.name) + "</option>")
+      .join("") +
     "</select>";
   const rows = t.rows || [],
     det = t.detail || [];
@@ -211,11 +210,7 @@ function pcVolRow(t, i) {
     "olume: drag sideways to set it, tap mutes</div></div>" +
     '<div class="dk-tact">' +
     (pcs.length > 1
-      ? '<select data-vpc="' +
-        i +
-        '">' +
-        pcs.map((x) => opt(x.id, x.name, pcOf(t) === x)).join("") +
-        "</select>"
+      ? '<select data-vpc="' + i + '">' + pcs.map((x) => opt(x.id, x.name, pcOf(t) === x)).join("") + "</select>"
       : "") +
     sizeSel(t, i) +
     '<button type="button" class="btn' +

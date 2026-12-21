@@ -9,10 +9,7 @@ async function api(p, o) {
   return j;
 }
 const esc = (s) =>
-  String(s == null ? "" : s).replace(
-    /[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
-  );
+  String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const domainOf = (e) => {
   const i = (e || "").indexOf(".");
   return i > 0 ? e.slice(0, i) : "";
@@ -124,10 +121,10 @@ function whenField(t, i) {
         : k === "printer"
           ? "On = the printer is powered and reports. Prints = a job runs, and for the minutes after it ends (0 = only during the job)."
           : k.startsWith("sound")
-          ? "Needs the companion's Audio visualizer switch. Sound counts after 2 s, silence after 30 s."
-          : k.startsWith("music")
-          ? "Music = the PC plays sound (companion Audio visualizer switch) or a Home Assistant player of a Now playing tile plays a stream (not one of its inputs). Silence counts after 30 s."
-          : "The PC counts as off about a minute after its companion goes quiet.") +
+            ? "Needs the companion's Audio visualizer switch. Sound counts after 2 s, silence after 30 s."
+            : k.startsWith("music")
+              ? "Music = the PC plays sound (companion Audio visualizer switch) or a Home Assistant player of a Now playing tile plays a stream (not one of its inputs). Silence counts after 30 s."
+              : "The PC counts as off about a minute after its companion goes quiet.") +
       " Its cell is free otherwise: another tile with the opposite condition can take it. Switch the Preview above the grid to place it.";
   let h =
     '<div class="field">' +
