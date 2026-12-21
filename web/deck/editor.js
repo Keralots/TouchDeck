@@ -89,6 +89,7 @@ function renderPage() {
   el.innerHTML = pageHtml(v);
   /* Folded hints first: the rows must be in their place before anything scrolls to them. */
   if (window.snFoldTips) window.snFoldTips();
+  el.querySelectorAll(".dk-tile:not(.dk-gbar) > .dk-more").forEach(optionTabs);
   if (showPicked) {
     showPicked = false;
     scrollToRow(".dk-picked .dk-tile");

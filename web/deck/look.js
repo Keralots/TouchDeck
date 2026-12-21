@@ -98,8 +98,50 @@ function colRow(t, i, k, label, auto, hint, o = {}) {
  out in columns; a narrow one flows into the panel's grid field by field,
  its title (--t, drawn by CSS) over the first field, a blank line over the rest. */
 function grp(title, inner, wide) {
-  if (wide) return '<div class="dk-grp wide">' + secH(title) + inner + "</div>";
-  return '<div class="dk-grp flat" style="--t:&quot;' + title + '&quot;">' + inner + "</div>";
+  const sec = ' data-sec="' + (OPT_SECTION_OF[title] || "content") + '"';
+  if (wide) return '<div class="dk-grp wide"' + sec + ">" + secH(title) + inner + "</div>";
+  return '<div class="dk-grp flat"' + sec + ' style="--t:&quot;' + title + '&quot;">' + inner + "</div>";
+}
+/* A tile's options come in these sections, one open at a time (otab). Groups not named here are content. */
+const OPT_SECTIONS = [
+  ["content", "Content"],
+  ["actions", "Actions"],
+  ["look", "Appearance"],
+  ["show", "Visibility"],
+];
+const OPT_SECTION_OF = {
+  Tap: "actions",
+  Action: "actions",
+  Icon: "look",
+  Colours: "look",
+  "When on": "look",
+  Visibility: "show",
+};
+/* Section buttons over an open tile's options; fields outside a group count as content. */
+function optionTabs(box) {
+  const secOf = (n) => n.dataset.sec || "content",
+    parts = [...box.children],
+    have = OPT_SECTIONS.filter(([k]) => parts.some((n) => secOf(n) === k));
+  if (have.length < 2) return;
+  /* A tile without the last used section opens on its first one; otab keeps the choice for the next tile. */
+  let open = have.some(([k]) => k === otab) ? otab : have[0][0];
+  const nav = document.createElement("div");
+  nav.className = "dk-row dk-otabs";
+  nav.innerHTML = have
+    .map(([k, label]) => '<button type="button" class="chip page-tab" data-otab="' + k + '">' + label + "</button>")
+    .join("");
+  box.prepend(nav);
+  const show = () => {
+    parts.forEach((n) => n.classList.toggle("hidden", secOf(n) !== open));
+    nav.querySelectorAll("[data-otab]").forEach((b) => b.classList.toggle("on", b.dataset.otab === open));
+  };
+  nav.onclick = (e) => {
+    const b = e.target.closest("[data-otab]");
+    if (!b) return;
+    otab = open = b.dataset.otab;
+    show();
+  };
+  show();
 }
 /* The end of a tile row's actions: Edit (opens its options), move up and remove. */
 const rowTail = (i) =>

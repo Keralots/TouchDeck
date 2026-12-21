@@ -64,7 +64,7 @@ function skyChecks(t, i) {
 }
 function wxField(t, i) {
   return grp(
-    "Look",
+    "Weather",
     '<div class="field wide"><label class="field-label">Place</label><div class="dk-row"><span>' +
       esc(wxPlace()) +
       '</span><button type="button" class="btn" data-wxgo>Weather place</button></div></div>' +

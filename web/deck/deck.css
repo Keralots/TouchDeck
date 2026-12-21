@@ -166,6 +166,10 @@
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+.dk-otabs {
+  grid-column: 1/-1;
+  gap: 6px;
+}
 #dkWx .dk-more {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 0;
