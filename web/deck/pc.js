@@ -212,3 +212,84 @@ function pcVolRow(t, i) {
     "</div>"
   );
 }
+/* PC volume and PC metric tile fields. */
+function bindPcTiles(v) {
+  const { el, p } = v;
+  el.querySelectorAll("[data-vpc]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.vpc];
+        if (e.target.value === (pcs[0] && pcs[0].id)) delete t.pc;
+        else t.pc = e.target.value;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-pc]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.pc];
+        t.pc = e.target.value;
+        const ml = mlist(t);
+        if (t.type === "metric" && ml.length && !ml.find((y) => y.id === t.metric)) t.metric = ml[0].id;
+        if (t.style === "rows") Object.assign(t, defaultRows(t), { metric: defaultRows(t).rows[0] || t.metric });
+        if (t.style === "rows" && !(t.detail || []).length) delete t.detail;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-fpc]").forEach(
+    (x) =>
+      (x.onclick = async (e) => {
+        e.preventDefault();
+        const pc = pcs.find((y) => y.id === x.dataset.fpc);
+        if (!pc || !confirm('Forget the PC "' + pc.name + '"? Its tiles show it as unknown until it sends again.'))
+          return;
+        try {
+          await api("/api/pc/forget?id=" + encodeURIComponent(pc.id), { method: "POST" });
+          await loadPc();
+          renderPage();
+        } catch (err) {
+          alert(err.message);
+        }
+      }),
+  );
+  el.querySelectorAll("[data-m]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        p.tiles[+x.dataset.m].metric = +e.target.value;
+        edited();
+      }),
+  );
+  const pickRow = (x, key) => {
+    const [i, k] = x.dataset[key === "rows" ? "mr" : "md"].split(":").map(Number);
+    return (e) => {
+      const t = p.tiles[i],
+        list = (t[key] || []).slice();
+      list[k] = +e.target.value || 0;
+      const ids = list.filter((v) => v > 0);
+      if (key === "rows" && !ids.length) return renderPage();
+      if (ids.length) t[key] = ids;
+      else delete t[key];
+      if (key === "rows") t.metric = ids[0];
+      edited();
+    };
+  };
+  el.querySelectorAll("[data-mr]").forEach((x) => (x.onchange = pickRow(x, "rows")));
+  el.querySelectorAll("[data-md]").forEach((x) => (x.onchange = pickRow(x, "detail")));
+  el.querySelectorAll("[data-st]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.st];
+        if (e.target.value === "number") delete t.style;
+        else t.style = e.target.value;
+        if (t.style === "rows") {
+          if (!(t.rows || []).length) Object.assign(t, defaultRows(t));
+          if (!t.detail || !t.detail.length) delete t.detail;
+        } else {
+          delete t.rows;
+          delete t.detail;
+          if (t.style && tileSize(t) === "1x1") setSize(t, "2x1");
+        }
+        edited();
+      }),
+  );
+}

@@ -520,3 +520,93 @@ function printerPage(d, s) {
     count ? [{ id: pid + "_ams", name: (d.name || id) + " AMS", ...own(), layouts: page(ams), tiles: ams }] : [],
   );
 }
+/* Printer tile fields. */
+function bindPrinterTiles(v) {
+  const { el, p } = v;
+  if ($("dkAddPrinter"))
+    $("dkAddPrinter").onclick = () => {
+      const t = {
+        id: "pr" + Date.now().toString(36),
+        type: "printer",
+        printer: deck.printers[0].id,
+        show: "hero",
+      };
+      setSize(t, "2x1");
+      addTile(p, t);
+      edited();
+    };
+  el.querySelectorAll("[data-pt]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.pt],
+          w = t.when;
+        if (w && typeof w === "object" && w.printer === t.printer) w.printer = x.value;
+        t.printer = x.value;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-psh]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.psh];
+        if (x.value !== "temp") t.show = x.value;
+        else if (!isTempShow(t.show)) t.show = "nozzle";
+        if (t.show !== "nozzle") delete t.nozzle;
+        if (x.value === "ams") t.unit = t.unit || 1;
+        else if (x.value === "ams_climate") t.unit = t.unit ?? 1;
+        else delete t.unit;
+        if (x.value !== "fan") delete t.fan;
+        if (x.value !== "ams_climate") {
+          delete t.view;
+          delete t.drying;
+        }
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-ptemp]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.ptemp];
+        t.show = x.value.startsWith("nozzle") ? "nozzle" : x.value;
+        if (x.value === "nozzle_left") t.nozzle = "left";
+        else if (x.value === "nozzle_auto") t.nozzle = "auto";
+        else delete t.nozzle;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-pau]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        p.tiles[+x.dataset.pau].unit = +x.value;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-pfan]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.pfan];
+        if (x.value === "part") delete t.fan;
+        else t.fan = x.value;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-pav]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.pav];
+        if (x.value === "humidity") delete t.view;
+        else t.view = x.value;
+        if (x.value === "drying") delete t.drying;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-pdry]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.pdry];
+        if (x.checked) delete t.drying;
+        else t.drying = false;
+        edited();
+      }),
+  );
+}

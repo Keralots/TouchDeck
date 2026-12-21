@@ -376,3 +376,338 @@ function moreRow(t, i) {
     "</div>"
   );
 }
+/* A tile's options: move to another page, tap and hold, icons, presets, climate, camera. */
+function bindTileOptions(v) {
+  const { ps, el, p } = v;
+  /* Another page: same size, first free place there (its cells are dropped). */
+  if ($("dkMv"))
+    $("dkMv").onclick = () => {
+      const q = ps[+$("dkMvPg").value];
+      if (!q || !tileRoom(q, 1)) return;
+      const t = p.tiles.splice(sel, 1)[0];
+      Object.keys(t.pos || {}).forEach((o) => {
+        delete t.pos[o].x;
+        delete t.pos[o].y;
+        if (!Object.keys(t.pos[o]).length) delete t.pos[o];
+      });
+      if (t.pos && !Object.keys(t.pos).length) delete t.pos;
+      let id = t.id,
+        n = 2;
+      while (q.tiles.some((x) => x.id === id)) id = t.id + "_" + n++;
+      t.id = id;
+      q.tiles.push(t);
+      deselect();
+      edited();
+    };
+  el.querySelectorAll("[data-cf]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.cf];
+        if (e.target.value) t.confirm = e.target.value;
+        else delete t.confirm;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-act]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        if (e.target.value === "keep") return;
+        setAct(p.tiles[+x.dataset.act], x.dataset.akey, e.target.value);
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-apg]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.apg];
+        t[x.dataset.akey].page = e.target.value;
+        pageAuto(t);
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-tg]").forEach(
+    (b) =>
+      (b.onclick = (e) => {
+        e.preventDefault();
+        const tip = b.closest(".field").querySelector(".tip");
+        if (tip) tip.classList.toggle("tip-open");
+      }),
+  );
+  el.querySelectorAll("[data-oi]").forEach((x) => (x.onclick = () => openIcons(+x.dataset.oi, "onIcon")));
+  el.querySelectorAll("[data-oia]").forEach(
+    (x) =>
+      (x.onclick = () => {
+        delete p.tiles[+x.dataset.oia].onIcon;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-li]").forEach(
+    (x) =>
+      (x.onclick = () => {
+        const t = p.tiles[+x.dataset.li];
+        if (t.lightIcon) delete t.lightIcon;
+        else t.lightIcon = true;
+        edited();
+      }),
+  );
+  const presetOf = (x, k) => (p.tiles[+x.dataset[k]].presets || [])[+x.dataset.lpj];
+  el.querySelectorAll("[data-lpa]").forEach(
+    (x) =>
+      (x.onclick = () => {
+        const t = p.tiles[+x.dataset.lpa];
+        (t.presets = t.presets || []).push(t.presets.length % 2 ? { kelvin: 2700 } : { color: "#FF8800" });
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-lpx]").forEach(
+    (x) =>
+      (x.onclick = () => {
+        const t = p.tiles[+x.dataset.lpx];
+        t.presets.splice(+x.dataset.lpj, 1);
+        if (!t.presets.length) delete t.presets;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-lpk]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const q = presetOf(x, "lpk");
+        if (e.target.value === "kelvin") {
+          delete q.color;
+          q.kelvin = 2700;
+        } else {
+          delete q.kelvin;
+          q.color = "#FF8800";
+        }
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-lpkv]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        presetOf(x, "lpkv").kelvin = +e.target.value;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-lpc]").forEach((x) => {
+    x.oninput = (e) => {
+      presetOf(x, "lpc").color = e.target.value.toUpperCase();
+      x.previousElementSibling.previousElementSibling.style.background = e.target.value;
+      setDirty(true);
+    };
+    x.onchange = () => renderPage();
+  });
+  el.querySelectorAll("[data-is]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.is],
+          v = e.target.value;
+        if (v === "noicon" || v === "text") t.icon = "none";
+        else if (t.icon === "none") delete t.icon;
+        if (v === "plain" || v === "large" || v === "text") t.iconStyle = v;
+        else delete t.iconStyle;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-il]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.il];
+        delete t.iconLevel;
+        delete t.iconFromHa;
+        if (e.target.value == "level") t.iconLevel = true;
+        if (e.target.value == "ha") t.iconFromHa = true;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-fm]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.fm];
+        if (e.target.value) t.format = e.target.value;
+        else delete t.format;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-ctp]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.ctp];
+        if (e.target.value !== "target") t.temps = e.target.value;
+        else delete t.temps;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-cmo]").forEach(
+    (x) =>
+      (x.oninput = (e) => {
+        const t = p.tiles[+x.dataset.cmo];
+        const ms = e.target.value
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter((s) => s);
+        if (ms.length) t.modes = ms.slice(0, 8);
+        else delete t.modes;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-cam]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.cam];
+        const c = Object.assign({}, t.camera || {});
+        const k = x.dataset.ck;
+        const n = Math.max(+x.min, Math.min(+x.max, parseInt(e.target.value, 10)));
+        if (!isNaN(n)) e.target.value = n;
+        if (isNaN(n) || n === +x.placeholder) delete c[k];
+        else c[k] = n;
+        if (Object.keys(c).length) t.camera = c;
+        else delete t.camera;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-dp]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.dp];
+        if (e.target.value) t.decimals = +e.target.value;
+        else delete t.decimals;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-clo]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.clo],
+          c = (t.climate = t.climate || {});
+        if (x.checked) c[x.dataset.clok] = true;
+        else delete c[x.dataset.clok];
+        if (!Object.keys(c).length) delete t.climate;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-sh]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.sh],
+          v = e.target.value.trim();
+        if (v && Number.isFinite(+v)) {
+          t.hours = Math.max(1, Math.min(168, Math.round(+v)));
+          x.value = t.hours;
+        } else delete t.hours;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-th]").forEach(
+    (x) =>
+      (x.oninput = (e) => {
+        const t = p.tiles[+x.dataset.th],
+          k = x.dataset.tk,
+          v = e.target.value.trim();
+        if (v && Number.isFinite(+v)) t[k] = +v;
+        else delete t[k];
+        setDirty(true);
+      }),
+  );
+  const tapOf = (x) =>
+    p.tiles[
+      +(x.dataset.ak || x.dataset.hm || x.dataset.hu || x.dataset.hb || x.dataset.hh || x.dataset.hc || x.dataset.ht)
+    ];
+  el.querySelectorAll("[data-ak]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = tapOf(x),
+          v = e.target.value;
+        if (v === "keep") return;
+        if (!t.entity) {
+          if (autoLabel(t)) delete t.label;
+          if (autoIcon(t)) delete t.icon;
+        }
+        if (HA_ACTS.some((a) => a[0] === v)) setAct(t, "tap", v);
+        else if (v === "http") {
+          t.tap = { action: "http", method: "GET", url: "http://" };
+          if (!t.entity && !t.label) t.label = "HTTP";
+          if (!t.entity && !t.icon) t.icon = "mdi:web";
+        } else if (v === "pc") {
+          delete t.tap;
+          pcCmdSet(t, "media_play_pause");
+        } else if (v === "screensaver") {
+          t.tap = { action: "screensaver" };
+          if (!t.entity && autoLabel(t)) t.label = "Screensaver";
+          if (!t.entity && autoIcon(t)) t.icon = "mdi:power-sleep";
+        } else delete t.tap;
+        pageAuto(t);
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-pcc]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        pcCmdSet(p.tiles[+x.dataset.pcc], e.target.value);
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-pck]").forEach(
+    (x) =>
+      (x.oninput = (e) => {
+        p.tiles[+x.dataset.pck].tap.keys = e.target.value
+          .trim()
+          .toLowerCase()
+          .replace(/\s*\+\s*/g, "+");
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-pcp]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const a = p.tiles[+x.dataset.pcp].tap;
+        if (e.target.value) a.pc = e.target.value;
+        else delete a.pc;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-hm]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        tapOf(x).tap.method = e.target.value;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-hu]").forEach(
+    (x) =>
+      (x.oninput = (e) => {
+        tapOf(x).tap.url = e.target.value.trim();
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-hb]").forEach(
+    (x) =>
+      (x.oninput = (e) => {
+        const a = tapOf(x).tap;
+        if (e.target.value) a.body = e.target.value;
+        else delete a.body;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-hh]").forEach(
+    (x) =>
+      (x.oninput = (e) => {
+        const a = tapOf(x).tap,
+          o = parseHdrs(e.target.value);
+        if (Object.keys(o).length) a.headers = o;
+        else delete a.headers;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-hc]").forEach(
+    (x) =>
+      (x.oninput = (e) => {
+        const a = tapOf(x).tap,
+          v = e.target.value.trim();
+        if (v) a.contentType = v;
+        else delete a.contentType;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-ht]").forEach((x) => (x.onclick = () => testHttp(tapOf(x), +x.dataset.ht)));
+}

@@ -303,3 +303,104 @@ function groupTo(p, q, copy) {
   out.forEach((t) => msel.add(t));
   return !!plan[ori];
 }
+/* The group bar's sections and actions. */
+function bindGroupBar(v) {
+  const { ps, el, p } = v;
+  if (msel.size) {
+    $("dkGClr").onclick = () => {
+      msel.clear();
+      renderPage();
+    };
+    el.querySelectorAll("[data-gt]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          gtab = gtab === b.dataset.gt ? "" : b.dataset.gt;
+          renderPage();
+        }),
+    );
+    if ($("dkGFrame"))
+      $("dkGFrame").onchange = (e) => {
+        if (e.target.checked) {
+          let n = 1;
+          while ((p.frames || []).some((f) => f.id === "f" + n)) n++;
+          p.frames = (p.frames || []).concat([{ id: "f" + n }]);
+          msel.forEach((t) => (t.frame = "f" + n));
+        } else msel.forEach((t) => delete t.frame);
+        pruneFrames(p);
+        edited();
+      };
+    if ($("dkGDivA"))
+      $("dkGDivA").onchange = (e) => {
+        if (e.target.value) gframe.dividerAxis = e.target.value;
+        else delete gframe.dividerAxis;
+        edited();
+      };
+    if ($("dkGOut"))
+      $("dkGOut").onchange = (e) => {
+        if (+e.target.value) gframe.outline = +e.target.value;
+        else {
+          delete gframe.outline;
+          delete gframe.outlineColor;
+          delete gframe.outlineOpacity;
+        }
+        edited();
+      };
+    if ($("dkGDivW"))
+      $("dkGDivW").onchange = (e) => {
+        if (+e.target.value > 1) gframe.dividerWidth = +e.target.value;
+        else delete gframe.dividerWidth;
+        edited();
+      };
+    if ($("dkGDiv"))
+      $("dkGDiv").onchange = (e) => {
+        if (e.target.value) gframe.dividers = e.target.value;
+        else {
+          delete gframe.dividers;
+          delete gframe.dividerColor;
+          delete gframe.dividerWidth;
+          delete gframe.dividerOpacity;
+          delete gframe.dividerAxis;
+        }
+        edited();
+      };
+    /* A newly hidden tile would drop out of the selection: the preview switches to show it. */
+    if ($("dkGWhen"))
+      $("dkGWhen").onchange = (e) => {
+        const v = e.target.value,
+          ids = new Set([...msel].filter((t) => t.type === "printer").map((t) => t.printer)),
+          prn = ids.size === 1 ? [...ids][0] : "",
+          ents = new Set([...msel].map((t) => t.entity)),
+          ent = ents.size === 1 && domainOf([...ents][0]) ? [...ents][0] : "";
+        msel.forEach((t) => {
+          if (t.type === "printer" && PC_WHEN.test(v)) return;
+          if (v) t.when = newWhen(v, ent, prn);
+          else delete t.when;
+          const w = whenOf(t);
+          if (w) pv[w.k] = !w.neg;
+        });
+        edited();
+      };
+    const toPage = (copy) => {
+      const q = ps[+$("dkGPg").value];
+      if (!q || !tileRoom(q, q === p && !copy ? 0 : msel.size)) return;
+      gnote = groupTo(p, q, copy) ? "" : "They did not fit together on " + (q.name || q.id) + "; move them into place.";
+      cur = ps.indexOf(q);
+      deselect();
+      setDirty(true);
+      render();
+      gnote = "";
+    };
+    if ($("dkGMv")) {
+      $("dkGMv").onclick = () => toPage(false);
+      $("dkGCp").onclick = () => toPage(true);
+    }
+    $("dkGDel").onclick = () => {
+      if (!confirm("Remove " + msel.size + (msel.size === 1 ? " tile?" : " tiles?"))) return;
+      p.tiles = p.tiles.filter((t) => !msel.has(t));
+      pruneFrames(p);
+      msel.clear();
+      deselect();
+      edited();
+    };
+  }
+}

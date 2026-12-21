@@ -331,3 +331,248 @@ function mediaRow(t, i) {
     "</div>"
   );
 }
+/* Media, clock, sky, visualizer and weather tile fields. */
+function bindRowFields(v) {
+  const { el, p } = v;
+  el.querySelectorAll("[data-ms]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const i = +x.dataset.ms,
+          t = p.tiles[i];
+        if (x.value === "ha" && t.entity) {
+          delete t.auto;
+          delete t.pc;
+          edited();
+          return;
+        }
+        if (x.value.startsWith("auto:")) {
+          if (t.entity) t.auto = true; // else the picker sets it with the player
+          if (x.value.length > 5) t.pc = x.value.slice(5);
+          else delete t.pc;
+          edited();
+          if (!t.entity) openPicker(i, true);
+          return;
+        }
+        if (x.value === "ha") {
+          delete t.auto;
+          renderPage(); // the select shows the old source until a player is picked
+          openPicker(i);
+          return;
+        }
+        delete t.entity;
+        delete t.auto;
+        if (x.value.length > 3) t.pc = x.value.slice(3);
+        else delete t.pc;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-bl]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.bl],
+          v = x.value.trim();
+        if (v) t.bluos = v;
+        else {
+          delete t.bluos;
+          delete t.knob;
+        }
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-bk]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.bk];
+        if (x.value) t.knob = x.value;
+        else delete t.knob;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-sky]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.sky];
+        if (x.checked) t[x.dataset.sk] = true;
+        else delete t[x.dataset.sk];
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-cd]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.cd];
+        if (x.value === "always") t.date = "always";
+        else delete t.date;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-cl]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.cl];
+        delete t.style;
+        delete t.ring;
+        if (x.value) t.style = x.value === "orbit-tick" ? "orbit" : x.value;
+        if (x.value === "orbit-tick") t.ring = "tick";
+        if (t.style !== "orbit") delete t.chartColor;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-vs]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.vs];
+        if (x.value === "scope") t.style = "scope";
+        else delete t.style;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-wf]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.wf];
+        if (x.value === "days") delete t.forecast;
+        else t.forecast = x.value;
+        edited();
+      }),
+  );
+  if ($("dkWxFind")) {
+    const t = p.tiles[more],
+      msg = $("dkWxMsg");
+    /* A typed city name alone never moves the place: it is stored with coordinates
+       from Find, or with ones entered by hand. */
+    const place = (name = (deck.weather || {}).name) => {
+      const lat = parseFloat($("dkWxLat").value),
+        lon = parseFloat($("dkWxLon").value);
+      if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return;
+      /* Keeps the units and the source. */
+      const w = Object.assign({}, deck.weather, { lat: +lat.toFixed(4), lon: +lon.toFixed(4) });
+      if (name) w.name = name;
+      else delete w.name;
+      deck.weather = w;
+      setDirty(true);
+    };
+    ["dkWxLat", "dkWxLon"].forEach((id) => ($(id).onchange = () => place($("dkWxCity").value.trim())));
+    $("dkWxUnits").onchange = () => {
+      const w = Object.assign({}, deck.weather);
+      if ($("dkWxUnits").value === "imperial") w.units = "imperial";
+      else delete w.units;
+      deck.weather = w;
+      setDirty(true);
+    };
+    $("dkWxSrc").onchange = () => {
+      const w = Object.assign({}, deck.weather),
+        v = $("dkWxSrc").value;
+      if (v) w.entity = v;
+      else delete w.entity;
+      deck.weather = w;
+      edited();
+    };
+    /* loadEnts re-renders the page itself once the list is in. */
+    $("dkWxEnts").onclick = () =>
+      loadEnts(true).catch((e) => {
+        if ($("dkWxMsg")) $("dkWxMsg").textContent = e.message;
+      });
+    if (!ents && !entsBusy && !entsErr) loadEnts().catch(() => {});
+    const src = (deck.weather || {}).entity;
+    if ($("dkWxHome"))
+      $("dkWxHome").onclick = async () => {
+        const btn = $("dkWxHome");
+        msg.textContent = "Asking Home Assistant...";
+        try {
+          const r = await api("/api/ha/home");
+          /* The answer is late: the panel was rebuilt (source changed, closed or reopened). */
+          if ($("dkWxHome") !== btn) return;
+          $("dkWxLat").value = (+r.lat).toFixed(4);
+          $("dkWxLon").value = (+r.lon).toFixed(4);
+          /* The name only when there is none yet. */
+          const name = (deck.weather || {}).name || r.name || "";
+          $("dkWxCity").value = name;
+          place(name);
+          msg.textContent = "Home Assistant home" + (r.name ? " (" + r.name + ")" : "") + ". Save to apply.";
+        } catch (e) {
+          msg.textContent = e.message;
+        }
+      };
+    /* How the deck's last fetch went, for the source it runs now. */
+    if (src)
+      api("/api/deck/weather").then(
+        (s) => {
+          if (!s || s.entity !== (deck.weather || {}).entity || !$("dkWxMsg")) return;
+          if (s.error) $("dkWxMsg").textContent = s.error;
+          else if (s.age >= 0)
+            $("dkWxMsg").textContent = "Forecast from Home Assistant, updated " + Math.round(s.age / 60) + " min ago.";
+        },
+        () => {},
+      );
+    $("dkWxCity").oninput = () => {
+      const q = $("dkWxCity").value.trim();
+      if (q && q !== (deck.weather || {}).name) msg.textContent = "Press Find (or Enter) to look up " + q + ".";
+    };
+    $("dkWxCity").onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      $("dkWxFind").click();
+    };
+    $("dkWxAnim").onchange = () => {
+      if ($("dkWxAnim").checked) delete t.animate;
+      else t.animate = false;
+      setDirty(true);
+    };
+    el.querySelectorAll("[data-wxe]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          if (x.checked) delete t[x.dataset.wxe];
+          else t[x.dataset.wxe] = false;
+          setDirty(true);
+        }),
+    );
+    $("dkWxHiLo").onchange = () => {
+      if ($("dkWxHiLo").checked) t.hiLo = "inline";
+      else delete t.hiLo;
+      setDirty(true);
+    };
+    $("dkWxLayout").onchange = () => {
+      const v = $("dkWxLayout").value;
+      if (v) t.layout = v;
+      else delete t.layout;
+      setDirty(true);
+    };
+    $("dkWxDays").onchange = () => {
+      const n = +$("dkWxDays").value;
+      if (n) t.days = n;
+      else delete t.days;
+      setDirty(true);
+    };
+    $("dkWxFlip").onchange = () => {
+      const v = $("dkWxFlip").value;
+      delete t.flipBack;
+      delete t.flipEvery;
+      if (v) t[v[0] === "b" ? "flipBack" : "flipEvery"] = +v.slice(1);
+      setDirty(true);
+    };
+    /* The browser asks Open-Meteo's geocoder; the deck itself only needs the coordinates. */
+    $("dkWxFind").onclick = () => {
+      const q = $("dkWxCity").value.trim();
+      if (!q) return;
+      msg.textContent = "Searching...";
+      fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encodeURIComponent(q))
+        .then((r) => r.json())
+        .then((r) => {
+          const g = r.results && r.results[0];
+          if (!g) {
+            msg.textContent = "Nothing found for that name. Enter the coordinates by hand.";
+            return;
+          }
+          $("dkWxLat").value = g.latitude.toFixed(4);
+          $("dkWxLon").value = g.longitude.toFixed(4);
+          $("dkWxCity").value = g.name;
+          place(g.name);
+          msg.textContent = "Found " + g.name + (g.country ? ", " + g.country : "") + ". Save to apply.";
+        })
+        .catch(() => {
+          msg.textContent = "Search failed (no internet in this browser?). Enter the coordinates by hand.";
+        });
+    };
+  }
+}

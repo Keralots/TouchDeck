@@ -368,3 +368,55 @@ function iconFields(t, i) {
 }
 /* Tiles with an icon chip: icon style and icon colours apply. */
 const iconTile = (t) => ["action", "toggle", "slider", "sensor", "cover", "agent"].includes(t.type) && !isPcVol(t);
+/* Colour and opacity fields of tiles, the group bar and frames. */
+function bindColours(v) {
+  const { el, p } = v;
+  /* "m" = the group bar: every selected tile. */
+  const tg = (key) => (key === "m" ? [...msel] : key === "f" ? [gframe] : [p.tiles[+key]]);
+  el.querySelectorAll("[data-co]").forEach((x) => {
+    x.oninput = (e) => {
+      tg(x.dataset.co).forEach((t) => (t[x.dataset.ck] = e.target.value.toUpperCase()));
+      setDirty(true);
+    };
+    x.onchange = () => renderPage();
+  });
+  el.querySelectorAll("[data-cs]").forEach(
+    (x) =>
+      (x.onclick = () => {
+        tg(x.dataset.cs).forEach((t) => (t[x.dataset.ck] = x.dataset.v));
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-ca]").forEach(
+    (x) =>
+      (x.onclick = () => {
+        tg(x.dataset.ca).forEach((t) => delete t[x.dataset.ck]);
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-op]").forEach((x) => {
+    x.oninput = (e) => {
+      tg(x.dataset.op).forEach((t) => (t[x.dataset.ok] = +e.target.value));
+      x.nextElementSibling.textContent = e.target.value + "%";
+      setDirty(true);
+    };
+    x.onchange = () => renderPage();
+  });
+  el.querySelectorAll("[data-oa]").forEach(
+    (x) =>
+      (x.onclick = () => {
+        tg(x.dataset.oa).forEach((t) => {
+          delete t[x.dataset.ok];
+          if (x.dataset.ok === "opacity") delete t.clear;
+        });
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-oc]").forEach((x) => {
+    const on = x.classList.contains("on");
+    x.onclick = () => {
+      tg(x.dataset.oc).forEach((t) => (on ? delete t.clear : (t.clear = true)));
+      edited();
+    };
+  });
+}

@@ -214,3 +214,72 @@ function whenField(t, i) {
   if (k === "entity") h += entWhenHtml(w, i);
   return grp("Visibility", h);
 }
+/* Visibility fields of tiles and pages. */
+function bindConditions(v) {
+  const { el, p } = v;
+  el.querySelectorAll("[data-wh]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.wh],
+          v = e.target.value;
+        if (!v) delete t.when;
+        else t.when = newWhen(v, domainOf(t.entity) ? t.entity : "", t.printer);
+        edited();
+      }),
+  );
+  /* Change the condition behind key; a selection stays shown in the preview, as in dkGWhen. */
+  const whenEdit = (key, fn) => {
+    const ts = key === "g" ? [...msel] : [key === "p" ? p : p.tiles[+key]];
+    ts.forEach((t) => {
+      fn(t.when);
+      const c = whenOf(t);
+      if (key === "g") pv[c.k] = !c.neg;
+    });
+    setDirty(true);
+  };
+  el.querySelectorAll("[data-wpr]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        whenEdit(x.dataset.wpr, (w) => (w.printer = e.target.value));
+        renderPage();
+      }),
+  );
+  el.querySelectorAll("[data-wpst]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        whenEdit(x.dataset.wpst, (w) => {
+          w.state = e.target.value;
+          if (w.state === "printing") w.idle = w.idle === undefined ? 30 : w.idle;
+          else delete w.idle;
+        });
+        renderPage();
+      }),
+  );
+  el.querySelectorAll("[data-wpi]").forEach((x) => {
+    x.oninput = (e) => {
+      whenEdit(x.dataset.wpi, (w) => (w.idle = Math.max(0, Math.min(1440, parseInt(e.target.value, 10) || 0))));
+    };
+  });
+  el.querySelectorAll("[data-we]").forEach((x) => {
+    x.oninput = (e) => {
+      whenEdit(x.dataset.we, (w) => (w.entity = e.target.value.trim()));
+      showSummary(v);
+    };
+    x.onchange = () => renderPage();
+  });
+  const isNot = (w) => String(w.state || "")[0] === "!";
+  el.querySelectorAll("[data-wn]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        whenEdit(x.dataset.wn, (w) => (w.state = e.target.value + String(w.state || "").slice(isNot(w) ? 1 : 0)));
+        renderPage();
+      }),
+  );
+  el.querySelectorAll("[data-ws]").forEach((x) => {
+    x.oninput = (e) => {
+      whenEdit(x.dataset.ws, (w) => (w.state = (isNot(w) ? "!" : "") + e.target.value.trim()));
+      showSummary(v);
+    };
+    x.onchange = () => renderPage();
+  });
+}

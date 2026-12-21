@@ -363,3 +363,37 @@ async function testHttp(t, i) {
     out.textContent = e.message;
   }
 }
+/* HTTP sensor fields and their test. */
+function bindHttpSensor(v) {
+  const { el, p } = v;
+  el.querySelectorAll("[data-hs]").forEach((x) => {
+    const update = () => {
+      const t = p.tiles[+x.dataset.hs],
+        k = x.dataset.hsk,
+        v = x.value;
+      if (k === "unit" || k === "detail") {
+        if (v) t[k] = v;
+        else delete t[k];
+      } else if (k === "poll") {
+        t.http.poll = Math.max(5, Math.min(3600, Math.round(+v) || 30));
+        x.value = t.http.poll;
+      } else t.http[k] = v.trim();
+      setDirty(true);
+    };
+    if (x.dataset.hsk === "poll") x.onchange = update;
+    else x.oninput = update;
+  });
+  el.querySelectorAll("[data-hsh]").forEach(
+    (x) =>
+      (x.oninput = () => {
+        const h = p.tiles[+x.dataset.hsh].http,
+          v = parseHdrs(x.value);
+        if (Object.keys(v).length) h.headers = v;
+        else delete h.headers;
+        setDirty(true);
+      }),
+  );
+  el.querySelectorAll("[data-hst]").forEach(
+    (x) => (x.onclick = () => testHttpSensor(p.tiles[+x.dataset.hst], +x.dataset.hst)),
+  );
+}
