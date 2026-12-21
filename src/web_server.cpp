@@ -134,15 +134,19 @@ static void handlePortalJs() {
               "public, max-age=31536000, immutable", true);
 }
 
+static void sendJson(JsonVariantConst doc, int status = 200) {
+  String out;
+  serializeJson(doc, out);
+  server.send(status, "application/json", out);
+}
+
 static void sendJsonMessage(int status, bool ok, const char* message,
                             bool restarting = false) {
   JsonDocument doc;
   doc["success"] = ok;
   doc["message"] = message;
   if (restarting) doc["restarting"] = true;
-  String out;
-  serializeJson(doc, out);
-  server.send(status, "application/json", out);
+  sendJson(doc, status);
 }
 
 static void printerSettingsJson(JsonObject o);
@@ -311,36 +315,8 @@ static bool quickPanelParse(const char* text, QuickPanelMode& out) {
   return true;
 }
 
-static void handleApiConfig() {
-  JsonDocument doc(psramJson());
-  doc["product"] = PRODUCT_NAME;
-  doc["version"] = FW_VERSION;
-  doc["board"] = BOARD_VARIANT;
-  doc["ip"] = WiFi.localIP().toString();
-  doc["deck"] = true;
-  doc["security"]["pin"] = pinIsSet();
-  const EditLock edit = pinEditLock();
-  doc["security"]["edit"] = edit == EDIT_ALLOWED ? "allow" : edit == EDIT_OFF ? "off" : "ask";
-  doc["security"]["relock"] = pinRelockEach() ? "each" : "idle";
-  // Screen and grid facts for the portal's page editor and picture uploads.
-  JsonObject screen = doc["screen"].to<JsonObject>();
-  screen["w"] = deck::screenW(false);
-  screen["h"] = deck::screenH(false);
-  screen["gridMax"] = deck::GRID_MAX;
-  screen["maxTiles"] = deck::MAX_PAGE_TILES;
-  screen["maxJpeg"] = (uint32_t)deck::WALL_MAX_JPEG;
-  JsonObject grid = screen["grid"].to<JsonObject>();
-  grid["landscape"][0] = BOARD_GRID_LANDSCAPE_COLS;
-  grid["landscape"][1] = BOARD_GRID_LANDSCAPE_ROWS;
-  grid["portrait"][0] = BOARD_GRID_PORTRAIT_COLS;
-  grid["portrait"][1] = BOARD_GRID_PORTRAIT_ROWS;
-  JsonObject pick = screen["pick"].to<JsonObject>();
-  pick["landscape"][0] = BOARD_GRID_PICK_LANDSCAPE_COLS;
-  pick["landscape"][1] = BOARD_GRID_PICK_LANDSCAPE_ROWS;
-  pick["portrait"][0] = BOARD_GRID_PICK_PORTRAIT_COLS;
-  pick["portrait"][1] = BOARD_GRID_PICK_PORTRAIT_ROWS;
-
-  JsonObject display = doc["display"].to<JsonObject>();
+// Settings sections shared by /api/config and the backup export, in the same key order.
+static void displaySettingsJson(JsonObject display) {
   display["rotation"] = dispSettings.rotation;
   display["brightness"] = brightness;
   display["tempScale"] = dispSettings.tempScaleMax;
@@ -375,6 +351,88 @@ static void handleApiConfig() {
   display["fxToggle"] = dispSettings.fxToggle;
   display["fxPage"] = dispSettings.fxPage;
   display["fxCard"] = dispSettings.fxCard;
+}
+
+static void advancedSettingsJson(JsonObject adv) {
+  adv["printers"] = advSettings.printers;
+  adv["featHa"] = advSettings.featHa;
+  adv["featPc"] = advSettings.featPc;
+  adv["featAgent"] = advSettings.featAgent;
+  adv["weather60"] = advSettings.weather60;
+  adv["charts60"] = advSettings.charts60;
+  adv["clock60"] = advSettings.clock60;
+  adv["smoothDisplay"] = advSettings.smoothDisplay;
+}
+
+// withPins: the portal also gets the pins an encoder may use.
+static void hardwareSettingsJson(JsonDocument& doc, bool withPins) {
+  JsonObject haptic = doc["haptic"].to<JsonObject>();
+  haptic["enabled"] = hapticSettings.enabled;
+  haptic["pin"] = hapticSettings.pin;
+  haptic["strength"] = hapticSettings.strength;
+  haptic["pulseMs"] = hapticSettings.pulseMs;
+  JsonObject tof = doc["tof"].to<JsonObject>();
+  tof["enabled"] = tofSettings.enabled;
+  tof["sdaPin"] = tofSettings.sdaPin;
+  tof["sclPin"] = tofSettings.sclPin;
+  JsonObject tempHum = doc["tempHum"].to<JsonObject>();
+  tempHum["enabled"] = tempHumSettings.enabled;
+  tempHum["pin"] = tempHumSettings.pin;
+  tempHum["model"] = tempHumSettings.model;
+  encoderSettingsJson(doc["encoders"].to<JsonObject>(), withPins);
+  audioSettingsJson(doc["audio"].to<JsonObject>());
+  agentSettingsJson(doc["agent"].to<JsonObject>());
+}
+
+// withSsid: only the portal shows the WiFi name; the export leaves it out.
+static void networkSettingsJson(JsonDocument& doc, bool withSsid) {
+  JsonObject clock = doc["clock"].to<JsonObject>();
+  clock["use24h"] = netSettings.use24h;
+  clock["timezone"] = netSettings.timezoneStr;
+  clock["source"] = timeSource == TIME_SRC_HA ? "ha" : "ntp";
+
+  JsonObject network = doc["network"].to<JsonObject>();
+  if (withSsid) network["ssid"] = wifiSSID;
+  network["hostname"] = netSettings.hostname;
+  network["mdns"] = netSettings.mdnsEnabled;
+  network["showIp"] = netSettings.showIPAtStartup;
+  network["dhcp"] = netSettings.useDHCP;
+  network["staticIp"] = netSettings.staticIP;
+  network["gateway"] = netSettings.gateway;
+  network["subnet"] = netSettings.subnet;
+  network["dns"] = netSettings.dns;
+}
+
+static void handleApiConfig() {
+  JsonDocument doc(psramJson());
+  doc["product"] = PRODUCT_NAME;
+  doc["version"] = FW_VERSION;
+  doc["board"] = BOARD_VARIANT;
+  doc["ip"] = WiFi.localIP().toString();
+  doc["deck"] = true;
+  doc["security"]["pin"] = pinIsSet();
+  const EditLock edit = pinEditLock();
+  doc["security"]["edit"] = edit == EDIT_ALLOWED ? "allow" : edit == EDIT_OFF ? "off" : "ask";
+  doc["security"]["relock"] = pinRelockEach() ? "each" : "idle";
+  // Screen and grid facts for the portal's page editor and picture uploads.
+  JsonObject screen = doc["screen"].to<JsonObject>();
+  screen["w"] = deck::screenW(false);
+  screen["h"] = deck::screenH(false);
+  screen["gridMax"] = deck::GRID_MAX;
+  screen["maxTiles"] = deck::MAX_PAGE_TILES;
+  screen["maxJpeg"] = (uint32_t)deck::WALL_MAX_JPEG;
+  JsonObject grid = screen["grid"].to<JsonObject>();
+  grid["landscape"][0] = BOARD_GRID_LANDSCAPE_COLS;
+  grid["landscape"][1] = BOARD_GRID_LANDSCAPE_ROWS;
+  grid["portrait"][0] = BOARD_GRID_PORTRAIT_COLS;
+  grid["portrait"][1] = BOARD_GRID_PORTRAIT_ROWS;
+  JsonObject pick = screen["pick"].to<JsonObject>();
+  pick["landscape"][0] = BOARD_GRID_PICK_LANDSCAPE_COLS;
+  pick["landscape"][1] = BOARD_GRID_PICK_LANDSCAPE_ROWS;
+  pick["portrait"][0] = BOARD_GRID_PICK_PORTRAIT_COLS;
+  pick["portrait"][1] = BOARD_GRID_PICK_PORTRAIT_ROWS;
+
+  displaySettingsJson(doc["display"].to<JsonObject>());
 
   JsonObject backlight = doc["backlight"].to<JsonObject>();
   backlight["nightEnabled"] = backlightSettings.nightEnabled != 0;
@@ -399,14 +457,7 @@ static void handleApiConfig() {
   led["followDisplay"] = ledSettings.followDisplay != 0;
   led["offlineOff"] = ledSettings.offlineOff != 0;
   led["entity"] = deckLedEntity();
-  doc["advanced"]["printers"] = advSettings.printers;
-  doc["advanced"]["featHa"] = advSettings.featHa;
-  doc["advanced"]["featPc"] = advSettings.featPc;
-  doc["advanced"]["featAgent"] = advSettings.featAgent;
-  doc["advanced"]["weather60"] = advSettings.weather60;
-  doc["advanced"]["charts60"] = advSettings.charts60;
-  doc["advanced"]["clock60"] = advSettings.clock60;
-  doc["advanced"]["smoothDisplay"] = advSettings.smoothDisplay;
+  advancedSettingsJson(doc["advanced"].to<JsonObject>());
   doc["advanced"]["smoothDisplayOption"] = deck::panelScanRingOption();
   doc["advanced"]["header"] = deckHeaderVisible();
   doc["advanced"]["dots"] = deckPageDotsVisible();
@@ -430,38 +481,9 @@ static void handleApiConfig() {
   for (uint8_t pin = 0; pin <= GPIO_PIN_MAX; pin++) {
     if (ledPinAllowed(pin)) ledPins.add(pin);
   }
-  JsonObject haptic = doc["haptic"].to<JsonObject>();
-  haptic["enabled"] = hapticSettings.enabled;
-  haptic["pin"] = hapticSettings.pin;
-  haptic["strength"] = hapticSettings.strength;
-  haptic["pulseMs"] = hapticSettings.pulseMs;
-  JsonObject tof = doc["tof"].to<JsonObject>();
-  tof["enabled"] = tofSettings.enabled;
-  tof["sdaPin"] = tofSettings.sdaPin;
-  tof["sclPin"] = tofSettings.sclPin;
-  JsonObject tempHum = doc["tempHum"].to<JsonObject>();
-  tempHum["enabled"] = tempHumSettings.enabled;
-  tempHum["pin"] = tempHumSettings.pin;
-  tempHum["model"] = tempHumSettings.model;
-  encoderSettingsJson(doc["encoders"].to<JsonObject>(), true);
-  audioSettingsJson(doc["audio"].to<JsonObject>());
-  agentSettingsJson(doc["agent"].to<JsonObject>());
+  hardwareSettingsJson(doc, true);
 
-  JsonObject clock = doc["clock"].to<JsonObject>();
-  clock["use24h"] = netSettings.use24h;
-  clock["timezone"] = netSettings.timezoneStr;
-  clock["source"] = timeSource == TIME_SRC_HA ? "ha" : "ntp";
-
-  JsonObject network = doc["network"].to<JsonObject>();
-  network["ssid"] = wifiSSID;
-  network["hostname"] = netSettings.hostname;
-  network["mdns"] = netSettings.mdnsEnabled;
-  network["showIp"] = netSettings.showIPAtStartup;
-  network["dhcp"] = netSettings.useDHCP;
-  network["staticIp"] = netSettings.staticIP;
-  network["gateway"] = netSettings.gateway;
-  network["subnet"] = netSettings.subnet;
-  network["dns"] = netSettings.dns;
+  networkSettingsJson(doc, true);
 
   // "metrics": the default PC's (older portals), "pcs": every known PC.
   JsonArray metrics = doc["metrics"].to<JsonArray>();
@@ -502,9 +524,7 @@ static void handleApiConfig() {
     }
   }
 
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // ---------------------------------------------------------------------------
@@ -527,41 +547,7 @@ static void handleConfigExport() {
   doc["board"] = BOARD_VARIANT;
   doc["wifiCredentialsIncluded"] = false;
 
-  JsonObject display = doc["display"].to<JsonObject>();
-  display["rotation"] = dispSettings.rotation;
-  display["brightness"] = brightness;
-  display["tempScale"] = dispSettings.tempScaleMax;
-  display["powerScale"] = dispSettings.powerScaleW;
-  display["warnThreshold"] = dispSettings.warnThresholdPct;
-  display["theme"] = dispSettings.theme;
-  display["glassTint"] = dispSettings.glassTint;
-  display["glassBlur"] = dispSettings.glassBlur;
-  display["glassDim"] = dispSettings.glassDim;
-  display["glassEdge"] = dispSettings.glassEdge;
-  display["glassBend"] = dispSettings.glassBend;
-  display["wallEvery"] = dispSettings.wallEvery;
-  display["wallOrder"] = dispSettings.wallOrder;
-  display["wallDaily"] = wallSourceDaily(dispSettings.wallSource);
-  display["wallSource"] = dispSettings.wallSource;
-  display["wallFollow"] = dispSettings.wallFollow;
-  display["nightWall"] = dispSettings.nightWall;
-  display["nightBy"] = dispSettings.nightBy;
-  display["nightFromMinute"] = dispSettings.nightFromMin;
-  display["nightToMinute"] = dispSettings.nightToMin;
-  display["sdCard"] = dispSettings.sdCard;
-  display["dailyMax"] = dispSettings.dailyMax;
-  display["dailyHour"] = dispSettings.dailyHour;
-  display["dailyOrient"] = dispSettings.dailyOrient;
-  display["dailyCount"] = dispSettings.dailyCount;
-  display["glassOn"] = dispSettings.glassOn;
-  display["glassAutoText"] = dispSettings.glassAutoText;
-  display["smoothCharts"] = dispSettings.smoothCharts;
-  display["printerFx"] = dispSettings.printerFx;
-  display["tileFx"] = dispSettings.tileFx;
-  display["fxTouch"] = dispSettings.fxTouch;
-  display["fxToggle"] = dispSettings.fxToggle;
-  display["fxPage"] = dispSettings.fxPage;
-  display["fxCard"] = dispSettings.fxCard;
+  displaySettingsJson(doc["display"].to<JsonObject>());
 
   JsonObject backlight = doc["backlight"].to<JsonObject>();
   backlight["nightEnabled"] = backlightSettings.nightEnabled != 0;
@@ -579,48 +565,13 @@ static void handleConfigExport() {
   led["nightEndMinute"] = ledSettings.nightEndMinute;
   led["followDisplay"] = ledSettings.followDisplay != 0;
   led["offlineOff"] = ledSettings.offlineOff != 0;
-  JsonObject haptic = doc["haptic"].to<JsonObject>();
-  haptic["enabled"] = hapticSettings.enabled;
-  haptic["pin"] = hapticSettings.pin;
-  haptic["strength"] = hapticSettings.strength;
-  haptic["pulseMs"] = hapticSettings.pulseMs;
-  JsonObject tof = doc["tof"].to<JsonObject>();
-  tof["enabled"] = tofSettings.enabled;
-  tof["sdaPin"] = tofSettings.sdaPin;
-  tof["sclPin"] = tofSettings.sclPin;
-  JsonObject tempHum = doc["tempHum"].to<JsonObject>();
-  tempHum["enabled"] = tempHumSettings.enabled;
-  tempHum["pin"] = tempHumSettings.pin;
-  tempHum["model"] = tempHumSettings.model;
-  encoderSettingsJson(doc["encoders"].to<JsonObject>(), false);
-  audioSettingsJson(doc["audio"].to<JsonObject>());
-  agentSettingsJson(doc["agent"].to<JsonObject>());
-  doc["advanced"]["printers"] = advSettings.printers;
-  doc["advanced"]["featHa"] = advSettings.featHa;
-  doc["advanced"]["featPc"] = advSettings.featPc;
-  doc["advanced"]["featAgent"] = advSettings.featAgent;
-  doc["advanced"]["weather60"] = advSettings.weather60;
-  doc["advanced"]["charts60"] = advSettings.charts60;
-  doc["advanced"]["clock60"] = advSettings.clock60;
-  doc["advanced"]["smoothDisplay"] = advSettings.smoothDisplay;
+  hardwareSettingsJson(doc, false);
+  advancedSettingsJson(doc["advanced"].to<JsonObject>());
   printerSettingsJson(doc["printers"].to<JsonObject>());
   mqttConfigJson(doc["mqtt"].to<JsonObject>(), false);
   presenceJson(doc["presence"].to<JsonObject>());
 
-  JsonObject clock = doc["clock"].to<JsonObject>();
-  clock["use24h"] = netSettings.use24h;
-  clock["timezone"] = netSettings.timezoneStr;
-  clock["source"] = timeSource == TIME_SRC_HA ? "ha" : "ntp";
-
-  JsonObject network = doc["network"].to<JsonObject>();
-  network["hostname"] = netSettings.hostname;
-  network["mdns"] = netSettings.mdnsEnabled;
-  network["showIp"] = netSettings.showIPAtStartup;
-  network["dhcp"] = netSettings.useDHCP;
-  network["staticIp"] = netSettings.staticIP;
-  network["gateway"] = netSettings.gateway;
-  network["subnet"] = netSettings.subnet;
-  network["dns"] = netSettings.dns;
+  networkSettingsJson(doc, false);
 
   String out;
   serializeJson(doc, out);
@@ -780,7 +731,9 @@ static void handleConfigImport() {
     return;
   }
 
-  DisplaySettings nextDisplay = dispSettings;
+  // A backup that leaves a display field out (older firmware) restores its default.
+  DisplaySettings nextDisplay;
+  defaultDisplaySettings(nextDisplay);
   NetworkSettings nextNetwork = netSettings;
   BacklightSettings nextBacklight = backlightSettings;
   LedSettings nextLed = ledSettings;
@@ -812,37 +765,6 @@ static void handleConfigImport() {
   READ_INT(display, "powerScale", 1, 65535, nextDisplay.powerScaleW, uint16_t);
   READ_INT(display, "warnThreshold", 0, 100, nextDisplay.warnThresholdPct, uint8_t);
   READ_INT(display, "theme", 0, 2, nextDisplay.theme, uint8_t);
-  // Backups from before the Glass sliders restore them to their defaults.
-  DisplaySettings displayDefaults;
-  defaultDisplaySettings(displayDefaults);
-  nextDisplay.glassTint = displayDefaults.glassTint;
-  nextDisplay.glassBlur = displayDefaults.glassBlur;
-  nextDisplay.glassDim = displayDefaults.glassDim;
-  nextDisplay.glassEdge = displayDefaults.glassEdge;
-  nextDisplay.glassBend = displayDefaults.glassBend;
-  nextDisplay.wallEvery = displayDefaults.wallEvery;
-  nextDisplay.wallOrder = displayDefaults.wallOrder;
-  nextDisplay.wallDaily = displayDefaults.wallDaily;
-  nextDisplay.wallSource = 0;
-  nextDisplay.wallFollow = displayDefaults.wallFollow;
-  nextDisplay.nightWall = displayDefaults.nightWall;
-  nextDisplay.nightBy = displayDefaults.nightBy;
-  nextDisplay.nightFromMin = displayDefaults.nightFromMin;
-  nextDisplay.nightToMin = displayDefaults.nightToMin;
-  nextDisplay.sdCard = false;
-  nextDisplay.dailyMax = 100;
-  nextDisplay.dailyHour = displayDefaults.dailyHour;
-  nextDisplay.dailyOrient = displayDefaults.dailyOrient;
-  nextDisplay.dailyCount = displayDefaults.dailyCount;
-  nextDisplay.glassOn = displayDefaults.glassOn;
-  nextDisplay.glassAutoText = displayDefaults.glassAutoText;
-  nextDisplay.smoothCharts = displayDefaults.smoothCharts;
-  nextDisplay.printerFx = displayDefaults.printerFx;
-  nextDisplay.tileFx = displayDefaults.tileFx;
-  nextDisplay.fxTouch = displayDefaults.fxTouch;
-  nextDisplay.fxToggle = displayDefaults.fxToggle;
-  nextDisplay.fxPage = displayDefaults.fxPage;
-  nextDisplay.fxCard = displayDefaults.fxCard;
   if (!display["glassTint"].isNull()) READ_INT(display, "glassTint", 0, 90, nextDisplay.glassTint, uint8_t);
   if (!display["glassBlur"].isNull()) READ_INT(display, "glassBlur", 0, 24, nextDisplay.glassBlur, uint8_t);
   if (!display["glassDim"].isNull()) READ_INT(display, "glassDim", 0, 60, nextDisplay.glassDim, uint8_t);
@@ -1769,9 +1691,7 @@ static void handleAudioGet() {
   doc["onSd"] = deck::wallOnSd();
   doc["free"] = deck::wallFreeBytes();
   audioFilesJson(doc["files"].to<JsonArray>());
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 static void handleAudioTest() {
@@ -1801,9 +1721,7 @@ static void handleAgentGet() {
   JsonObject st = doc["status"].to<JsonObject>();
   agentStatusJson(st);
   agentSettingsJson(doc["settings"].to<JsonObject>());
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // Form save from the AI Agent page; an empty token field keeps the stored one.
@@ -2400,9 +2318,7 @@ static void handleApiStatus() {
   doc["rssi"] = WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0;
   doc["uptime_seconds"] = millis() / 1000UL;
   doc["ap_mode"] = isAPMode();
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // ---------------------------------------------------------------------------
@@ -2554,9 +2470,7 @@ static void handleHaStatus() {
   doc["link"] = deck::haLinkName(deck::haLink());
   doc["error"] = deck::haLastError();
   doc["version"] = deck::haServerVersion();
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // POST /api/ha/config (url, token) - an empty token keeps the stored one.
@@ -2602,9 +2516,7 @@ static void handleHaHome() {
   out["lat"] = lat;
   out["lon"] = lon;
   out["name"] = a["friendly_name"] | "";
-  String body;
-  serializeJson(out, body);
-  server.send(200, "application/json", body);
+  sendJson(out);
 }
 
 // GET /api/deck/weather - where the weather comes from and how the last fetch went.
@@ -2620,9 +2532,7 @@ static void handleWeatherStatus() {
   doc["ok"] = d.valid && !err[0];
   doc["age"] = d.valid ? (int32_t)((millis() - d.fetchedMs) / 1000) : -1;
   doc["error"] = err;
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // GET /api/ha/entities[?refresh=1] - picker list, cached on flash.
@@ -2661,9 +2571,7 @@ static void handleIconsStatus() {
   doc["loaded"] = deck::iconsReady();
   doc["count"] = deck::iconsCount();
   doc["size"] = deck::iconsFileSize();
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // GET /mdi.ttf - the loaded font for the portal's icon picker.
@@ -2736,9 +2644,8 @@ static void handleBrandStatus() {
   doc["loaded"] = deck::brandReady();
   doc["count"] = deck::brandCount();
   doc["size"] = deck::brandFileSize();
-  doc["version"] = deck::brandVersion();  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  doc["version"] = deck::brandVersion();
+  sendJson(doc);
 }
 
 static void handleBrandFile(bool font) {
@@ -2845,9 +2752,7 @@ static void handleWallStatus() {
   const bool fs = deck::deckFsReady();
   doc["landscape"] = fs && LittleFS.exists(wallFile(false));
   doc["portrait"] = fs && LittleFS.exists(wallFile(true));
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 static bool wallApiDaily() {
@@ -2902,10 +2807,8 @@ static void handleWallsStatus() {
     doc["sd"]["own"][orient] = deck::wallListDir(deck::wallDir(orient, false)).size();
     doc["sd"]["daily"][orient] = deck::wallListDir(deck::wallDir(orient, true)).size();
   }
-  String out;
-  serializeJson(doc, out);
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // A built-in picture as a small BMP for the portal.
@@ -3006,9 +2909,7 @@ static void handleWallsFx() {
   JsonDocument doc;
   doc["ok"] = true;
   deck::wallFxToJson(fx, doc.as<JsonObject>());
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 static void wallUploadCleanup() {
@@ -3224,10 +3125,8 @@ static void handleDailyRun() {
 static void handleDailyStatus() {
   JsonDocument doc(psramJson());
   deck::dailyStatus(doc.to<JsonObject>());
-  String out;
-  serializeJson(doc, out);
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 static void handleWallsNext() {
@@ -3280,9 +3179,7 @@ static void handleWeatherPreview() {
 static void handleFrameGet() {
   JsonDocument doc;
   deckFrameJson(doc.to<JsonObject>());
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 static void handleFramePost() {
@@ -3345,9 +3242,7 @@ static void handleDeckCard() {
 static void handleTimerGet() {
   JsonDocument doc;
   deckTimerJson(doc.to<JsonObject>());
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // GET /api/deck/live - bench hook: the moving wallpaper details and their cost.
@@ -3355,9 +3250,7 @@ static void handleTimerGet() {
 static void handleLiveGet() {
   JsonDocument doc;
   deckLiveJson(doc.to<JsonObject>());
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 static void handleLivePost() {
@@ -3439,9 +3332,7 @@ static void handlePcPair() {
   doc["success"] = true;
   doc["message"] = "Tap Allow on the device";
   doc["token"] = token;
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // 202 while a tap pairing waits for Allow; the companion polls.
@@ -3455,9 +3346,7 @@ static void handlePcPairConfirm() {
   JsonDocument doc;
   doc["success"] = true;
   doc["key"] = key;
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
   deckToast(tx(L_T_PC_PAIRED));
 }
 
@@ -3474,9 +3363,7 @@ static void handlePcStatus() {
   JsonDocument doc;
   doc["known"] = known;
   doc["paired"] = known && paired;
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJson(doc);
 }
 
 // POST /api/pc/forget?id=<pc_id> - drop a PC from the known list.
@@ -3659,9 +3546,7 @@ static void handleOtaFinish() {
     JsonDocument doc;
     doc["status"] = "error";
     doc["message"] = otaError;
-    String out;
-    serializeJson(doc, out);
-    server.send(400, "application/json", out);
+    sendJson(doc, 400);
     otaError = "";
     return;
   }
