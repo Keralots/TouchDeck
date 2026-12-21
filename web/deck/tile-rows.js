@@ -24,15 +24,8 @@ function clockRow(t, i) {
     opt("rocks", "Rocks", t.style === "rocks") +
     "</select>" +
     sizeSel(t, i) +
-    '<button type="button" class="btn' +
-    (i === more ? " on" : "") +
-    '" data-mo="' +
-    i +
-    '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-    i +
-    '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-    i +
-    '" title="Remove">&#215;</button></div>' +
+    rowTail(i) +
+    "</div>" +
     (i === more
       ? '<div class="dk-more">' + grp("Show", skyChecks(t, i), true) + colorField(t, i) + whenField(t, i) + "</div>"
       : "") +
@@ -192,15 +185,8 @@ function weatherRow(t, i) {
     opt("none", "No forecast", fc === "none") +
     "</select>" +
     sizeSel(t, i) +
-    '<button type="button" class="btn' +
-    (i === more ? " on" : "") +
-    '" data-mo="' +
-    i +
-    '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-    i +
-    '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-    i +
-    '" title="Remove">&#215;</button></div>' +
+    rowTail(i) +
+    "</div>" +
     (i === more ? '<div class="dk-more">' + wxField(t, i) + colorField(t, i) + whenField(t, i) + "</div>" : "") +
     "</div>"
   );
@@ -229,15 +215,8 @@ function agentRow(t, i) {
     '" placeholder="AI Agent"><div class="dk-tsub">Tap to talk, tap again to end the conversation</div></div>' +
     '<div class="dk-tact">' +
     sizeSel(t, i) +
-    '<button type="button" class="btn' +
-    (i === more ? " on" : "") +
-    '" data-mo="' +
-    i +
-    '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-    i +
-    '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-    i +
-    '" title="Remove">&#215;</button></div>' +
+    rowTail(i) +
+    "</div>" +
     (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
     "</div>"
   );
@@ -261,15 +240,8 @@ function vizRow(t, i) {
     opt("scope", "Scope", scope) +
     "</select>" +
     sizeSel(t, i) +
-    '<button type="button" class="btn' +
-    (i === more ? " on" : "") +
-    '" data-mo="' +
-    i +
-    '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-    i +
-    '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-    i +
-    '" title="Remove">&#215;</button></div>' +
+    rowTail(i) +
+    "</div>" +
     (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
     "</div>"
   );
@@ -353,15 +325,8 @@ function mediaRow(t, i) {
     '<div class="dk-tact">' +
     mediaSrcSel(t, i) +
     sizeSel(t, i) +
-    '<button type="button" class="btn' +
-    (i === more ? " on" : "") +
-    '" data-mo="' +
-    i +
-    '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-    i +
-    '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-    i +
-    '" title="Remove">&#215;</button></div>' +
+    rowTail(i) +
+    "</div>" +
     (i === more ? '<div class="dk-more">' + colorField(t, i) + bluosField(t, i) + whenField(t, i) + "</div>" : "") +
     "</div>"
   );

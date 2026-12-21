@@ -100,6 +100,17 @@ function grp(title, inner, wide) {
   if (wide) return '<div class="dk-grp wide">' + secH(title) + inner + "</div>";
   return '<div class="dk-grp flat" style="--t:&quot;' + title + '&quot;">' + inner + "</div>";
 }
+/* The end of a tile row's actions: Edit (opens its options), move up and remove. */
+const rowTail = (i) =>
+  '<button type="button" class="btn' +
+  (i === more ? " on" : "") +
+  '" data-mo="' +
+  i +
+  '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
+  i +
+  '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
+  i +
+  '" title="Remove">&#215;</button>';
 const canOn = (t) => !["metric", "sensor", "clock", "media", "viz", "cover", "weather", "printer"].includes(t.type);
 /* Colours, then the on state; icon colours sit with them, the icon's style in iconFields. */
 function colorField(t, i) {

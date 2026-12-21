@@ -140,15 +140,8 @@ function metricRow(t, i) {
       .join("") +
     "</select>" +
     sizeSel(t, i) +
-    '<button type="button" class="btn' +
-    (i === more ? " on" : "") +
-    '" data-mo="' +
-    i +
-    '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-    i +
-    '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-    i +
-    '" title="Remove">&#215;</button></div>' +
+    rowTail(i) +
+    "</div>" +
     (t.style === "rows" ? rowsField(t, i, ml) : "") +
     (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
     "</div>"
@@ -213,15 +206,8 @@ function pcVolRow(t, i) {
       ? '<select data-vpc="' + i + '">' + pcs.map((x) => opt(x.id, x.name, pcOf(t) === x)).join("") + "</select>"
       : "") +
     sizeSel(t, i) +
-    '<button type="button" class="btn' +
-    (i === more ? " on" : "") +
-    '" data-mo="' +
-    i +
-    '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-    i +
-    '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-    i +
-    '" title="Remove">&#215;</button></div>' +
+    rowTail(i) +
+    "</div>" +
     (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
     "</div>"
   );

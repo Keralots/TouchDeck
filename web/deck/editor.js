@@ -268,15 +268,8 @@ function renderPage() {
       (isHttpSensor(t) || t.type === "action"
         ? ""
         : '<button type="button" class="btn" data-e="' + i + '">Entity</button>') +
-      '<button type="button" class="btn' +
-      (i === more ? " on" : "") +
-      '" data-mo="' +
-      i +
-      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-      i +
-      '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-      i +
-      '" title="Remove">&#215;</button></div>' +
+      rowTail(i) +
+      "</div>" +
       (isHttpSensor(t) && i === more ? httpSensorFields(t, i) : "") +
       (i === more ? moreRow(t, i) : "") +
       "</div>"
@@ -350,8 +343,7 @@ function renderPage() {
       q.tiles.push(t);
       sel = -1;
       more = -1;
-      setDirty(true);
-      renderPage();
+      edited();
     };
   if ($("dkAddPrinter"))
     $("dkAddPrinter").onclick = () => {
@@ -363,8 +355,7 @@ function renderPage() {
       };
       setSize(t, "2x1");
       addTile(p, t);
-      setDirty(true);
-      renderPage();
+      edited();
     };
   el.querySelectorAll("[data-pt]").forEach(
     (x) =>
@@ -373,8 +364,7 @@ function renderPage() {
           w = t.when;
         if (w && typeof w === "object" && w.printer === t.printer) w.printer = x.value;
         t.printer = x.value;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-psh]").forEach(
@@ -392,8 +382,7 @@ function renderPage() {
           delete t.view;
           delete t.drying;
         }
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-ptemp]").forEach(
@@ -404,16 +393,14 @@ function renderPage() {
         if (x.value === "nozzle_left") t.nozzle = "left";
         else if (x.value === "nozzle_auto") t.nozzle = "auto";
         else delete t.nozzle;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-pau]").forEach(
     (x) =>
       (x.onchange = () => {
         p.tiles[+x.dataset.pau].unit = +x.value;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-pfan]").forEach(
@@ -422,8 +409,7 @@ function renderPage() {
         const t = p.tiles[+x.dataset.pfan];
         if (x.value === "part") delete t.fan;
         else t.fan = x.value;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-pav]").forEach(
@@ -433,8 +419,7 @@ function renderPage() {
         if (x.value === "humidity") delete t.view;
         else t.view = x.value;
         if (x.value === "drying") delete t.drying;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-pdry]").forEach(
@@ -443,15 +428,13 @@ function renderPage() {
         const t = p.tiles[+x.dataset.pdry];
         if (x.checked) delete t.drying;
         else t.drying = false;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   const setGrid = (gc, gr) => {
     p.layouts = p.layouts || {};
     p.layouts[ori] = { cols: gc, rows: gr };
-    setDirty(true);
-    renderPage();
+    edited();
   };
   $("dkPCols").onchange = (e) => setGrid(+e.target.value, r);
   $("dkPRows").onchange = (e) => setGrid(c, +e.target.value);
@@ -481,15 +464,13 @@ function renderPage() {
           msel.forEach((t) => (t.frame = "f" + n));
         } else msel.forEach((t) => delete t.frame);
         pruneFrames(p);
-        setDirty(true);
-        renderPage();
+        edited();
       };
     if ($("dkGDivA"))
       $("dkGDivA").onchange = (e) => {
         if (e.target.value) gframe.dividerAxis = e.target.value;
         else delete gframe.dividerAxis;
-        setDirty(true);
-        renderPage();
+        edited();
       };
     if ($("dkGOut"))
       $("dkGOut").onchange = (e) => {
@@ -499,15 +480,13 @@ function renderPage() {
           delete gframe.outlineColor;
           delete gframe.outlineOpacity;
         }
-        setDirty(true);
-        renderPage();
+        edited();
       };
     if ($("dkGDivW"))
       $("dkGDivW").onchange = (e) => {
         if (+e.target.value > 1) gframe.dividerWidth = +e.target.value;
         else delete gframe.dividerWidth;
-        setDirty(true);
-        renderPage();
+        edited();
       };
     if ($("dkGDiv"))
       $("dkGDiv").onchange = (e) => {
@@ -519,8 +498,7 @@ function renderPage() {
           delete gframe.dividerOpacity;
           delete gframe.dividerAxis;
         }
-        setDirty(true);
-        renderPage();
+        edited();
       };
     /* A newly hidden tile would drop out of the selection: the preview switches to show it. */
     if ($("dkGWhen"))
@@ -537,8 +515,7 @@ function renderPage() {
           const w = whenOf(t);
           if (w) pv[w.k] = !w.neg;
         });
-        setDirty(true);
-        renderPage();
+        edited();
       };
     const toPage = (copy) => {
       const q = ps[+$("dkGPg").value];
@@ -562,8 +539,7 @@ function renderPage() {
       msel.clear();
       sel = -1;
       more = -1;
-      setDirty(true);
-      renderPage();
+      edited();
     };
   }
   /* The page and the pages stacked under it move together. */
@@ -657,16 +633,14 @@ function renderPage() {
         const t = p.tiles[+x.dataset.t];
         t.type = e.target.value;
         if (t.type !== "action") delete t.tap;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-s]").forEach(
     (x) =>
       (x.onchange = (e) => {
         setSize(p.tiles[+x.dataset.s], e.target.value);
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-e]").forEach((x) => (x.onclick = () => openPicker(+x.dataset.e)));
@@ -675,8 +649,7 @@ function renderPage() {
     (x) =>
       (x.onclick = () => {
         delete p.tiles[+x.dataset.ex].entity;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-ic]").forEach((x) => (x.onclick = () => openIcons(+x.dataset.ic)));
@@ -689,8 +662,7 @@ function renderPage() {
         p.tiles.splice(i - 1, 0, t);
         sel = p.tiles.indexOf(picked);
         more = -1;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-x]").forEach(
@@ -702,8 +674,7 @@ function renderPage() {
         pruneFrames(p);
         sel = p.tiles.indexOf(picked);
         more = -1;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-mo]").forEach(
@@ -729,8 +700,7 @@ function renderPage() {
           v = e.target.value;
         if (!v) delete t.when;
         else t.when = newWhen(v, domainOf(t.entity) ? t.entity : "", t.printer);
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   /* Change the condition behind key; a selection stays shown in the preview, as in dkGWhen. */
@@ -802,8 +772,7 @@ function renderPage() {
       (x.onchange = (e) => {
         if (e.target.value === "keep") return;
         setAct(p.tiles[+x.dataset.act], x.dataset.akey, e.target.value);
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-apg]").forEach(
@@ -812,8 +781,7 @@ function renderPage() {
         const t = p.tiles[+x.dataset.apg];
         t[x.dataset.akey].page = e.target.value;
         pageAuto(t);
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-tg]").forEach(
@@ -829,8 +797,7 @@ function renderPage() {
     (x) =>
       (x.onclick = () => {
         delete p.tiles[+x.dataset.oia].onIcon;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-li]").forEach(
@@ -839,8 +806,7 @@ function renderPage() {
         const t = p.tiles[+x.dataset.li];
         if (t.lightIcon) delete t.lightIcon;
         else t.lightIcon = true;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   const presetOf = (x, k) => (p.tiles[+x.dataset[k]].presets || [])[+x.dataset.lpj];
@@ -849,8 +815,7 @@ function renderPage() {
       (x.onclick = () => {
         const t = p.tiles[+x.dataset.lpa];
         (t.presets = t.presets || []).push(t.presets.length % 2 ? { kelvin: 2700 } : { color: "#FF8800" });
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-lpx]").forEach(
@@ -859,8 +824,7 @@ function renderPage() {
         const t = p.tiles[+x.dataset.lpx];
         t.presets.splice(+x.dataset.lpj, 1);
         if (!t.presets.length) delete t.presets;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-lpk]").forEach(
@@ -874,16 +838,14 @@ function renderPage() {
           delete q.kelvin;
           q.color = "#FF8800";
         }
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-lpkv]").forEach(
     (x) =>
       (x.onchange = (e) => {
         presetOf(x, "lpkv").kelvin = +e.target.value;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-lpc]").forEach((x) => {
@@ -903,8 +865,7 @@ function renderPage() {
         else if (t.icon === "none") delete t.icon;
         if (v === "plain" || v === "large" || v === "text") t.iconStyle = v;
         else delete t.iconStyle;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-il]").forEach(
@@ -1020,16 +981,14 @@ function renderPage() {
     (x) =>
       (x.onclick = () => {
         tg(x.dataset.cs).forEach((t) => (t[x.dataset.ck] = x.dataset.v));
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-ca]").forEach(
     (x) =>
       (x.onclick = () => {
         tg(x.dataset.ca).forEach((t) => delete t[x.dataset.ck]);
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-op]").forEach((x) => {
@@ -1047,16 +1006,14 @@ function renderPage() {
           delete t[x.dataset.ok];
           if (x.dataset.ok === "opacity") delete t.clear;
         });
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-oc]").forEach((x) => {
     const on = x.classList.contains("on");
     x.onclick = () => {
       tg(x.dataset.oc).forEach((t) => (on ? delete t.clear : (t.clear = true)));
-      setDirty(true);
-      renderPage();
+      edited();
     };
   });
   $("dkAddToggle").onclick = () => setTilePickerOpen(!tilePickerOpen());
@@ -1081,8 +1038,7 @@ function renderPage() {
       http: { url: "", path: "", poll: 30 },
     });
     more = p.tiles.length - 1;
-    setDirty(true);
-    renderPage();
+    edited();
   };
   el.querySelectorAll("[data-hs]").forEach((x) => {
     const update = () => {
@@ -1122,16 +1078,14 @@ function renderPage() {
         if (x.value === "ha" && t.entity) {
           delete t.auto;
           delete t.pc;
-          setDirty(true);
-          renderPage();
+          edited();
           return;
         }
         if (x.value.startsWith("auto:")) {
           if (t.entity) t.auto = true; // else the picker sets it with the player
           if (x.value.length > 5) t.pc = x.value.slice(5);
           else delete t.pc;
-          setDirty(true);
-          renderPage();
+          edited();
           if (!t.entity) openPicker(i, true);
           return;
         }
@@ -1145,8 +1099,7 @@ function renderPage() {
         delete t.auto;
         if (x.value.length > 3) t.pc = x.value.slice(3);
         else delete t.pc;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-bl]").forEach(
@@ -1159,8 +1112,7 @@ function renderPage() {
           delete t.bluos;
           delete t.knob;
         }
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-bk]").forEach(
@@ -1177,8 +1129,7 @@ function renderPage() {
       const t = { id: "np" + Date.now().toString(36), type: "media" };
       setSize(t, "2x2");
       addTile(p, t);
-      setDirty(true);
-      renderPage();
+      edited();
       if (!window.snPc) openPicker(p.tiles.indexOf(t)); /* PC off: a Home Assistant player */
     };
   if ($("dkAddAgent"))
@@ -1186,16 +1137,14 @@ function renderPage() {
       const t = { id: "ai" + Date.now().toString(36), type: "agent" };
       setSize(t, "1x1");
       addTile(p, t);
-      setDirty(true);
-      renderPage();
+      edited();
     };
   if ($("dkAddViz"))
     $("dkAddViz").onclick = () => {
       const t = { id: "z" + Date.now().toString(36), type: "viz" };
       setSize(t, "2x1");
       addTile(p, t);
-      setDirty(true);
-      renderPage();
+      edited();
     };
   el.querySelectorAll("[data-sky]").forEach(
     (x) =>
@@ -1212,8 +1161,7 @@ function renderPage() {
         const t = p.tiles[+x.dataset.cd];
         if (x.value === "always") t.date = "always";
         else delete t.date;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-cl]").forEach(
@@ -1225,8 +1173,7 @@ function renderPage() {
         if (x.value) t.style = x.value === "orbit-tick" ? "orbit" : x.value;
         if (x.value === "orbit-tick") t.ring = "tick";
         if (t.style !== "orbit") delete t.chartColor;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-vs]").forEach(
@@ -1235,8 +1182,7 @@ function renderPage() {
         const t = p.tiles[+x.dataset.vs];
         if (x.value === "scope") t.style = "scope";
         else delete t.style;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   $("dkAddWeather").onclick = () => {
@@ -1245,8 +1191,7 @@ function renderPage() {
     addTile(p, t);
     /* A deck without a place: open the new tile's options on the place fields. */
     if (!deck.weather || (!deck.weather.lat && !deck.weather.lon)) more = p.tiles.length - 1;
-    setDirty(true);
-    renderPage();
+    edited();
   };
   el.querySelectorAll("[data-wf]").forEach(
     (x) =>
@@ -1254,8 +1199,7 @@ function renderPage() {
         const t = p.tiles[+x.dataset.wf];
         if (x.value === "days") delete t.forecast;
         else t.forecast = x.value;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   if ($("dkWxFind")) {
@@ -1288,8 +1232,7 @@ function renderPage() {
       if (v) w.entity = v;
       else delete w.entity;
       deck.weather = w;
-      setDirty(true);
-      renderPage();
+      edited();
     };
     /* loadEnts re-renders the page itself once the list is in. */
     $("dkWxEnts").onclick = () =>
@@ -1402,8 +1345,7 @@ function renderPage() {
     const t = { id: "k" + Date.now().toString(36), type: "clock" };
     setSize(t, "2x1");
     addTile(p, t);
-    setDirty(true);
-    renderPage();
+    edited();
   };
   if ($("dkAddPcCmd"))
     $("dkAddPcCmd").onclick = () => {
@@ -1411,8 +1353,7 @@ function renderPage() {
       pcCmdSet(t, "media_play_pause");
       addTile(p, t);
       more = p.tiles.length - 1;
-      setDirty(true);
-      renderPage();
+      edited();
     };
   if ($("dkAddPcVol"))
     $("dkAddPcVol").onclick = () => {
@@ -1425,8 +1366,7 @@ function renderPage() {
       };
       setSize(t, "2x1");
       addTile(p, t);
-      setDirty(true);
-      renderPage();
+      edited();
     };
   el.querySelectorAll("[data-vpc]").forEach(
     (x) =>
@@ -1434,8 +1374,7 @@ function renderPage() {
         const t = p.tiles[+x.dataset.vpc];
         if (e.target.value === (pcs[0] && pcs[0].id)) delete t.pc;
         else t.pc = e.target.value;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   $("dkPWh").onchange = (e) => {
@@ -1445,8 +1384,7 @@ function renderPage() {
       delete p.auto;
     } else p.when = newWhen(v, "", p.printerPage || (p.tiles.find((t) => t.type === "printer") || {}).printer);
     if (v === "button") delete p.auto;
-    setDirty(true);
-    renderPage();
+    edited();
   };
   if ($("dkPAuto"))
     $("dkPAuto").onchange = (e) => {
@@ -1457,8 +1395,7 @@ function renderPage() {
   $("dkAddHttp").onclick = () => {
     addTile(p, { id: "h" + Date.now().toString(36), type: "action", label: "Button", tap: { action: "none" } });
     more = p.tiles.length - 1;
-    setDirty(true);
-    renderPage();
+    edited();
   };
   const tapOf = (x) =>
     p.tiles[
@@ -1488,16 +1425,14 @@ function renderPage() {
           if (!t.entity && autoIcon(t)) t.icon = "mdi:power-sleep";
         } else delete t.tap;
         pageAuto(t);
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-pcc]").forEach(
     (x) =>
       (x.onchange = (e) => {
         pcCmdSet(p.tiles[+x.dataset.pcc], e.target.value);
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-pck]").forEach(
@@ -1516,16 +1451,14 @@ function renderPage() {
         const a = p.tiles[+x.dataset.pcp].tap;
         if (e.target.value) a.pc = e.target.value;
         else delete a.pc;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-hm]").forEach(
     (x) =>
       (x.onchange = (e) => {
         tapOf(x).tap.method = e.target.value;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-hu]").forEach(
@@ -1574,8 +1507,7 @@ function renderPage() {
     const used = p.tiles.filter((t) => t.type === "metric" && t.pc === DECK.id).map((t) => t.metric);
     const m = DECK.metrics.find((x) => !used.includes(x.id)) || DECK.metrics[0];
     addTile(p, { id: "m" + Date.now().toString(36), type: "metric", pc: DECK.id, metric: m.id, style: "number" });
-    setDirty(true);
-    renderPage();
+    edited();
   };
   if ($("dkAddPc"))
     $("dkAddPc").onclick = async () => {
@@ -1595,8 +1527,7 @@ function renderPage() {
           pcs.length > 1 ? { pc: pc.id } : {},
         ),
       );
-      setDirty(true);
-      renderPage();
+      edited();
     };
   el.querySelectorAll("[data-pc]").forEach(
     (x) =>
@@ -1607,8 +1538,7 @@ function renderPage() {
         if (t.type === "metric" && ml.length && !ml.find((y) => y.id === t.metric)) t.metric = ml[0].id;
         if (t.style === "rows") Object.assign(t, defaultRows(t), { metric: defaultRows(t).rows[0] || t.metric });
         if (t.style === "rows" && !(t.detail || []).length) delete t.detail;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-fpc]").forEach(
@@ -1631,8 +1561,7 @@ function renderPage() {
     (x) =>
       (x.onchange = (e) => {
         p.tiles[+x.dataset.m].metric = +e.target.value;
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   const pickRow = (x, key) => {
@@ -1646,8 +1575,7 @@ function renderPage() {
       if (ids.length) t[key] = ids;
       else delete t[key];
       if (key === "rows") t.metric = ids[0];
-      setDirty(true);
-      renderPage();
+      edited();
     };
   };
   el.querySelectorAll("[data-mr]").forEach((x) => (x.onchange = pickRow(x, "rows")));
@@ -1666,8 +1594,7 @@ function renderPage() {
           delete t.detail;
           if (t.style && tileSize(t) === "1x1") setSize(t, "2x1");
         }
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
 }

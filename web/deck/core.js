@@ -22,6 +22,11 @@ function setDirty(v) {
   $("dkMsg").textContent = v ? "Unsaved changes" : "Saved";
   if (window.snSaveBarUpdate) window.snSaveBarUpdate();
 }
+/* After an edit in the editor: mark the deck unsaved and draw the page again. */
+function edited() {
+  setDirty(true);
+  renderPage();
+}
 /* Printers off (General page, window.snPrn from portal.js): printer pages and
  tiles stay in deck.json but are left out here, as the firmware does. */
 const prnOn = () => !!window.snPrn,

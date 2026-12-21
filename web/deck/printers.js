@@ -120,15 +120,8 @@ function printerRow(t, i) {
     "</div></div>" +
     '<div class="dk-tact">' +
     sizeSel(t, i) +
-    '<button type="button" class="btn' +
-    (i === more ? " on" : "") +
-    '" data-mo="' +
-    i +
-    '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-    i +
-    '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-    i +
-    '" title="Remove">&#215;</button></div>' +
+    rowTail(i) +
+    "</div>" +
     (i === more
       ? '<div class="dk-more">' +
         (t.show === "ams_climate" && t.view !== "drying"
@@ -335,8 +328,7 @@ function renderPrinters() {
         }
         if (v || k === "id") d[k] = v;
         else delete d[k];
-        setDirty(true);
-        renderPage();
+        edited();
       }),
   );
   el.querySelectorAll("[data-prsrc]").forEach(
