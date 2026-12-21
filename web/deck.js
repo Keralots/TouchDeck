@@ -16,6 +16,7 @@
 .dk-tmain{min-width:0}.dk-tmain input{max-width:none;padding:7px 10px;font-size:14px}
 .dk-tsub{font:11px var(--mono);color:var(--dim);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dk-tact{display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.dk-tact select{width:auto;padding:6px 8px;font-size:12px}.dk-tact .btn{padding:6px 9px}
+.dk-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.dk-psum{font:12px var(--mono);color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 200px}.dk-tact .btn.on,#dkPsetT.on{border-color:var(--accent);background:var(--accent-soft)}#dkPset{margin-bottom:12px;padding-bottom:4px;border-bottom:1px solid var(--line)}
 .dk-phead .btn{padding:6px 9px}.dk-phead .dk-row{gap:6px}@media (min-width:561px){.dk-phead{grid-template-columns:minmax(160px,1fr) auto}}
 .dk-cap{font:12px var(--mono);color:var(--dim);margin:10px 0 0}.dk-cap.over{color:var(--err)}
 .dk-tile.sel{border-color:var(--accent)}.dk-tile{scroll-margin:calc(var(--topbar-h) + 34px) 0 80px}
@@ -353,7 +354,7 @@
       (i === more ? " on" : "") +
       '" data-mo="' +
       i +
-      '" title="More options">&#8943;</button><button type="button" class="btn" data-u="' +
+      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
       i +
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
@@ -428,7 +429,7 @@
       (i === more ? " on" : "") +
       '" data-mo="' +
       i +
-      '" title="More options">&#8943;</button><button type="button" class="btn" data-u="' +
+      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
       i +
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
@@ -1032,7 +1033,7 @@
       (i === more ? " on" : "") +
       '" data-mo="' +
       i +
-      '" title="More options">&#8943;</button><button type="button" class="btn" data-u="' +
+      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
       i +
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
@@ -1444,7 +1445,7 @@
       (i === more ? " on" : "") +
       '" data-mo="' +
       i +
-      '" title="More options">&#8943;</button><button type="button" class="btn" data-u="' +
+      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
       i +
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
@@ -1606,7 +1607,7 @@
       (i === more ? " on" : "") +
       '" data-mo="' +
       i +
-      '" title="More options">&#8943;</button><button type="button" class="btn" data-u="' +
+      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
       i +
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
@@ -1643,7 +1644,7 @@
       (i === more ? " on" : "") +
       '" data-mo="' +
       i +
-      '" title="More options">&#8943;</button><button type="button" class="btn" data-u="' +
+      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
       i +
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
@@ -1675,7 +1676,7 @@
       (i === more ? " on" : "") +
       '" data-mo="' +
       i +
-      '" title="More options">&#8943;</button><button type="button" class="btn" data-u="' +
+      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
       i +
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
@@ -1767,7 +1768,7 @@
       (i === more ? " on" : "") +
       '" data-mo="' +
       i +
-      '" title="More options">&#8943;</button><button type="button" class="btn" data-u="' +
+      '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
       i +
       '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
       i +
@@ -3330,8 +3331,10 @@
         tiles: [],
       });
       cur = pages().length - 1;
+      psetOpen = true;
       setDirty(true);
       render();
+      if ($("dkPName")) $("dkPName").select();
     };
   }
   /* A page stacked below the one before it (same group) is in its column. */
@@ -3664,10 +3667,7 @@
     const group = (title, buttons) =>
       `<div class="field"><h3 class="field-label">${title}</h3><div class="dk-row">${buttons}</div></div>`;
     return (
-      '<div class="dk-row" style="margin-top:12px">' +
-      '<button type="button" class="btn btn-accent" id="dkAddToggle" ' +
-      'aria-expanded="false" aria-controls="dkAddPanel">+ Add tile</button></div>' +
-      '<div class="card hidden" id="dkAddPanel" style="margin-top:12px">' +
+      '<div class="card hidden" id="dkAddPanel" style="margin-bottom:12px">' +
       (window.snHa ? group("Home Assistant", entry("dkAddTile", "Tile from Home Assistant")) : "") +
       (window.snPc
         ? group(
@@ -3705,6 +3705,33 @@
   });
   /* Shown once in the group bar after a move or copy that could not keep the arrangement. */
   let gnote = "";
+  /* Page settings fold away; a new page opens them so it can be named. */
+  let psetOpen = false;
+  function pageSummary(p, c, r, land) {
+    const ps = pages(),
+      w = p.when,
+      k = whenKind(w),
+      o = WHEN_OPTS.find((x) => x[0] === k);
+    let shown = k ? (o ? o[1] : k).replace(/^Only w/, "W") : "Always shown";
+    if (k === "entity" && w.entity) {
+      const st = String(w.state || "on");
+      shown = "While " + w.entity + (st[0] === "!" ? " is not " + st.slice(1) : " is " + st);
+    }
+    if (k === "printer") {
+      const pr = w.printer === "*" ? { name: "any printer" } : (deck.printers || []).find((x) => x.id === w.printer);
+      shown = "While " + (pr ? pr.name || pr.id : w.printer || "a printer") + " is " + (w.state === "printing" ? "printing" : "on");
+    }
+    return [
+      p.name || p.id,
+      c + "x" + r,
+      land ? "Landscape" : "Portrait",
+      shown,
+      p.home ? "Home" : "",
+      stackedAt(ps, ps.indexOf(p)) ? "Below the previous page" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   function renderPage() {
     const ps = pages();
     const el = $("dkPage");
@@ -3735,14 +3762,24 @@
     const oriHint =
       "Every page keeps a landscape and a portrait layout; the editor shows the one of the deck's rotation. To edit the other, turn the deck in Appearance > Rotation.";
     let h =
-      '<div class="dk-pset"><div class="dk-pcol"><div class="field" style="margin-bottom:12px"><div class="dk-row"><span class="field-label" style="margin:0">Layout<button type="button" class="tip-btn" data-tg title="' +
+      '<div class="dk-bar"><button type="button" class="btn btn-accent" id="dkAddToggle" aria-expanded="false" aria-controls="dkAddPanel">+ Add tile</button>' +
+      '<button type="button" class="btn' +
+      (psetOpen ? " on" : "") +
+      '" id="dkPsetT" aria-expanded="' +
+      psetOpen +
+      '" aria-controls="dkPset">Page settings</button><span class="dk-psum">' +
+      esc(pageSummary(p, c, r, land)) +
+      "</span></div>" +
+      tilePicker() +
+      '<div class="dk-pset' +
+      (psetOpen ? "" : " hidden") +
+      '" id="dkPset"><div class="dk-pcol"><div class="field" style="margin-bottom:12px"><div class="dk-row"><span class="field-label" style="margin:0">Layout<button type="button" class="tip-btn" data-tg title="' +
       esc(oriHint) +
       '">?</button></span><span>' +
       (land ? "Landscape" : "Portrait") +
       ', as on the deck</span></div><p class="field-hint tip">' +
       esc(oriHint) +
-      "</p></div>" +
-      whenBar(p);
+      "</p></div>";
     h +=
       '<div class="grid-2 dk-phead"><div class="field"><label class="field-label">Page name</label><input type="text" id="dkPName" value="' +
       esc(p.name || "") +
@@ -3759,7 +3796,8 @@
       '><span class="check-box"></span><span class="check-text"><strong>Below the previous page</strong><span class="ct-hint">Stacked pages form one column: swipe up and down between them, left and right to the next column. Move left/right moves a column head with its column, or swaps a stacked page within its column.</span></span></label>' +
       '<label class="check-row standalone"><input type="checkbox" id="dkPHome"' +
       (p.home ? " checked" : "") +
-      '><span class="check-box"></span><span class="check-text"><strong>Home page</strong><span class="ct-hint">The deck starts on this page after power-on or a restart, and falls back to it when a shown page goes away. Only one page is home; while it is hidden (a condition or a printer that is off) the first page takes its place.</span></span></label></div></div>';
+      '><span class="check-box"></span><span class="check-text"><strong>Home page</strong><span class="ct-hint">The deck starts on this page after power-on or a restart, and falls back to it when a shown page goes away. Only one page is home; while it is hidden (a condition or a printer that is off) the first page takes its place.</span></span></label></div></div>' +
+      whenBar(p);
     let g = "";
     for (let y = 0; y < r; y++)
       for (let x = 0; x < c; x++)
@@ -3895,7 +3933,7 @@
             (i === more ? " on" : "") +
             '" data-mo="' +
             i +
-            '" title="More options">&#8943;</button><button type="button" class="btn" data-u="' +
+            '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
             i +
             '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
             i +
@@ -3920,7 +3958,6 @@
       " of " +
       c * r +
       " cells used</p>" +
-      tilePicker() +
       pcList() +
       '<p class="field-hint">Chart and Bar need a wide tile (2x1 on most grids, a 2x0.5 one fits them in a row between the name and the number, a narrower one shows the number), so picking one makes a 1x1 tile 2x1.</p></div></div>';
     el.innerHTML = h;
@@ -3948,10 +3985,12 @@
           if (del) window.scrollBy({ top: del.closest(".dk-tile").getBoundingClientRect().top - y, behavior: "instant" });
         };
     });
+    const psum = () => (el.querySelector(".dk-psum").textContent = pageSummary(p, c, r, land));
     $("dkPName").oninput = (e) => {
       p.name = e.target.value;
       setDirty(true);
       renderTabs();
+      psum();
     };
     /* Another page: same size, first free place there (its cells are dropped). */
     if ($("dkMv"))
@@ -4208,6 +4247,7 @@
       if (e.target.checked) p.home = true;
       setDirty(true);
       renderTabs();
+      psum();
     };
     $("dkPLeft").disabled = !canMovePage(ps, cur, -1);
     $("dkPRight").disabled = !canMovePage(ps, cur, 1);
@@ -4382,6 +4422,7 @@
     el.querySelectorAll("[data-we]").forEach((x) => {
       x.oninput = (e) => {
         whenEdit(x.dataset.we, (w) => (w.entity = e.target.value.trim()));
+        psum();
       };
       x.onchange = () => renderPage();
     });
@@ -4396,6 +4437,7 @@
     el.querySelectorAll("[data-ws]").forEach((x) => {
       x.oninput = (e) => {
         whenEdit(x.dataset.ws, (w) => (w.state = (isNot(w) ? "!" : "") + e.target.value.trim()));
+        psum();
       };
       x.onchange = () => renderPage();
     });
@@ -4671,6 +4713,12 @@
       };
     });
     $("dkAddToggle").onclick = () => setTilePickerOpen(!tilePickerOpen());
+    $("dkPsetT").onclick = () => {
+      psetOpen = !psetOpen;
+      $("dkPset").classList.toggle("hidden", !psetOpen);
+      $("dkPsetT").classList.toggle("on", psetOpen);
+      $("dkPsetT").setAttribute("aria-expanded", String(psetOpen));
+    };
     $("dkAddPanel").addEventListener(
       "click",
       (e) => {
