@@ -259,7 +259,8 @@ static void parsePacket(const char* json, IPAddress from, bool serial) {
   if (!pc) return;
   pc->viaSerial = serial;
   // Over USB the companion names its LAN address: covers still come over WiFi.
-  if (!serial || !pc->ip.fromString(doc["ip"] | "")) pc->ip = from;
+  IPAddress named;
+  pc->ip = serial && named.fromString(doc["ip"] | "") ? (uint32_t)named : (uint32_t)from;
   pc->cmdPort = doc["cmd_port"] | 0;
   pc->artPort = (uint16_t)constrain(doc["art_port"] | 0, 0, 65535);
   // A few nonces per packet, so quick taps (volume) need not wait for the next one.
@@ -558,7 +559,7 @@ bool pcSendCommand(const String& pcId, const char* cmd, String& err) {
     // A leading newline ends any half-written log line first.
     Serial.printf("\n@TD %s\n", out.c_str());
   } else {
-    udp.beginPacket(pc->ip, pc->cmdPort);
+    udp.beginPacket(IPAddress(pc->ip), pc->cmdPort);
     udp.write((const uint8_t*)out.c_str(), out.length());
     if (!udp.endPacket()) {
       err = "send failed";

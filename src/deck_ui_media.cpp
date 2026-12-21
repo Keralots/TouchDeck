@@ -165,8 +165,8 @@ void mediaCover(TileRt& r, const MediaNow& m) {
     }
     queued = httpArtFetchJpeg(url, wanted.c_str(), r.coverPx);
   } else {
-    if (!pc || !pc->artPort || !(uint32_t)pc->ip) return;
-    queued = httpArtFetch(pc->ip, pc->artPort, wanted.c_str(), r.coverPx);
+    if (!pc || !pc->artPort || !pc->ip) return;
+    queued = httpArtFetch(IPAddress(pc->ip), pc->artPort, wanted.c_str(), r.coverPx);
   }
   if (queued) {
     for (TileRt& other : s_tiles)

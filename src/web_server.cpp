@@ -474,7 +474,7 @@ static void handleApiConfig() {
     pc["online"] = src.data.online;
     pc["paired"] = src.paired;
     pc["control"] = src.data.online && src.cmdPort != 0;
-    if (src.data.online) pc["ip"] = src.ip.toString();
+    if (src.data.online) pc["ip"] = IPAddress(src.ip).toString();
     JsonArray list = pc["metrics"].to<JsonArray>();
     for (uint8_t i = 0; i < src.data.count; i++) {
       const PcMetric& m = src.data.metrics[i];
