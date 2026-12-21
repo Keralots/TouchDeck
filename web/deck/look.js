@@ -414,11 +414,11 @@ const iconTile = (t) => ["action", "toggle", "slider", "sensor", "cover", "agent
 /* Colour and opacity fields of tiles, the group bar and frames. */
 function bindColours(v) {
   const { el, p } = v;
-  /* "m" = the group bar: every selected tile. */
-  const tg = (key) => (key === "m" ? [...msel] : key === "f" ? [gframe] : [p.tiles[+key]]);
+  /* "m" = the group bar: the selected tiles the option applies to. */
+  const tg = (key, k) => (key === "m" ? groupTiles(k) : key === "f" ? [gframe] : [p.tiles[+key]]);
   el.querySelectorAll("[data-co]").forEach((x) => {
     x.oninput = (e) => {
-      tg(x.dataset.co).forEach((t) => (t[x.dataset.ck] = e.target.value.toUpperCase()));
+      tg(x.dataset.co, x.dataset.ck).forEach((t) => (t[x.dataset.ck] = e.target.value.toUpperCase()));
       setDirty(true);
     };
     x.onchange = () => renderPage();
@@ -426,20 +426,20 @@ function bindColours(v) {
   el.querySelectorAll("[data-cs]").forEach(
     (x) =>
       (x.onclick = () => {
-        tg(x.dataset.cs).forEach((t) => (t[x.dataset.ck] = x.dataset.v));
+        tg(x.dataset.cs, x.dataset.ck).forEach((t) => (t[x.dataset.ck] = x.dataset.v));
         edited();
       }),
   );
   el.querySelectorAll("[data-ca]").forEach(
     (x) =>
       (x.onclick = () => {
-        tg(x.dataset.ca).forEach((t) => delete t[x.dataset.ck]);
+        tg(x.dataset.ca, x.dataset.ck).forEach((t) => delete t[x.dataset.ck]);
         edited();
       }),
   );
   el.querySelectorAll("[data-op]").forEach((x) => {
     x.oninput = (e) => {
-      tg(x.dataset.op).forEach((t) => (t[x.dataset.ok] = +e.target.value));
+      tg(x.dataset.op, x.dataset.ok).forEach((t) => (t[x.dataset.ok] = +e.target.value));
       x.nextElementSibling.textContent = e.target.value + "%";
       setDirty(true);
     };
@@ -448,7 +448,7 @@ function bindColours(v) {
   el.querySelectorAll("[data-oa]").forEach(
     (x) =>
       (x.onclick = () => {
-        tg(x.dataset.oa).forEach((t) => {
+        tg(x.dataset.oa, x.dataset.ok).forEach((t) => {
           delete t[x.dataset.ok];
           if (x.dataset.ok === "opacity") delete t.clear;
         });
@@ -458,7 +458,7 @@ function bindColours(v) {
   el.querySelectorAll("[data-oc]").forEach((x) => {
     const on = x.classList.contains("on");
     x.onclick = () => {
-      tg(x.dataset.oc).forEach((t) => (on ? delete t.clear : (t.clear = true)));
+      tg(x.dataset.oc, "clear").forEach((t) => (on ? delete t.clear : (t.clear = true)));
       edited();
     };
   });

@@ -13,10 +13,25 @@ function frameMiss(p, ts) {
   ori = keep;
   return miss;
 }
+/* Keys printer tiles have no option for: the group bar leaves them out. */
+const NO_PRN = ["color", "textColor"];
+function groupTiles(k) {
+  return [...msel].filter((t) => !(t.type === "printer" && NO_PRN.includes(k)));
+}
 function groupBar(p, ps, at) {
   const ts = [...msel],
-    mixed = (k) => !ts.every((t) => t[k] === ts[0][k]),
-    onlyPrn = ts.every((t) => t.type === "printer"),
+    of = (k) => ts.filter((t) => !(t.type === "printer" && NO_PRN.includes(k))),
+    mixed = (k) => of(k).some((t, _, l) => t[k] !== l[0][k]),
+    nPrn = ts.filter((t) => t.type === "printer").length,
+    onlyPrn = nPrn === ts.length,
+    /* Stays put for the whole selection, so it does not shift the layout as values change. */
+    prnNote = (what) =>
+      nPrn && !onlyPrn
+        ? '<div class="field wide"><span class="dk-warn" style="margin:0">' +
+          what +
+          (nPrn === 1 ? " the printer tile." : " the " + nPrn + " printer tiles.") +
+          "</span></div>"
+        : "",
     f = {},
     fid = ts[0].frame;
   gframe = (fid && isSel(frameMates(p, ts[0])) && (p.frames || []).find((x) => x.id === fid)) || null;
@@ -34,7 +49,8 @@ function groupBar(p, ps, at) {
         ": there these tiles do not touch or another tile sits between them.</span>"
       : "";
   ["bgColor", "opacity", "clear", "color", "textColor"].forEach((k) => {
-    if (!mixed(k) && ts[0][k] !== undefined) f[k] = ts[0][k];
+    const l = of(k);
+    if (l.length && !mixed(k) && l[0][k] !== undefined) f[k] = l[0][k];
   });
   const mx = (k) => (mixed(k) ? "Mixed" : ""),
     w0 = ts[0].when,
@@ -135,7 +151,8 @@ function groupBar(p, ps, at) {
             colRow(f, "m", "textColor", "Text colour", "#E6E8EC", "Auto uses the theme text colour.", {
               sw: TXT.concat(SW),
               warn: mx("textColor") || readHint(f.textColor),
-            })),
+            }) +
+            prnNote("Accent and text colour are not set on")),
       true,
     );
   if (gtab === "frame" && gframe)
@@ -212,16 +229,14 @@ function groupBar(p, ps, at) {
     h += grp(
       "Visibility",
       '<div class="field">' +
-        lbl(
-          "Show",
-          "Sets the same condition on every selected tile (printer tiles skip the PC, sound and music ones).",
-        ) +
+        lbl("Show", "Sets the same condition on every selected tile.") +
         '<select id="dkGWhen">' +
         (wsame ? "" : '<option value="?" selected disabled>Mixed</option>') +
         whens.map((o) => opt(o[0], o[1], wsame && o[0] === k0)).join("") +
         "</select></div>" +
         (wsame && k0 === "printer" ? prnWhenHtml(w0, "g") : "") +
-        (wsame && k0 === "entity" ? entWhenHtml(w0, "g") : ""),
+        (wsame && k0 === "entity" ? entWhenHtml(w0, "g") : "") +
+        prnNote("PC, sound and music conditions are not set on"),
     );
   if (gtab === "page")
     h += grp(
