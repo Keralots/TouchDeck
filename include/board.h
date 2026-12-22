@@ -13,6 +13,8 @@
 #include "boards/freenove_fnk0104n.h"
 #elif defined(BOARD_IS_WS_P4_7B)
 #include "boards/ws_p4_7b.h"
+#elif defined(BOARD_IS_VIEWE_P4_7)
+#include "boards/viewe_p4_7.h"
 #else
 #error "No board selected: define BOARD_IS_<name> in the platformio.ini env"
 #endif
