@@ -33,7 +33,7 @@
             <a href="#prereq-head" class="toc-item" data-target="prereq-head"><span class="toc-num">00</span><span>Before you start</span></a>
             <a href="#flash-head" class="toc-item" data-target="flash-head"><span class="toc-num">01</span><span>Flash your deck</span></a>
             <a href="#wifi-head" class="toc-item" data-target="wifi-head"><span class="toc-num">02</span><span>Connect to WiFi</span></a>
-            <a href="#ha-head" class="toc-item" data-target="ha-head"><span class="toc-num">03</span><span>Connect Home Assistant</span></a>
+            <a href="#guide-head" class="toc-item" data-target="guide-head"><span class="toc-num">03</span><span>Follow the setup guide</span></a>
             <a href="#pc-head" class="toc-item" data-target="pc-head"><span class="toc-num">04</span><span>Connect your PC</span></a>
             <a href="#monitor-head" class="toc-item" data-target="monitor-head"><span class="toc-num">05</span><span>View serial logs</span></a>
             <a href="#next-head" class="toc-item" data-target="next-head"><span class="toc-num">06</span><span>Next steps</span></a>
@@ -144,23 +144,32 @@
               <li>The deck reboots onto your WiFi and shows its <strong>IP address</strong>.</li>
             </ol>
           </article>
-          <p class="hint">Afterwards the portal is at the device IP or <a href="http://touchdeck.local" target="_blank" rel="noopener">http://touchdeck.local</a>.</p>
         </section>
 
-        <section class="panel" id="panel-ha" aria-labelledby="ha-head">
-          <header class="panel-head"><span class="num">03</span><h2 id="ha-head">Connect Home Assistant</h2></header>
+        <section class="panel" id="panel-guide" aria-labelledby="guide-head">
+          <header class="panel-head"><span class="num">03</span><h2 id="guide-head">Follow the setup guide</h2></header>
+          <p class="lede">Your deck is on WiFi. The rest happens on its own page, where a short guide takes you through it.</p>
           <ol class="step-list">
-            <li>In the portal, open <strong>Pages &amp; tiles</strong>. Enter your Home Assistant address (for example <code>http://192.168.0.7:8123</code>) and a long-lived access token from your HA profile's <strong>Security</strong> tab. The token stays on the device.</li>
-            <li>Install the icon font from the portal: <strong>Material Design Icons</strong>, the set Home Assistant uses.</li>
-            <li>Click <strong>Update from HA</strong> to cache the entity list. Add tiles from the entity picker, then place them in the grid editor. Arrange landscape and portrait separately.</li>
-            <li>Optionally, open <strong>Advanced</strong> for Bambu Lab printers (LAN or through the Home Assistant Bambu Lab integration) and MQTT discovery.</li>
+            <li>On a phone or computer in the same network, open <a href="http://touchdeck.local" target="_blank" rel="noopener">http://touchdeck.local</a> or the <strong>IP address</strong> the deck shows.</li>
+            <li>The guide opens by itself on a new deck. Pick what you want to use: <strong>Home Assistant</strong>, your <strong>PC</strong>, <strong>Bambu Lab printers</strong>.</li>
+            <li>Go through the steps: name, language and weather, speaker and microSD card, animations and wallpapers, icons, then each connection. Every step can be skipped and changed later.</li>
           </ol>
-          <p class="hint">See the <a href="https://github.com/Keralots/TouchDeck/blob/main/GUIDE.md#home-assistant" target="_blank" rel="noopener">Home Assistant setup guide</a> for more details.</p>
+          <img class="guide-shot" src="images/setup-guide.png" width="640" height="554" loading="lazy" alt="The first step of the setup guide: choose Home Assistant, PC and Bambu Lab printers">
+          <div class="note"><span class="note-k">skipped it?</span><div>Open the guide again any time on the deck's page: <strong>General &gt; Features &gt; Run the setup guide again</strong>. It keeps what you have set.</div></div>
+          <article class="path" aria-labelledby="ha-head">
+            <header class="path-head"><span class="path-tag path-tag-muted">by hand</span><h3 id="ha-head">Connect Home Assistant without the guide</h3></header>
+            <ol class="step-list">
+              <li>On the deck's page, open <strong>Home Assistant</strong>. Enter its address (for example <code>http://192.168.0.7:8123</code>) and a long-lived access token from your HA profile's <strong>Security</strong> tab, then click <strong>Save and connect</strong>. The token stays on the device.</li>
+              <li>Under <strong>Pages &amp; tiles</strong>, in the <strong>Icons</strong> card, install <strong>Material Design Icons</strong>, the set Home Assistant uses.</li>
+              <li>Add tiles from the entity picker (<strong>Update from HA</strong> refreshes its list) and place them in the grid editor. Arrange landscape and portrait separately.</li>
+            </ol>
+          </article>
+          <p class="hint">Something not working? See <a href="https://github.com/Keralots/TouchDeck/blob/main/GUIDE.md#setup-problems" target="_blank" rel="noopener">Setup problems</a>. More on <a href="https://github.com/Keralots/TouchDeck/blob/main/GUIDE.md#home-assistant" target="_blank" rel="noopener">Home Assistant</a> and the <a href="https://github.com/Keralots/TouchDeck/blob/main/GUIDE.md#setup-guide" target="_blank" rel="noopener">setup guide</a>.</p>
         </section>
 
         <section class="panel" id="panel-pc" aria-labelledby="pc-head">
           <header class="panel-head"><span class="num">04</span><h2 id="pc-head">Connect your PC <span class="section-sub">TouchDeck Companion</span></h2></header>
-          <p class="lede">The companion sends live PC metrics to your deck and lets you pair it for media keys, volume, lock and sleep.</p>
+          <p class="lede">The companion sends live PC metrics to your deck and lets you pair it for media keys, volume, lock and sleep. The setup guide shows when it is connected.</p>
           <div class="os-tabs" role="tablist" aria-label="Operating system">
             <button id="tab-win" class="os-tab is-active" type="button" role="tab" data-os="win" aria-controls="os-win" aria-selected="true">Windows</button>
             <button id="tab-linux" class="os-tab" type="button" role="tab" data-os="linux" aria-controls="os-linux" aria-selected="false" tabindex="-1">Linux</button>
