@@ -95,7 +95,7 @@ struct Part {
   bool clip, wipe;
   float rect[4];
   float symmetry;
-  Mask masks[MAX_LEVELS];
+  Mask masks[MAX_LEVELS];  // data null = a size not kept
 };
 
 enum Ease : uint8_t { E_FLOW, E_LINEAR, E_SMOOTH, E_IN, E_OUT };
@@ -123,7 +123,8 @@ struct Seq {
 };
 
 struct Icon {
-  uint8_t* block = nullptr;  // unpacked: length, JSON, masks
+  uint8_t* block = nullptr;  // the mask bytes the parts point into
+  int levels = 0;            // mask sizes kept, smallest first
   int players = 0;
   String id;
   TweenHa ha;
@@ -517,8 +518,51 @@ uint8_t* unpack(File& f, size_t at, size_t size, size_t raw, String& err) {
   return nullptr;
 }
 
+// Mask sizes for an icon of px pixels. Its largest part counts, and MASK_GROW on the way there.
+constexpr float MASK_FIT = 0.95f, MASK_GROW = 1.3f;
+int levelsFor(const TweenPack& pk, const Icon& ic, int px) {
+  float grow = 1;
+  for (const Part& part : ic.parts)
+    for (int s = 0; s < 2; s++) {
+      float k = 1;
+      const Part* p = &part;
+      for (int up = 0; p && up < MAX_PARTS; up++) {
+        k *= fmaxf(fabsf(p->rest[s].v[CSX]), fabsf(p->rest[s].v[CSY]));
+        p = p->parent >= 0 ? &ic.parts[p->parent] : nullptr;
+      }
+      grow = fmaxf(grow, k);
+    }
+  int li = 0;
+  while (li < pk.levelCount - 1 && pk.levels[li] < px * grow * MASK_GROW * MASK_FIT) li++;
+  return li + 1;
+}
+
+// Swaps the unpacked block for the masks of the first sizes only: the largest is 3/4 of it.
+bool keepLevels(Icon& ic, int levels) {
+  size_t n = 1;
+  for (const Part& p : ic.parts)
+    for (int l = 0; l < levels; l++) n += (size_t)p.masks[l].w * p.masks[l].h;
+  uint8_t* kept = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
+  if (!kept) return false;
+  uint8_t* to = kept;
+  for (Part& p : ic.parts)
+    for (int l = 0; l < MAX_LEVELS; l++) {
+      Mask& m = p.masks[l];
+      if (l >= levels) { m = {}; continue; }
+      const size_t size = (size_t)m.w * m.h;
+      memcpy(to, m.data, size);
+      m.data = to;
+      to += size;
+    }
+  heap_caps_free(ic.block);
+  ic.block = kept;
+  ic.levels = levels;
+  return true;
+}
+
 // One icon of the pack out of its file, for dropIcon(); null and err when it is bad.
-Icon* loadIcon(File& f, const TweenPack& pk, const char* id, String& err) {
+// Keeps the mask sizes it needs at px pixels.
+Icon* loadIcon(File& f, const TweenPack& pk, const char* id, int px, String& err) {
   JsonObjectConst e = pk.index[id];
   const size_t raw = e["raw"] | 0;
   uint8_t* block = raw ? unpack(f, pk.blocks + (e["at"] | 0u), e["size"] | 0u, raw, err) : nullptr;
@@ -546,18 +590,22 @@ Icon* loadIcon(File& f, const TweenPack& pk, const char* id, String& err) {
       err = "no memory for the icon";
     }
   }
+  if (ok && !keepLevels(*ic, levelsFor(pk, *ic, px))) {
+    err = "no memory for the icon";
+    ok = false;
+  }
   if (ok) return ic;
   dropIcon(ic);
   return nullptr;
 }
 
 // The unpacked icon, from the pack in use when no tile has it yet.
-Icon* findIcon(const String& id) {
+Icon* findIcon(const String& id, int px) {
   for (Icon* ic : s_pack->icons)
     if (ic->id == id) return ic;
   String err;
   File f = LittleFS.open(tweenPath(), "r");
-  Icon* ic = f ? loadIcon(f, *s_pack, id.c_str(), err) : nullptr;
+  Icon* ic = f ? loadIcon(f, *s_pack, id.c_str(), px, err) : nullptr;
   if (!ic) {
     Serial.printf("Deck: animated icon %s: %s\n", id.c_str(), f ? err.c_str() : "no pack file");
     return nullptr;
@@ -646,7 +694,7 @@ void drawPart(const Part& p, const Aff& glyph, const Aff* wipeInv, uint8_t* buf,
   const float unit = px / 24.0f;
   const float sc = sqrtf(fmaxf(glyph.a * glyph.a + glyph.b * glyph.b, glyph.c * glyph.c + glyph.d * glyph.d));
   int li = 0;
-  while (li < s_pack->levelCount - 1 && s_pack->levels[li] < px * sc * 0.95f) li++;
+  while (li < s_pack->levelCount - 1 && p.masks[li + 1].data && s_pack->levels[li] < px * sc * MASK_FIT) li++;
   const Mask& mk = p.masks[li];
   if (!mk.w || !mk.h) return;
   const float k = s_pack->levels[li] / 24.0f;
@@ -777,7 +825,7 @@ TweenPack* tweenRead(const char* path, bool everyIcon, String& err) {
   }
   for (JsonPairConst kv : pk->index.as<JsonObjectConst>()) {
     if (!ok || !everyIcon) break;
-    Icon* ic = loadIcon(f, *pk, kv.key().c_str(), err);
+    Icon* ic = loadIcon(f, *pk, kv.key().c_str(), 1, err);
     if (!ic) {
       ok = false;
       err = String(kv.key().c_str()) + ": " + err;
@@ -812,8 +860,8 @@ uint32_t tweenVersion() { return s_pack ? s_pack->version : 0; }
 size_t tweenFileSize() { return s_pack ? s_pack->size : 0; }
 bool tweenHas(const String& id) { return s_pack && !s_pack->index[id].isNull(); }
 
-TweenPlayer* tweenCreate(const String& id, bool active) {
-  Icon* ic = tweenHas(id) ? findIcon(id) : nullptr;
+TweenPlayer* tweenCreate(const String& id, bool active, int px) {
+  Icon* ic = tweenHas(id) ? findIcon(id, px) : nullptr;
   if (!ic) return nullptr;
   void* mem = heap_caps_malloc(sizeof(TweenPlayer), MALLOC_CAP_SPIRAM);
   if (!mem) return nullptr;
@@ -830,6 +878,19 @@ void tweenFree(TweenPlayer* p) {
   p->ic->players--;
   p->~TweenPlayer();
   heap_caps_free(p);
+}
+
+void tweenFit(TweenPlayer* p, int px) {
+  Icon& ic = *p->ic;
+  if (levelsFor(*s_pack, ic, px) <= ic.levels) return;
+  String err;
+  File f = LittleFS.open(tweenPath(), "r");
+  Icon* more = f ? loadIcon(f, *s_pack, ic.id.c_str(), px, err) : nullptr;
+  if (!more) return;  // drawn from the largest masks there are
+  std::swap(ic.block, more->block);
+  std::swap(ic.levels, more->levels);
+  for (size_t i = 0; i < ic.parts.size(); i++) memcpy(ic.parts[i].masks, more->parts[i].masks, sizeof(Part::masks));
+  dropIcon(more);
 }
 
 const TweenHa& tweenHa(const TweenPlayer* p) { return p->ic->ha; }

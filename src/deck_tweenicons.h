@@ -34,7 +34,9 @@ bool tweenReadsAttr(const TweenHa& ha, const String& domain);
 bool tweenStateActive(const TweenHa& ha, const String& domain, const String& state, const String& hvacAction);
 
 struct TweenPlayer;
-TweenPlayer* tweenCreate(const String& id, bool active);
+// px: the size it will be drawn at; tweenFit when that grows.
+TweenPlayer* tweenCreate(const String& id, bool active, int px);
+void tweenFit(TweenPlayer* p, int px);
 void tweenFree(TweenPlayer* p);
 const TweenHa& tweenHa(const TweenPlayer* p);
 // Ends what runs in the rest pose of the state it is in.

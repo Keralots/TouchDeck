@@ -116,7 +116,7 @@ void animCreate(TileRt& r) {
   if (!r.def->anim.length() || !r.chip || !tweenHas(r.def->anim)) return;
   AnimRt* a = (AnimRt*)heap_caps_calloc(1, sizeof(AnimRt), MALLOC_CAP_SPIRAM);
   if (!a) return;
-  a->player = tweenCreate(r.def->anim, false);
+  a->player = tweenCreate(r.def->anim, false, LV_MIN(r.iconPx, ANIM_MAX_PX));
   if (!a->player) {
     heap_caps_free(a);
     return;
@@ -152,6 +152,7 @@ void animFit(TileRt& r, int px) {
   if (px == a->px && a->buf) return;
   uint8_t* buf = (uint8_t*)heap_caps_malloc((size_t)px * px * 4, MALLOC_CAP_SPIRAM);
   if (!buf) return;
+  tweenFit(a->player, px);
   if (a->buf) lv_image_cache_drop(&a->dsc);
   heap_caps_free(a->buf);
   a->buf = buf;
