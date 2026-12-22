@@ -108,7 +108,7 @@ async function loadDeck() {
     useDeck(await api("/api/deck"));
   } catch (e) {
     alert("Not reloaded: " + e.message);
-    return;
+    return false;
   }
   deselect();
   moreFrame = null;
@@ -118,6 +118,7 @@ async function loadDeck() {
   setDirty(false);
   render();
   pagesSync();
+  return true;
 }
 
 $("dkPrnAdd").onclick = () => {
@@ -148,6 +149,10 @@ $("dkPrnAdd").onclick = () => {
     useDeck(r);
     render();
     pagesSync();
+    const at = location.hash.match(/^#setup-(\w+)$/); // the guide moved to the deck's new address
+    if (at) history.replaceState(null, "", location.pathname);
+    /* Not over a form someone is already filling in. */
+    if ((setupNew || at) && !window.snFormDirty()) setupOpen(at ? at[1] : "features");
   } catch (e) {
     $("dkPage").innerHTML = '<p class="dk-empty">' + esc(e.message) + "</p>";
   }

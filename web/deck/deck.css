@@ -692,3 +692,136 @@
     padding: 12px 16px;
   }
 }
+
+/* The setup guide. */
+.dk-su-on {
+  overflow: hidden;
+}
+.dk-su-bar {
+  height: 4px;
+  margin-top: 12px;
+  border-radius: 2px;
+  background: var(--inset);
+  overflow: hidden;
+}
+.dk-su-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+.dk-su .page-h1 {
+  margin: 0;
+  font-size: 22px;
+  outline: none;
+}
+.dk-su-body,
+.dk-su-ents {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+.dk-su-body {
+  padding: 18px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: min(380px, 50vh);
+}
+.dk-su-body .select-wrap,
+.dk-su-body .input-suffix,
+.dk-su-body select,
+.dk-su-body input:not([type="checkbox"]) {
+  max-width: none;
+}
+.dk-su-p {
+  margin: 0 0 14px;
+  color: var(--mute);
+  font-size: 13px;
+}
+.field > .dk-su-p {
+  margin: 7px 0 0;
+}
+.dk-su-row {
+  flex-wrap: nowrap;
+}
+.dk-su-row input {
+  flex: 1;
+  min-width: 0;
+}
+.dk-su-ol {
+  margin: 0 0 18px;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.dk-su-ol li {
+  margin-bottom: 9px;
+}
+.dk-su-sub {
+  padding: 0 0 14px 32px;
+}
+.dk-su-next {
+  margin-bottom: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line-soft);
+}
+.dk-su-path {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  font-weight: 600;
+}
+.dk-su-path span {
+  color: var(--dim);
+}
+.dk-su-code {
+  padding: 2px 7px;
+  border-radius: var(--r-sm);
+  background: var(--inset);
+  font: 13px var(--mono);
+  user-select: all;
+}
+.dk-su-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+}
+.dk-su-foot .btn {
+  flex: none;
+}
+.dk-su-foot .btn:disabled,
+.dk-su-body .btn:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.dk-su-msg {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--warn);
+}
+.dk-su-ents {
+  max-height: 300px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.dk-su-ents .dk-ent {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+.dk-su-ents input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+/* What a first setup does not need of the printer card; the page comes in the next step. */
+#dkSuPrnHost .note,
+#dkSuPrnHost [data-prf="id"],
+#dkSuPrnHost [data-prf="plug"],
+#dkSuPrnHost [data-prf="energy"],
+#dkSuPrnHost [data-prp] {
+  display: none;
+}

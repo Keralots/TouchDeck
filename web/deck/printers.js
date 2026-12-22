@@ -271,7 +271,9 @@ function renderPrinters() {
           ]
             .map(
               ([k, l, ph]) =>
-                '<div class="field"><label class="field-label">' +
+                '<div class="field" data-prf="' +
+                k +
+                '"><label class="field-label">' +
                 l +
                 '</label><input type="text" data-pr="' +
                 i +
@@ -440,9 +442,11 @@ function renderPrinters() {
 }
 /* Progress and temperatures, with an AMS page stacked below. Tiles are placed in
    order on a 4-column landscape and a 2-column portrait grid. */
-function printerPage(d, s) {
+/* more: pages about to be added with this one. */
+function printerPage(d, s, more = []) {
   const id = d.id,
-    u = Date.now().toString(36).slice(-4);
+    all = deck.pages.concat(more),
+    u = (Date.now() + more.length).toString(36).slice(-4);
   const t = (show, w, ex, h) =>
     Object.assign(
       {
@@ -508,7 +512,7 @@ function printerPage(d, s) {
   else tiles.push(t("nozzle", 1), t("bed", 1), t("layer", 1), t("light", 1), t("filament", 4));
   let pid = "prn_" + id,
     n = 2;
-  while (deck.pages.some((p) => p.id === pid || p.id === pid + "_ams")) pid = "prn_" + id + "_" + n++;
+  while (all.some((p) => p.id === pid || p.id === pid + "_ams")) pid = "prn_" + id + "_" + n++;
   /* AMS HT 1x1, a four-slot AMS 2x1, the nine-slot AMS 3H 2x2. */
   const ams = [],
     count = Math.max(0, Math.min(6, Math.floor(+s.ams) || 0));

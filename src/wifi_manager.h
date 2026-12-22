@@ -11,6 +11,8 @@ bool isWiFiConnected();
 void configureClock();
 // The name mDNS answers to; a clash on the network changes it (touchdeck-2).
 String mdnsHostname();
+// Announces netSettings.hostname after a change, without a restart.
+void mdnsRestart();
 bool isAPMode();
 String getAPSSID();
 // "TouchDeck-XXXX" from the MAC: the setup AP and the Improv device name.

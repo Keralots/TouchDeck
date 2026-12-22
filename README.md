@@ -90,7 +90,7 @@ Captured from the device (`/screen.bmp`), Glass theme unless noted.
 
 1. Flash from [touchdeck.stolaris.dev](https://touchdeck.stolaris.dev), or see [Flashing without the web flasher](GUIDE.md#flashing-without-the-web-flasher).
 2. Set up WiFi over USB in the same tab, or join the deck's **`TouchDeck-XXXX`** network (password `touchdeck1234`, setup page at `http://192.168.4.1`).
-3. Open the device IP, connect [Home Assistant](GUIDE.md#home-assistant) and build your pages.
+3. Open the device IP. On a new deck the [setup guide](GUIDE.md#setup-guide) walks you through the name, the weather place, icons, Home Assistant, the PC companion and printers; then build your pages.
 
 Updating a deck that already runs TouchDeck: upload `TouchDeck-<version>-ota.bin` from [Releases](https://github.com/Keralots/TouchDeck/releases) in **Maintenance > Firmware update**. Building from source: [GUIDE.md](GUIDE.md#building-from-source).
 

@@ -796,6 +796,8 @@ int tileOnOpa(const TileDef& d);
 void fxQuiet(bool building);  // true while pages are built, false when done: 800 ms more
 void fxPressed(lv_event_t* e);
 void fxRipple(TileRt& r, lv_point_t p);  // the touch effect, p in screen coords
+void fxTry(int set);  // the demo plays this set (0..5) without storing it, -1 = the stored one
+void fxDemoTouch(TileRt& r);  // a touch in the middle of the tile, press and release
 bool fxCancelRipples();  // true when one was running
 void fxBeforeTileOn(TileRt& r, bool on);  // before the CHECKED state changes
 void fxTileOn(TileRt& r, bool wasOn);

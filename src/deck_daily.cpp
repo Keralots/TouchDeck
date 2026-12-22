@@ -629,11 +629,14 @@ void pauseClients(bool pause) {
 
 }  // namespace
 
+static void fitLimit();
+
 bool dailyStart() {
   if (!s_status) s_status = (Status*)heap_caps_calloc(1, sizeof(Status), MALLOC_CAP_SPIRAM);
   // A printer session leaves too little internal RAM for a second TLS session.
   if (!s_status || (!wallOnSd() && !deckFsReady()) || !WiFi.isConnected() || printersBusy() ||
       (wallOnSd() && time(nullptr) < 1700000000)) return false;
+  fitLimit();
   bool busy;
   portENTER_CRITICAL(&s_mux);
   busy = s_status->running || s_finished;
@@ -674,7 +677,33 @@ bool dailyStart() {
   return true;
 }
 
+// Once on a new install: raise the default limit to hold the archive already on
+// the card, else its first download would trim it.
+static void fitLimit() {
+  if (!wallOnSd()) return;
+  Preferences ui;
+  if (!ui.begin("deckui", false)) return;
+  const bool wanted = ui.isKey("dmfit");
+  if (wanted) ui.remove("dmfit");
+  ui.end();
+  if (!wanted) return;
+  const uint16_t old = dispSettings.dailyMax;
+  size_t have = 0;
+  for (int p = 0; p < 2; p++) have = std::max(have, (size_t)wallListDir(wallDir(p, true)).size());
+  for (int limit : {50, 100, 200, 500})
+    if (dispSettings.dailyMax < have && limit > dispSettings.dailyMax) dispSettings.dailyMax = limit;
+  if (dispSettings.dailyMax != old) saveSettings();
+}
+
+void dailyLimitPicked() {
+  Preferences ui;
+  if (!ui.begin("deckui", false)) return;
+  if (ui.isKey("dmfit")) ui.remove("dmfit");
+  ui.end();
+}
+
 void dailyTrim(bool portrait) {
+  fitLimit();
   if (wallOnSd() && !dailyRunning()) trimArchive(portrait, dispSettings.dailyMax);
 }
 

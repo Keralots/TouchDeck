@@ -55,6 +55,10 @@ let deck = null,
   headerOn = true /* the top bar, set on the General page */,
   ori = null,
   pcm = []; /* the default PC's metrics */
+/* A new deck whose setup guide has not run yet; the deck's address. */
+let setupNew = false,
+  devIp = "",
+  devHost = "";
 /* Home Assistant entities for the picker; dom is its domain filter. */
 let ents = null,
   entMap = {},

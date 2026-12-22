@@ -297,11 +297,14 @@ void loadSettings() {
   }
   if (fresh) {
     prefs.putUChar("theme", THEME_GLASS);  // after the migration, which removes StatNode's "theme"
+    prefs.putUChar("gon", 50);             // "on" tiles let the wallpaper through; older decks keep 80
     // No top bar either: the start page has its own clock.
     Preferences ui;
     if (ui.begin("deckui", false)) {
       ui.putBool("hdr", false);
       ui.putBool("claim", true);  // the first connection checks that the hostname is free
+      ui.putBool("setup", true);  // the portal opens its setup guide
+      ui.putBool("dmfit", true);  // see fitLimit() in deck_daily.cpp
       ui.end();
     }
   }
@@ -602,6 +605,22 @@ void saveSettings() {
     if (id.length()) ids += (ids.length() ? "," : "") + id;
   prefs.putString("pent", ids);
   prefs.end();
+}
+
+// The setup guide waits on a new install until it is finished, skipped or a backup is restored.
+bool setupPending() {
+  Preferences ui;
+  if (!ui.begin("deckui", true)) return false;
+  const bool pending = ui.getBool("setup", false);
+  ui.end();
+  return pending;
+}
+
+void setupDone() {
+  Preferences ui;
+  if (!ui.begin("deckui", false)) return;
+  if (ui.isKey("setup")) ui.remove("setup");
+  ui.end();
 }
 
 bool factoryResetSettings() {

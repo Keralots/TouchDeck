@@ -24,12 +24,12 @@ async function haStatus() {
     $("dkHaState").textContent = "status unavailable";
   }
 }
+/* An empty token keeps the stored one. */
+const haConnect = (url, token) =>
+  api("/api/ha/config", { method: "POST", body: new URLSearchParams({ url: url, token: token }) });
 $("dkHaSave").onclick = async () => {
-  const b = new URLSearchParams();
-  b.set("url", $("dkHaUrl").value.trim());
-  b.set("token", $("dkHaToken").value.trim());
   try {
-    await api("/api/ha/config", { method: "POST", body: b });
+    await haConnect($("dkHaUrl").value.trim(), $("dkHaToken").value.trim());
     haUrlTyped = false;
     $("dkHaToken").value = "";
     haStatus();
