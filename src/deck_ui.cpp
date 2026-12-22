@@ -2336,11 +2336,10 @@ bool deckInstallTween(const char* uploaded, String& err) {
 }
 
 bool deckDropTween() {
-  if (!s_disp || s_ed.root) return false;
+  if (!s_disp || s_ed.root || !LittleFS.remove(tweenPath())) return false;
   stopGestures();
   destroyPages();
   tweenUse(nullptr);
-  LittleFS.remove(tweenPath());
   buildPages();
   s_gen++;
   lv_obj_invalidate(lv_screen_active());

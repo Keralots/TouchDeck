@@ -97,7 +97,7 @@ On the **Home Assistant** page, enter the Home Assistant address (for example `h
 
 [Tweenicons](https://github.com/Keralots/Tweenicons) play a change of state: a lock opens, a blind rolls up, a fan starts to turn. They are not bundled with the firmware. In **Pages & tiles > Icons > Animated icons**, "Install latest from GitHub" downloads the newest pack in your browser and sends it to the deck; "Upload .pack file" takes the same file by hand. No microSD card is needed. Then open a tile's icon picker (the round icon button) and choose **Animated**.
 
-The icon follows the tile's entity. On a sensor it plays when the value changes, on a scene, button or tag each time that is used, and on a tile without an entity when you tap it.
+The icon follows the tile's entity. On a sensor it plays when the value changes (at most twice a minute), on a scene, button or tag each time that is used, and on a tile without an entity when you tap it.
 
 **Motion** says how much they move: **Continuous** plays the change, and icons such as a fan keep moving while the thing works; **Once** plays the change and then stands still; **Off** changes without movement. The setting on the Icons card is for the whole deck (`"motion": "once"` next to `"pages"`), and a tile can have its own (Edit > Appearance, `"motion"` in the tile). Without one, the Waveshare 7B uses Continuous and the S3 boards Once, because every moving icon costs some speed.
 

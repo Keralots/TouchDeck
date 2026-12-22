@@ -53,12 +53,6 @@ struct Pose {
   float v[CN];
 };
 
-Pose defaultPose() {
-  Pose p;
-  for (int i = 0; i < CN; i++) p.v[i] = DEFAULTS[i];
-  return p;
-}
-
 void mix(const Pose& a, const Pose& b, float t, Pose& out) {
   for (int i = 0; i < CN; i++) out.v[i] = a.v[i] + (b.v[i] - a.v[i]) * t;
 }
@@ -520,28 +514,30 @@ uint8_t* unpack(File& f, size_t at, size_t size, size_t raw, String& err) {
 
 // Mask sizes for an icon of px pixels. Its largest part counts, and MASK_GROW on the way there.
 constexpr float MASK_FIT = 0.95f, MASK_GROW = 1.3f;
+float poseGrow(const Pose& q) {
+  const float rad = (float)M_PI / 180;
+  return fmaxf(fabsf(q.v[CSX]), fabsf(q.v[CSY])) / (cosf(q.v[CH] * rad) * cosf(q.v[CK] * rad));  // skews: 60 degrees at most
+}
 int levelsFor(const TweenPack& pk, const Icon& ic, int px) {
   float grow = 1;
-  for (const Part& part : ic.parts)
-    for (int s = 0; s < 2; s++) {
-      float k = 1;
-      const Part* p = &part;
-      for (int up = 0; p && up < MAX_PARTS; up++) {
-        k *= fmaxf(fabsf(p->rest[s].v[CSX]), fabsf(p->rest[s].v[CSY]));
-        p = p->parent >= 0 ? &ic.parts[p->parent] : nullptr;
-      }
-      grow = fmaxf(grow, k);
-    }
+  for (const Part& p : ic.parts)
+    for (int s = 0; s < 2; s++)
+      grow = fmaxf(grow, poseGrow(p.rest[s]) * (p.parent >= 0 ? poseGrow(ic.parts[p.parent].rest[s]) : 1));
   int li = 0;
   while (li < pk.levelCount - 1 && pk.levels[li] < px * grow * MASK_GROW * MASK_FIT) li++;
   return li + 1;
 }
 
-// Swaps the unpacked block for the masks of the first sizes only: the largest is 3/4 of it.
-bool keepLevels(Icon& ic, int levels) {
+// Swaps the unpacked block (raw bytes) for the masks of the first sizes only: the largest is
+// 3/4 of it. Masks that share bytes would grow by the copy: those keep the block.
+bool keepLevels(Icon& ic, int levels, size_t raw) {
   size_t n = 1;
   for (const Part& p : ic.parts)
     for (int l = 0; l < levels; l++) n += (size_t)p.masks[l].w * p.masks[l].h;
+  if (n >= raw) {
+    ic.levels = MAX_LEVELS;
+    return true;
+  }
   uint8_t* kept = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
   if (!kept) return false;
   uint8_t* to = kept;
@@ -590,7 +586,7 @@ Icon* loadIcon(File& f, const TweenPack& pk, const char* id, int px, String& err
       err = "no memory for the icon";
     }
   }
-  if (ok && !keepLevels(*ic, levelsFor(pk, *ic, px))) {
+  if (ok && !keepLevels(*ic, levelsFor(pk, *ic, px), raw)) {
     err = "no memory for the icon";
     ok = false;
   }
@@ -599,12 +595,20 @@ Icon* loadIcon(File& f, const TweenPack& pk, const char* id, int px, String& err
   return nullptr;
 }
 
+File openPack() {
+  try {
+    return LittleFS.open(tweenPath(), "r");
+  } catch (const std::bad_alloc&) {
+    return File();
+  }
+}
+
 // The unpacked icon, from the pack in use when no tile has it yet.
 Icon* findIcon(const String& id, int px) {
   for (Icon* ic : s_pack->icons)
     if (ic->id == id) return ic;
   String err;
-  File f = LittleFS.open(tweenPath(), "r");
+  File f = openPack();
   Icon* ic = f ? loadIcon(f, *s_pack, id.c_str(), px, err) : nullptr;
   if (!ic) {
     Serial.printf("Deck: animated icon %s: %s\n", id.c_str(), f ? err.c_str() : "no pack file");
@@ -884,7 +888,7 @@ void tweenFit(TweenPlayer* p, int px) {
   Icon& ic = *p->ic;
   if (levelsFor(*s_pack, ic, px) <= ic.levels) return;
   String err;
-  File f = LittleFS.open(tweenPath(), "r");
+  File f = openPack();
   Icon* more = f ? loadIcon(f, *s_pack, ic.id.c_str(), px, err) : nullptr;
   if (!more) return;  // drawn from the largest masks there are
   std::swap(ic.block, more->block);
@@ -1016,7 +1020,11 @@ bool tweenStateActive(const TweenHa& ha, const String& domain, const String& sta
   if (domain == "cover" || domain == "valve") return state == "open" || state == "opening";
   if (domain == "media_player") return state == "playing" || (ha.active == "on" && state != "off" && state != "standby");
   if (domain == "climate" || domain == "water_heater") return state != "off";
-  if (domain == "alarm_control_panel") return state != "disarmed" && state != "disarming";
+  if (domain == "alarm_control_panel") {
+    // The icons for one mode, and "triggered", stand for that state alone.
+    if (ha.domain == domain && ha.active != "armed_away") return false;
+    return state != "disarmed" && state != "disarming";
+  }
   if (domain == "assist_satellite") return state != "idle";
   if (domain == "todo") return atoi(state.c_str()) > 0;  // the number of open items
   if (domain == "vacuum") return state == "cleaning";

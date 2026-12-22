@@ -2353,13 +2353,12 @@ static Screenshot shot;                     // the task owns it while shotBusy
 static std::atomic<bool> shotBusy{false};
 static TaskHandle_t shotTask = nullptr;
 
-// client.write() waits up to 10 s inside one call; a reader that stopped must not hold
-// the only screenshot slot that long.
-static bool shotWrite(const uint8_t* data, size_t len, uint32_t startMs) {
-  constexpr uint32_t STALL_MS = 4000, TOTAL_MS = 30000;
+// client.write() waits up to 10 s without progress and has no limit with a little of it.
+// Gives up after stallMs without a byte, or at totalMs from startMs.
+static bool sockWrite(int fd, const uint8_t* data, size_t len, uint32_t startMs, uint32_t stallMs, uint32_t totalMs) {
   uint32_t progressMs = millis();
   while (len) {
-    const int sent = lwip_send(shot.client.fd(), data, len, MSG_DONTWAIT);
+    const int sent = lwip_send(fd, data, len, MSG_DONTWAIT);
     const uint32_t now = millis();
     if (sent > 0) {
       data += sent;
@@ -2370,9 +2369,15 @@ static bool shotWrite(const uint8_t* data, size_t len, uint32_t startMs) {
     } else {
       delay(2);
     }
-    if (now - progressMs > STALL_MS || now - startMs > TOTAL_MS) return false;
+    if (now - progressMs > stallMs || now - startMs > totalMs) return false;
+    if (esp_task_wdt_status(nullptr) == ESP_OK) esp_task_wdt_reset();  // the loop task, not the screenshot one
   }
   return true;
+}
+
+// A reader that stopped must not hold the only screenshot slot.
+static bool shotWrite(const uint8_t* data, size_t len, uint32_t startMs) {
+  return sockWrite(shot.client.fd(), data, len, startMs, 4000, 30000);
 }
 
 static bool sendShot() {
@@ -2629,25 +2634,21 @@ static void handleWeatherStatus() {
 
 // streamFile() for big files: a slow link takes longer than the task watchdog waits.
 static void sendFile(File& f, const char* type) {
-  constexpr size_t CHUNK = 8192;
-  constexpr uint32_t TOTAL_MS = 120000;
-  uint8_t* buf = (uint8_t*)heap_caps_malloc(CHUNK, MALLOC_CAP_SPIRAM);
-  if (!buf) {
-    server.send(503, "text/plain", "No memory");
-    return;
-  }
+  uint8_t small[512];
+  uint8_t* big = (uint8_t*)heap_caps_malloc(8192, MALLOC_CAP_SPIRAM);
+  uint8_t* buf = big ? big : small;
+  const size_t chunk = big ? 8192 : sizeof(small);
   size_t left = f.size();
   server.setContentLength(left);
   server.send(200, type, "");
   NetworkClient client = server.client();
   const uint32_t startMs = millis();
-  while (left && millis() - startMs < TOTAL_MS) {
-    const size_t n = f.read(buf, min(left, CHUNK));
-    if (!n || n > CHUNK || client.write(buf, n) != n) break;
+  while (left) {
+    const size_t n = f.read(buf, min(left, chunk));
+    if (!n || n > chunk || !sockWrite(client.fd(), buf, n, startMs, 10000, 120000)) break;
     left -= n;
-    esp_task_wdt_reset();
   }
-  heap_caps_free(buf);
+  heap_caps_free(big);
   if (left) client.stop();  // the reader must not take it for the whole file
 }
 
@@ -2752,6 +2753,8 @@ static File tweenUpload;
 static String tweenError;
 static bool tweenUploaded = false;  // a whole "pack" part arrived in this request
 static size_t tweenBytes = 0;
+static size_t tweenRoom = 0;       // free flash when the upload began
+static unsigned tweenParts = 0;    // file parts of this request
 static bool tweenDropped = false;  // the old pack made room for this upload
 
 static void tweenUploadCleanup() {
@@ -2759,6 +2762,8 @@ static void tweenUploadCleanup() {
   LittleFS.remove(TWEEN_UPLOAD);
   tweenError = "";
   tweenUploaded = false;
+  tweenDropped = false;
+  tweenParts = 0;
 }
 
 // GET /api/deck/tweenicons -> {"loaded", "count", "unpacked", "size", "version", "renders",
@@ -2792,17 +2797,17 @@ static void handleTweenPack() {
   f.close();
 }
 
-// Old and new pack may not both fit (3.5 MB on the S3). The old one goes first then, but
-// only for a file that looks like a pack and fits without it.
-static bool tweenMakeRoom(const HTTPUpload& up) {
-  constexpr size_t SLACK = 64 * 1024;  // file system blocks and the deck's own files
-  const size_t need = server.clientContentLength() + SLACK;
-  const size_t room = LittleFS.totalBytes() - LittleFS.usedBytes();
-  if (room >= need || up.currentSize < 4 || memcmp(up.buf, "TWPK", 4)) return true;
-  File old = LittleFS.exists(deck::tweenPath()) ? LittleFS.open(deck::tweenPath(), "r") : File();
-  const size_t oldSize = old ? old.size() : 0;
+// Old and new pack may not both fit (3.5 MB on the S3). The old one goes when the flash is about
+// to run out, not before, and only if the new one fits then.
+static bool tweenMakeRoom() {
+  constexpr size_t RESERVE = 32 * 1024;  // file system blocks and the deck's own files
+  if (tweenBytes + RESERVE <= tweenRoom) return true;
+  if (tweenDropped || !LittleFS.exists(deck::tweenPath())) return false;
+  File old = LittleFS.open(deck::tweenPath(), "r");
+  const size_t room = tweenRoom + (old ? old.size() : 0);
   if (old) old.close();
-  if (!oldSize || room + oldSize < need || !deckDropTween()) return false;
+  if (server.clientContentLength() + RESERVE > room || !deckDropTween()) return false;
+  tweenRoom = room;
   tweenDropped = true;
   return true;
 }
@@ -2812,27 +2817,26 @@ static void handleTweenUpload() {
   if (!multipartRequest()) return;
   HTTPUpload& up = server.upload();
   if (up.status == UPLOAD_FILE_START) {
-    if (tweenUploaded || up.name != "pack") {
-      tweenError = "expected one file named pack";
+    if (tweenParts++ || up.name != "pack") {
+      if (!tweenError.length()) tweenError = "expected one file named pack";
       return;
     }
-    tweenError = "";
     tweenBytes = 0;
-    tweenDropped = false;
     if (!deck::deckFsReady()) {
       tweenError = "file system not available";
       return;
     }
     LittleFS.remove(TWEEN_UPLOAD);
+    tweenRoom = LittleFS.totalBytes() - LittleFS.usedBytes();
     tweenUpload = LittleFS.open(TWEEN_UPLOAD, "w");
     if (!tweenUpload) tweenError = "cannot create the file";
   } else if (up.status == UPLOAD_FILE_WRITE) {
     esp_task_wdt_reset();
     if (!tweenUpload) return;
-    if (!tweenBytes && !tweenMakeRoom(up)) tweenError = "flash full";
     tweenBytes += up.currentSize;
     if (tweenBytes > deck::TWEEN_MAX_BYTES) tweenError = "pack too large (max 2 MB)";
-    else if (!tweenError.length() && tweenUpload.write(up.buf, up.currentSize) != up.currentSize) tweenError = "flash full";
+    else if (!tweenMakeRoom()) tweenError = "no room for the pack (or a page is being edited on the device)";
+    else if (tweenUpload.write(up.buf, up.currentSize) != up.currentSize) tweenError = "flash full";
     if (tweenError.length()) tweenUpload.close();
   } else if (up.status == UPLOAD_FILE_END) {
     if (tweenUpload) {
@@ -2848,12 +2852,11 @@ static void handleTweenUpload() {
 static void handleTweenFinish() {
   String err = tweenError;
   if (!err.length() && !tweenUploaded) err = "expected a file named pack";
-  tweenError = "";
-  tweenUploaded = false;
   if (err.length()) LittleFS.remove(TWEEN_UPLOAD);
   else deckInstallTween(TWEEN_UPLOAD, err);
+  if (err.length() && tweenDropped) err += " (the old pack was removed to make room)";
+  tweenUploadCleanup();
   if (err.length()) {
-    if (tweenDropped) err += " (the old pack was removed to make room)";
     sendJsonMessage(400, false, err.c_str());
     return;
   }
@@ -3941,7 +3944,7 @@ void handleWebServer() {
     wallError = "";
   }
   if (brandParts) brandUploadCleanup();
-  if (tweenUploaded || tweenUpload) tweenUploadCleanup();
+  if (tweenParts) tweenUploadCleanup();
   // A failed update shows its error for a moment, then the previous screen.
   if (otaFailedAt && millis() - otaFailedAt > 4000) {
     otaFailedAt = 0;

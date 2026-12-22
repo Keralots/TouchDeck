@@ -245,7 +245,7 @@ bool animMomentary(const String& domain) {
 
 void animStamp(TileRt& r, const HaEntity& e) {
   AnimRt* a = r.anim;
-  if (!a || !e.known || e.state == "unavailable") return;
+  if (!a || !e.known || !e.state.length() || e.state == "unavailable") return;
   if (e.state == "unknown" && a->stamp) return;  // HA starting up; the old time comes back
   uint32_t h = 2166136261u;
   for (const char* c = e.state.c_str(); *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
@@ -253,6 +253,13 @@ void animStamp(TileRt& r, const HaEntity& e) {
   const bool news = a->stamp && a->stamp != h;
   a->stamp = h;
   if (news && a->settled && tilesShowing() && inView(r)) animPulse(r);
+}
+
+void animFollow(TileRt& r, bool on) {
+  if (!r.anim) return;
+  const String& entity = r.def->entity;
+  // With an entity its state decides, except where that is only a time (a scene that also shows a PC mute).
+  if (!entity.length() || (!r.anim->pulse && animMomentary(entityDomain(entity)))) animSetActive(r, on);
 }
 
 void animFree(AnimRt* a) {

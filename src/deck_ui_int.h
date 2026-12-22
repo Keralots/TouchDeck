@@ -687,6 +687,7 @@ void animValue(TileRt& r, float value);  // a sensor's new reading: a pulse now 
 // Scenes, buttons and tags: their state is the time of the last use, a new one plays the icon.
 bool animMomentary(const String& domain);
 void animStamp(TileRt& r, const HaEntity& e);
+void animFollow(TileRt& r, bool on);  // the tile was switched
 void animColors(TileRt& r, const IconLook& look);
 bool animHaActive(const TileRt& r, const HaEntity& e, bool control);
 void animFree(AnimRt* a);

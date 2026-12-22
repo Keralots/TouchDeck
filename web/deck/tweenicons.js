@@ -24,14 +24,11 @@ async function scParse(buf) {
   );
   return { icons, levels: head.levels };
 }
-let scLoading = Promise.resolve();
-function loadTween(v) {
-  const load = fetchTween(v);
-  scLoading = load.catch(() => {});
-  return load;
-}
-async function fetchTween(v) {
-  const r = await fetch("/tweenicons.pack?v=" + v);
+/* The pictures are of the pack on the device or of none. */
+async function loadTween(v) {
+  scPack = null;
+  scPics.clear();
+  const r = await fetch("/tweenicons.pack?v=" + v, { signal: AbortSignal.timeout(120000) });
   if (!r.ok) throw new Error("HTTP " + r.status);
   scPack = await scParse(await r.arrayBuffer());
   scPics.clear();
@@ -202,7 +199,12 @@ function scStatus(s) {
   $("dkScDot").className = "dk-dot " + (s.loaded ? "ok" : "");
   $("dkScState").textContent = s.loaded ? s.count + " icons, " + Math.round(s.size / 1024) + " KB" : "not installed";
 }
-async function scRefresh() {
+let scLoading = Promise.resolve(); // status and pictures, never rejects
+let scBusy = false;
+function scRefresh() {
+  if (!scBusy) scLoading = scReload();
+}
+async function scReload() {
   try {
     const s = await api("/api/deck/tweenicons");
     scStatus(s);
@@ -214,13 +216,17 @@ async function scRefresh() {
 const SC_REPO = "Keralots/Tweenicons";
 async function scDownload() {
   $("dkScState").textContent = "Finding the latest GitHub release...";
-  const release = await fetch("https://api.github.com/repos/" + SC_REPO + "/releases/latest");
+  const release = await fetch("https://api.github.com/repos/" + SC_REPO + "/releases/latest", {
+    signal: AbortSignal.timeout(30000),
+  });
   if (!release.ok) throw new Error(release.status === 404 ? "no release on GitHub yet" : "GitHub HTTP " + release.status);
   const tag = (await release.json()).tag_name;
   if (typeof tag !== "string" || !brandVersion.test(tag)) throw new Error("Invalid GitHub release tag");
   $("dkScState").textContent = "Downloading Tweenicons " + tag + "...";
   /* Not the release's own file: GitHub lets no other page read those. */
-  const r = await fetch("https://cdn.jsdelivr.net/gh/" + SC_REPO + "@" + encodeURIComponent(tag) + "/pack/tweenicons.pack");
+  const r = await fetch("https://cdn.jsdelivr.net/gh/" + SC_REPO + "@" + encodeURIComponent(tag) + "/pack/tweenicons.pack", {
+    signal: AbortSignal.timeout(120000),
+  });
   if (!r.ok) throw new Error("Download HTTP " + r.status);
   return r.blob();
 }
@@ -229,6 +235,7 @@ async function scInstall(file) {
   const buttons = [$("dkScNet"), $("dkScFile")];
   $("dkScDot").className = "dk-dot busy";
   buttons.forEach((b) => (b.disabled = true));
+  scBusy = true;
   try {
     const pack = file || (await scDownload());
     /* The deck answers one request at a time: not while it still sends the old pack. */
@@ -243,9 +250,17 @@ async function scInstall(file) {
       $("dkScState").textContent += ", but the portal could not read them: " + err.message;
     });
   } catch (err) {
+    /* The old pack may be gone: it makes room for the new one. */
+    const s = await api("/api/deck/tweenicons").catch(() => null);
+    if (s && !s.loaded) {
+      scPack = null;
+      scPics.clear();
+      lateRender();
+    }
     $("dkScDot").className = "dk-dot err";
     $("dkScState").textContent = "Not installed: " + err.message;
   } finally {
+    scBusy = false;
     buttons.forEach((b) => (b.disabled = false));
   }
 }

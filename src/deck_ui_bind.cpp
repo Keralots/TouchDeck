@@ -284,7 +284,7 @@ void setTileOn(TileRt& r, bool on, const HaEntity* e) {
     r.iconCp = showIcon(r.icon, *r.def, e, on, r.iconPx, r.iconCp);
   }
   tileIconColor(r, e);
-  if (!r.def->entity.length()) animSetActive(r, on);  // else applyHaToTile knows better
+  animFollow(r, on);
   fxTileOn(r, was);
 }
 
