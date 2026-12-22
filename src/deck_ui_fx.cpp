@@ -30,9 +30,12 @@ constexpr FxSet kSets[] = {
     {TOUCH_DISTORT, TOGGLE_AURORA, PAGE_CASCADE, CARD_MORPH},  // Heavy
 };
 
+int s_try = -1;  // fxTry()
+uint8_t fxSet() { return s_try >= 0 ? (uint8_t)s_try : dispSettings.tileFx; }
+
 FxSet fx() {
   const DisplaySettings& d = dispSettings;
-  if (d.tileFx < sizeof(kSets) / sizeof(kSets[0])) return kSets[d.tileFx];
+  if (fxSet() < sizeof(kSets) / sizeof(kSets[0])) return kSets[fxSet()];
   return {(FxTouch)LV_MIN(d.fxTouch, TOUCH_DISTORT), (FxToggle)LV_MIN(d.fxToggle, TOGGLE_ORBIT),
           d.fxPage == FX_PAGE_TILES ? PAGE_SLIDE : (PageFx)LV_MIN(d.fxPage, PAGE_CASCADE),
           (FxCard)LV_MIN(d.fxCard, CARD_SHEET)};
@@ -511,6 +514,7 @@ void touchPress(TileRt& r, lv_point_t p) {
   lv_area_t tc;
   lv_obj_get_coords(r.obj, &tc);
   lv_obj_t* box = r.fx = tileBox(r);
+  lv_obj_add_flag(box, LV_OBJ_FLAG_USER_1);  // a press, see isPress()
   lv_obj_t* img = lv_image_create(box);
   lv_obj_remove_flag(img, LV_OBJ_FLAG_CLICKABLE);
   lv_image_set_src(img, s_spot);
@@ -519,10 +523,13 @@ void touchPress(TileRt& r, lv_point_t p) {
   startAnim(box, spotIn, PRESS_IN_MS, lv_anim_path_ease_out, nullptr);
 }
 
+// The preset may have changed since the finger went down.
+bool isPress(const TileRt& r) { return r.fx && lv_obj_has_flag(r.fx, LV_OBJ_FLAG_USER_1); }
+
 void pressRelease(TileRt& r) {
   lv_anim_delete(r.obj, springStep);
   startAnim(r.obj, springStep, SPRING_MS, lv_anim_path_linear, springDone);
-  if (!r.fx || lv_anim_get(r.fx, spotOut)) return;
+  if (!isPress(r) || lv_anim_get(r.fx, spotOut)) return;
   lv_anim_delete(r.fx, spotIn);
   startAnim(r.fx, spotOut, PRESS_OUT_MS, lv_anim_path_ease_out, touchDone);
 }
@@ -938,7 +945,7 @@ PageFx fxPage() { return fx().page; }
 
 bool fxPageTiles() {
   const DisplaySettings& d = dispSettings;
-  return d.tileFx >= sizeof(kSets) / sizeof(kSets[0]) && d.fxPage == FX_PAGE_TILES;
+  return fxSet() >= sizeof(kSets) / sizeof(kSets[0]) && d.fxPage == FX_PAGE_TILES;
 }
 
 void fxQuiet(bool building) {
@@ -951,7 +958,7 @@ void fxPressed(lv_event_t* e) {
   lv_indev_t* in = lv_indev_active();
   if (!r || !in) return;
   if (lv_event_get_code(e) != LV_EVENT_PRESSED) {  // released or lost
-    if (fx().touch == TOUCH_PRESS) pressRelease(*r);
+    if (fx().touch == TOUCH_PRESS || isPress(*r)) pressRelease(*r);
     return;
   }
   lv_point_t p;
@@ -972,6 +979,18 @@ void fxRipple(TileRt& r, lv_point_t p) {
   else if (t == TOUCH_PRESS) touchPress(r, p);
   else if (t == TOUCH_DISTORT) touchDistort(r, p);
   else touchRing(r, p, farCorner(tc, p));
+}
+
+void fxTry(int set) { s_try = set; }
+
+void fxDemoTouch(TileRt& r) {
+  lv_area_t a;
+  lv_obj_get_coords(r.obj, &a);
+  const lv_point_t p = {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
+  r.press = p;
+  r.pressMs = millis();
+  fxRipple(r, p);
+  if (fx().touch == TOUCH_PRESS) pressRelease(r);
 }
 
 bool fxCancelRipples() {

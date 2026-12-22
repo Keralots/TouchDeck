@@ -304,6 +304,8 @@ bool validFrameEvery(int minutes);
 void loadSettings();
 void saveSettings();
 bool factoryResetSettings();
+bool setupPending();  // a new install whose setup guide has not run yet
+void setupDone();
 void defaultDisplaySettings(DisplaySettings& ds);
 void defaultNetworkSettings(NetworkSettings& ns);
 void defaultBacklightSettings(BacklightSettings& bs);

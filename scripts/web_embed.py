@@ -44,6 +44,7 @@ DECK_PARTS = [
     "entity-picker.js",
     "icons.js",
     "tweenicons.js",
+    "setup.js",
     "save.js",
 ]
 

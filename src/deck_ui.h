@@ -135,6 +135,9 @@ bool deckTestTap(const String& tileId, bool hold);
 bool deckTestPreset(const String& tileId, int preset);
 bool deckTestConfirm(bool ok);
 bool deckTestPin(const String& keys);
+// Setup guide: plays the chosen animations on a tile of the page shown (touch,
+// on, off), then turns the page and comes back. No action runs.
+bool deckDemoFx(int set);  // 0..5, not stored; -1 = the stored one
 // Bench hook (/api/deck/slide): a slider tile drag ending at pct.
 bool deckTestSlide(const String& tileId, int pct);
 // Bench hook (/api/deck/panel): open or close the quick panel with its slide.

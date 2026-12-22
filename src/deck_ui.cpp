@@ -698,7 +698,10 @@ void setPager(int page) {
 }
 
 void bandCancel();
+void demoStop();
+
 void destroyPages(bool keepGlass = false) {
+  demoStop();
 #if BOARD_HAS_ENCODER
   encoderClearTiles(true);
 #endif
@@ -2529,6 +2532,64 @@ bool deckTestEdit(const String& op, int tile, int x, int y, int w, int h) {
   if (!edApply(tile, c, resize)) return false;
   edLayout();
   return true;
+}
+
+static struct {
+  lv_timer_t* timer = nullptr;
+  String page, to;      // ids; to: the page it turned to
+  int tile = -1;        // in s_tiles, which only a rebuild changes: that ends the demo
+  bool onOff = false;   // the tile has no state of its own to disturb
+  int step = 0, dir = 0, tries = 0;
+  uint32_t touch = 0;
+} s_demo;
+
+// Also when the deck is rebuilt: its tiles go.
+void deckui::demoStop() {
+  if (s_demo.timer) lv_timer_delete(s_demo.timer);
+  s_demo.timer = nullptr;
+  fxTry(-1);
+}
+
+static void demoStep(lv_timer_t* t) {
+  static const uint16_t kWait[] = {250, 1900, 900, 1600, 1000};  // after touch, on, off, page turn, turn back
+  TileRt* r = s_demo.tile >= 0 && s_demo.tile < (int)s_tiles.size() ? &s_tiles[s_demo.tile] : nullptr;
+  // A real touch ends the demo, on whatever page the user is by then.
+  int step = touchLastActivity() == s_demo.touch ? s_demo.step++ : 5;
+  const bool home = activePageId() == s_demo.page;
+  if (step == 0 && r && home) fxDemoTouch(*r);
+  else if (step == 1 && r && home && s_demo.onOff) setTileOn(*r, true);
+  else if (step >= 2 && r && s_demo.onOff && r->on) setTileOn(*r, false);
+  // A page opened by a button closes when left, so it stays.
+  if (step == 3 && home && s_btnChain.empty()) {
+    s_demo.dir = slideBy(1, false) ? 1 : slideBy(-1, false) ? -1 : 0;
+    if (s_demo.dir && sh.target >= 0 && sh.target < s_count && s_pages[sh.target].def) s_demo.to = s_pages[sh.target].def->id;
+  } else if (step == 4 && s_demo.dir && !home && activePageId() == s_demo.to && !slideBy(-s_demo.dir, false) &&
+             s_demo.tries++ < 10) {
+    s_demo.step = 4;  // the page's picture is not ready, as just after a start
+    return lv_timer_set_period(t, 300);
+  }
+  if (step < 5) return lv_timer_set_period(t, step == 1 && !s_demo.onOff ? 600 : kWait[step]);
+  demoStop();
+}
+
+bool deckDemoFx(int set) {
+  if (!s_disp || s_demo.timer || frameActive() || s_ed.root || s_qp.open || modalShown() || touchIsDown()) return false;
+  s_demo.page = activePageId();
+  s_demo.tile = -1;
+  s_demo.to = "";
+  s_demo.onOff = false;
+  s_demo.dir = s_demo.tries = 0;
+  // On and off only on a button without an entity; any other tile just shows the touch.
+  for (const TileRt& r : s_tiles) {
+    if (r.off || r.page != sh.active || s_demo.onOff) continue;
+    s_demo.onOff = r.def->type == TILE_ACTION && !r.def->entity.length() && !r.on;
+    if (s_demo.onOff || s_demo.tile < 0) s_demo.tile = (int)(&r - &s_tiles[0]);
+  }
+  s_demo.touch = touchLastActivity();
+  s_demo.step = s_demo.tile >= 0 ? 0 : 3;
+  s_demo.timer = lv_timer_create(demoStep, 30, nullptr);
+  if (s_demo.timer) fxTry(set);
+  return s_demo.timer != nullptr;
 }
 
 bool deckTestSwipe(int dir, bool vertical) {

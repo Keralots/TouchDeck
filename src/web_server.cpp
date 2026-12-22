@@ -413,6 +413,7 @@ static void handleApiConfig() {
   doc["board"] = BOARD_VARIANT;
   doc["ip"] = WiFi.localIP().toString();
   doc["deck"] = true;
+  doc["setup"] = setupPending() && !isAPMode();
   doc["security"]["pin"] = pinIsSet();
   const EditLock edit = pinEditLock();
   doc["security"]["edit"] = edit == EDIT_ALLOWED ? "allow" : edit == EDIT_OFF ? "off" : "ask";
@@ -1260,6 +1261,8 @@ static void handleConfigImport() {
   deckSetHomeAfter(nextHome);
   deckSetNotifyLook(nextLook == "full" ? NOTIFY_FULL : NOTIFY_BANNER);
   deckSetLanguage(nextLang.c_str());
+  setupDone();
+  if (!doc["display"]["dailyMax"].isNull()) deck::dailyLimitPicked();
 
   sendJsonMessage(200, true,
                   "Configuration restored. WiFi credentials were preserved. Restarting.",
@@ -2038,6 +2041,7 @@ static void handleSaveWallpapers() {
     presenceSettings.frameAnim = server.hasArg("frameAnim");
     if (server.hasArg("frameSource")) presenceSettings.frameSource = (uint8_t)clampedArg("frameSource", 0, 0, 4);
   }
+  if (dailyMax != dispSettings.dailyMax) deck::dailyLimitPicked();
   dispSettings.dailyMax = dailyMax;
   deck::wallInvalidateJobs();
   dispSettings.wallEvery = every;
@@ -2137,6 +2141,43 @@ static void handleSaveClock() {
   configureClock();
   refreshBacklightControl();
   sendJsonMessage(200, true, "Time settings applied.");
+}
+
+// POST /save/setup - the setup guide. Only the fields sent change:
+// ha, pc, printers, speaker (0/1), volume, fx (animation set), language, hostname, done=1 (do not open the guide again).
+static void handleSaveSetup() {
+  char host[sizeof(netSettings.hostname)];
+  strlcpy(host, netSettings.hostname, sizeof(host));
+  if (server.hasArg("hostname")) {
+    // sanitizeHostname falls back to the default name: refuse a name with nothing usable in it.
+    const String want = server.arg("hostname");
+    bool usable = false;
+    for (size_t i = 0; i < want.length(); i++) usable |= isalnum((unsigned char)want[i]) != 0;
+    if (!usable) {
+      sendJsonMessage(400, false, "Use letters, digits and hyphens for the name.");
+      return;
+    }
+    sanitizeHostname(want.c_str(), host, sizeof(host));
+  }
+  const bool renamed = strcmp(host, netSettings.hostname) != 0;
+  if (server.hasArg("ha")) advSettings.featHa = server.arg("ha") == "1";
+  if (server.hasArg("pc")) advSettings.featPc = server.arg("pc") == "1";
+  if (server.hasArg("printers")) deckSetPrinters(server.arg("printers") == "1");
+  if (server.hasArg("speaker")) audioSettings.enabled = server.arg("speaker") == "1";
+  audioSettings.volume = (uint8_t)clampedArg("volume", audioSettings.volume, 0, 100);
+  dispSettings.tileFx = (uint8_t)clampedArg("fx", dispSettings.tileFx, 0, 5);
+  if (renamed) strlcpy(netSettings.hostname, host, sizeof(netSettings.hostname));
+  saveSettings();
+  if (server.hasArg("speaker")) audioInit();
+  if (server.hasArg("language")) deckSetLanguage(server.arg("language").c_str());
+  if (server.arg("done") == "1") setupDone();
+  JsonDocument doc;
+  doc["success"] = true;
+  doc["hostname"] = netSettings.hostname;
+  sendJson(doc);
+  if (!renamed) return;
+  deckHostnameChanged();
+  mdnsRestart();
 }
 
 static void handleFactoryReset() {
@@ -2485,6 +2526,12 @@ static void handleLiveScreenshot() {
 }
 
 // POST /api/deck/swipe?dir=1|-1[&axis=v] - bench hook, one full page slide.
+// POST /api/deck/demo[?fx=set] - plays the animations on the page shown.
+static void handleDeckDemo() {
+  const bool ok = deckDemoFx((int)clampedArg("fx", -1, 0, 5));
+  sendJsonMessage(ok ? 200 : 409, ok, ok ? "Playing" : "Close what is open on the deck's screen first, then try again.");
+}
+
 static void handleDeckSwipe() {
   const int dir = server.hasArg("dir") ? server.arg("dir").toInt() : 1;
   const bool ok = deckTestSwipe(dir, server.arg("axis") == "v");
@@ -3848,6 +3895,7 @@ void initWebServer() {
   server.on("/api/audio/delete", HTTP_POST, handleAudioDelete);
   server.on("/save/clock", HTTP_POST, handleSaveClock);
   server.on("/save/network", HTTP_POST, handleSaveNetwork);
+  server.on("/save/setup", HTTP_POST, handleSaveSetup);
   server.on("/api/config", HTTP_GET, handleApiConfig);
   server.on("/api/config/export", HTTP_GET, handleConfigExport);
   server.on("/api/config/import", HTTP_POST, handleConfigImport);
@@ -3857,6 +3905,7 @@ void initWebServer() {
   server.on("/screen.bmp", HTTP_GET, handleLiveScreenshot);
   server.on("/screen_live.bmp", HTTP_GET, handleLiveScreenshot);
   server.on("/api/deck/swipe", HTTP_POST, handleDeckSwipe);
+  server.on("/api/deck/demo", HTTP_POST, handleDeckDemo);
   server.on("/api/deck/panel", HTTP_POST, handleDeckPanel);
   server.on("/api/deck/card", HTTP_POST, handleDeckCard);
   server.on("/api/deck/notify", HTTP_POST, handleDeckNotify);

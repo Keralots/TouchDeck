@@ -138,7 +138,7 @@ async function icInstall(blob) {
     $("dkIcNet").disabled = $("dkIcFile").disabled = false;
   }
 }
-$("dkIcNet").onclick = async () => {
+async function icDownload() {
   $("dkIcState").textContent = "Downloading from jsDelivr...";
   try {
     const r = await fetch(MDI_URL);
@@ -149,7 +149,8 @@ $("dkIcNet").onclick = async () => {
     $("dkIcState").textContent =
       "Download failed (" + e.message + '). Get the file yourself and use "Upload .ttf file".';
   }
-};
+}
+$("dkIcNet").onclick = icDownload;
 $("dkIcFile").onclick = () => $("dkIcInput").click();
 $("dkIcInput").onchange = (e) => {
   const f = e.target.files[0];

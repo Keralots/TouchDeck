@@ -18,6 +18,8 @@ bool dailyProgress(int& done, int& total);
 void dailySkip();
 // Loop task: keep the microSD archive within dailyMax after an upload.
 void dailyTrim(bool portrait);
+// The user picked dailyMax: a new install no longer raises it to fit the card.
+void dailyLimitPicked();
 // Orientation or count changed: fetch again today.
 void dailyReplan();
 void dailyStatus(JsonObject out);

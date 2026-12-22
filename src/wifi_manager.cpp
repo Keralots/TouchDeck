@@ -188,6 +188,10 @@ static void startMDNS() {
   }
 }
 
+void mdnsRestart() {
+  if (!apMode && WiFi.status() == WL_CONNECTED) startMDNS();
+}
+
 // The timezone, and the clock's source: NTP, or Home Assistant (no NTP then,
 // so the two never take turns setting the clock).
 void configureClock() {

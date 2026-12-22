@@ -3,6 +3,9 @@ async function loadPc() {
   try {
     const c = await api("/api/config");
     if (c.screen) scr = c.screen;
+    setupNew = !!c.setup;
+    devIp = c.ip || "";
+    devHost = (c.network || {}).hostname || "touchdeck";
     pcm = (c.metrics || []).slice().sort((a, b) => a.id - b.id);
     pcs = c.pcs || [];
     DECK.metrics = c.deckMetrics || [];

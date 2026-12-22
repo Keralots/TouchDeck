@@ -1127,11 +1127,15 @@
         showToast("Settings saved", false);
         return true;
       }
-      const rev = formRev;
+      const rev = formRev,
+        body = new URLSearchParams(new FormData(f));
+      /* Sent only when picked: the deck may have raised it since to fit the card. */
+      if (body.get("dailyMax") === String(config.display.dailyMax)) body.delete("dailyMax");
       const data = await getJson(f.dataset.endpoint, {
         method: "POST",
-        body: new URLSearchParams(new FormData(f)),
+        body: body,
       });
+      if (body.has("dailyMax")) config.display.dailyMax = +body.get("dailyMax");
       ledPreviewOn = false; // the save re-inits the LED, which drops the preview server-side
       /* Edited while it was sent: keep those edits, no reload over them. */
       const newer = formRev !== rev && !data.restarting;
@@ -1525,7 +1529,7 @@
   }
   function initHelpTips() {
     const fold = (el) =>
-      !el.id && (el.hasAttribute("data-tip") || el.textContent.replace(/\s+/g, " ").trim().length >= 80);
+      !el.id && !el.closest("#dkSetup") && (el.hasAttribute("data-tip") || el.textContent.replace(/\s+/g, " ").trim().length >= 80);
     qa(".ct-hint").forEach((el) => {
       const host = el.closest(".check-text")?.querySelector("strong");
       if (!fold(el) || !host || host.querySelector(".tip-btn")) return;
@@ -2075,6 +2079,14 @@
   initHelpTips();
   // The deck editor (deck.js) re-renders on every edit; fold before the paint, else the page jumps for a frame.
   window.snFoldTips = initHelpTips;
+  window.snReload = loadConfig;
+  window.snFormDirty = () => dirty;
+  $("setupAgain").addEventListener("click", async () => {
+    if (dirty && (!confirm("Discard unsaved changes on this page?") || !(await loadConfig()))) return;
+    dirty = false;
+    updateSaveBar();
+    if (window.dkSetupOpen) window.dkSetupOpen();
+  });
   new MutationObserver(initHelpTips).observe(document.body, { childList: true, subtree: true });
   showPage(initial);
   loadConfig();
