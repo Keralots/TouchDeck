@@ -216,7 +216,8 @@ function whenField(t, i) {
   return grp("Visibility", h);
 }
 /* "attention": the tile glows once its entity has stayed in a state for "min" minutes. */
-const attnState = (t) => ({ lock: "unlocked", cover: "open" })[domainOf(t.entity)] || "on";
+const attnState = (t) =>
+  ({ lock: "unlocked", cover: "open", media_player: "playing" })[domainOf(t.entity)] || "on";
 function attentionField(t, i) {
   const a = t.attention,
     s = String((a && a.state) || ""),
@@ -314,18 +315,22 @@ function bindConditions(v) {
   const attn = (sel, ev, fn) =>
     el.querySelectorAll("[" + sel + "]").forEach((x) => {
       x[ev] = (e) => {
-        fn(p.tiles[+x.getAttribute(sel)], e.target.value);
+        fn(p.tiles[+x.getAttribute(sel)], e.target.value, x.getAttribute(sel));
         setDirty(true);
         if (sel === "data-at") renderPage();
       };
     });
-  const attnNot = (t) => (String(t.attention.state)[0] === "!" ? "!" : "");
+  /* From the fields, not the stored text: a typed "!" is no "is not". */
+  const attnText = (t, i) => {
+    const f = (k) => el.querySelector("[" + k + '="' + i + '"]').value;
+    t.attention.state = f("data-atn") + f("data-ats").trim().replace(/^!+/, "");
+  };
   attn("data-at", "onchange", (t, v) => {
     if (v) t.attention = { state: attnState(t), min: 10 };
     else delete t.attention;
   });
-  attn("data-atn", "onchange", (t, v) => (t.attention.state = v + t.attention.state.slice(attnNot(t).length)));
-  attn("data-ats", "oninput", (t, v) => (t.attention.state = attnNot(t) + v.trim()));
+  attn("data-atn", "onchange", (t, v, i) => attnText(t, i));
+  attn("data-ats", "oninput", (t, v, i) => attnText(t, i));
   attn("data-atm", "oninput", (t, v) => (t.attention.min = Math.max(0, Math.min(1440, parseInt(v, 10) || 0))));
   const isNot = (w) => String(w.state || "")[0] === "!";
   el.querySelectorAll("[data-wn]").forEach(

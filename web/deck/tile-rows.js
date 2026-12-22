@@ -277,7 +277,14 @@ function mediaRow(t, i) {
     sizeSel(t, i) +
     rowTail(i) +
     "</div>" +
-    (i === more ? '<div class="dk-more">' + colorField(t, i) + bluosField(t, i) + whenField(t, i) + "</div>" : "") +
+    (i === more
+      ? '<div class="dk-more">' +
+        colorField(t, i) +
+        bluosField(t, i) +
+        whenField(t, i) +
+        (t.entity ? attentionField(t, i) : "") +
+        "</div>"
+      : "") +
     "</div>"
   );
 }
@@ -310,6 +317,7 @@ function bindRowFields(v) {
           return;
         }
         delete t.entity;
+        delete t.attention;
         delete t.auto;
         if (x.value.length > 3) t.pc = x.value.slice(3);
         else delete t.pc;

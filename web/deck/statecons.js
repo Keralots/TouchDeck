@@ -7,7 +7,7 @@ function scParse(buf) {
   if (d.getUint32(0) !== 0x5343504b) throw new Error("not a Statecons pack");
   const n = d.getUint32(4, true),
     head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
-  return { icons: head.icons, levels: head.levels, masks: new Uint8Array(buf, 8 + n) };
+  return { icons: Object.assign(Object.create(null), head.icons), levels: head.levels, masks: new Uint8Array(buf, 8 + n) };
 }
 async function loadScons(v) {
   const r = await fetch("/statecons.pack?v=" + v);
