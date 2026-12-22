@@ -2,7 +2,7 @@
 #include "config.h"
 #include <Preferences.h>
 #include <esp_random.h>
-#include <mbedtls/sha256.h>
+#include "sha256_compat.h"
 #include <atomic>
 
 static constexpr uint8_t FREE_TRIES = 5;
@@ -19,14 +19,8 @@ static struct {
 } s_try[PIN_CHANNELS];
 static std::atomic<bool> s_clear{false};
 
-static void hashPin(const char* pin, uint8_t out[32]) {
-  mbedtls_sha256_context c;
-  mbedtls_sha256_init(&c);
-  mbedtls_sha256_starts(&c, 0);
-  mbedtls_sha256_update(&c, s_salt, sizeof(s_salt));
-  mbedtls_sha256_update(&c, (const uint8_t*)pin, strlen(pin));
-  mbedtls_sha256_finish(&c, out);
-  mbedtls_sha256_free(&c);
+static bool hashPin(const char* pin, uint8_t out[32]) {
+  return sha256Of(s_salt, sizeof(s_salt), (const uint8_t*)pin, strlen(pin), out);
 }
 
 void pinInit() {
@@ -52,7 +46,7 @@ bool pinValid(const String& pin) {
 bool pinStore(const String& pin) {
   if (!pinValid(pin)) return false;
   esp_fill_random(s_salt, sizeof(s_salt));
-  hashPin(pin.c_str(), s_hash);
+  if (!hashPin(pin.c_str(), s_hash)) return false;
   Preferences p;
   if (!p.begin(PIN_NAMESPACE, false)) return false;
   const bool ok = p.putBytes("salt", s_salt, sizeof(s_salt)) == sizeof(s_salt) &&
@@ -115,8 +109,7 @@ PinResult pinTry(PinChannel ch, const char* pin, uint32_t& lockedSecs) {
     t.lockMs = 0;
   }
   uint8_t h[32];
-  hashPin(pin, h);
-  uint8_t diff = s_set ? 0 : 1;
+  uint8_t diff = hashPin(pin, h) && s_set ? 0 : 1;
   for (size_t i = 0; i < sizeof(h); i++) diff |= h[i] ^ s_hash[i];
   if (!diff) {
     t.fails = 0;

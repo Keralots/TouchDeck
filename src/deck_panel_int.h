@@ -42,6 +42,13 @@ constexpr int64_t PANEL_SYNC_PERIOD_US = 16667;
 constexpr int64_t PANEL_SYNC_LEAD_US = 0;
 constexpr int64_t PANEL_ANIM_LEAD_US = 12000;
 constexpr bool PANEL_BIG_ENDIAN = false;
+#elif defined(BOARD_DISPLAY_RGB)
+// As MIPI-DSI: whole frames, times from transportPresentUs().
+constexpr int PANEL_ROWS = NATIVE_H;
+constexpr int64_t PANEL_SYNC_PERIOD_US = 18636;
+constexpr int64_t PANEL_SYNC_LEAD_US = 0;
+constexpr int64_t PANEL_ANIM_LEAD_US = 12000;
+constexpr bool PANEL_BIG_ENDIAN = false;
 #else
 #error "The board header selects no display transport"
 #endif
