@@ -2335,6 +2335,18 @@ bool deckInstallTween(const char* uploaded, String& err) {
   return true;
 }
 
+bool deckDropTween() {
+  if (!s_disp || s_ed.root) return false;
+  stopGestures();
+  destroyPages();
+  tweenUse(nullptr);
+  LittleFS.remove(tweenPath());
+  buildPages();
+  s_gen++;
+  lv_obj_invalidate(lv_screen_active());
+  return true;
+}
+
 void deckReleaseIcons() {
   if (!s_disp) {
     iconsUnload();

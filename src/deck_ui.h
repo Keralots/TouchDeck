@@ -78,6 +78,8 @@ void deckReleaseIcons();
 // Portal upload: check the Tweenicons pack at uploaded, keep it and rebuild the pages.
 // A bad one changes nothing; the uploaded file is gone either way.
 bool deckInstallTween(const char* uploaded, String& err);
+// Takes the pack off the tiles and off the flash, to make room for a new one.
+bool deckDropTween();
 bool deckInstallBrand(const char* font, const char* names, String& err);
 bool deckRemoveBrand(String& err);
 // Printers for the portal: config, whether secrets are stored, live status.

@@ -2728,6 +2728,7 @@ static File tweenUpload;
 static String tweenError;
 static bool tweenUploaded = false;  // a whole "pack" part arrived in this request
 static size_t tweenBytes = 0;
+static bool tweenDropped = false;  // the old pack made room for this upload
 
 static void tweenUploadCleanup() {
   if (tweenUpload) tweenUpload.close();
@@ -2767,6 +2768,21 @@ static void handleTweenPack() {
   f.close();
 }
 
+// Old and new pack may not both fit (3.5 MB on the S3). The old one goes first then, but
+// only for a file that looks like a pack and fits without it.
+static bool tweenMakeRoom(const HTTPUpload& up) {
+  constexpr size_t SLACK = 64 * 1024;  // file system blocks and the deck's own files
+  const size_t need = server.clientContentLength() + SLACK;
+  const size_t room = LittleFS.totalBytes() - LittleFS.usedBytes();
+  if (room >= need || up.currentSize < 4 || memcmp(up.buf, "TWPK", 4)) return true;
+  File old = LittleFS.exists(deck::tweenPath()) ? LittleFS.open(deck::tweenPath(), "r") : File();
+  const size_t oldSize = old ? old.size() : 0;
+  if (old) old.close();
+  if (!oldSize || room + oldSize < need || !deckDropTween()) return false;
+  tweenDropped = true;
+  return true;
+}
+
 // POST /api/deck/tweenicons (multipart "pack") - store, then load on finish.
 static void handleTweenUpload() {
   if (!multipartRequest()) return;
@@ -2778,6 +2794,7 @@ static void handleTweenUpload() {
     }
     tweenError = "";
     tweenBytes = 0;
+    tweenDropped = false;
     if (!deck::deckFsReady()) {
       tweenError = "file system not available";
       return;
@@ -2788,9 +2805,10 @@ static void handleTweenUpload() {
   } else if (up.status == UPLOAD_FILE_WRITE) {
     esp_task_wdt_reset();
     if (!tweenUpload) return;
+    if (!tweenBytes && !tweenMakeRoom(up)) tweenError = "flash full";
     tweenBytes += up.currentSize;
     if (tweenBytes > deck::TWEEN_MAX_BYTES) tweenError = "pack too large (max 2 MB)";
-    else if (tweenUpload.write(up.buf, up.currentSize) != up.currentSize) tweenError = "flash full";
+    else if (!tweenError.length() && tweenUpload.write(up.buf, up.currentSize) != up.currentSize) tweenError = "flash full";
     if (tweenError.length()) tweenUpload.close();
   } else if (up.status == UPLOAD_FILE_END) {
     if (tweenUpload) {
@@ -2811,6 +2829,7 @@ static void handleTweenFinish() {
   if (err.length()) LittleFS.remove(TWEEN_UPLOAD);
   else deckInstallTween(TWEEN_UPLOAD, err);
   if (err.length()) {
+    if (tweenDropped) err += " (the old pack was removed to make room)";
     sendJsonMessage(400, false, err.c_str());
     return;
   }

@@ -47,7 +47,8 @@ function scPic(id, state, off, on) {
   const key = [id, state, off, on].join("|");
   if (scPics.has(key)) return scPics.get(key);
   const PX = 64,
-    lv = Math.max(0, scPack.levels.findIndex((l) => l >= PX)),
+    fits = scPack.levels.findIndex((l) => l >= PX),
+    lv = fits < 0 ? scPack.levels.length - 1 : fits,
     k = scPack.levels[lv] / 24,
     cv = document.createElement("canvas"),
     done = {};
@@ -117,7 +118,7 @@ let scBoardMotion = "continuous"; // of a deck that sets none
 const scDeckMotion = () => (SC_MOTION.some((m) => m[0] === deck.motion) ? deck.motion : scBoardMotion);
 const scMotionOpts = (v) => SC_MOTION.map((m) => opt(m[0], m[1], m[0] === v)).join("");
 function motionField(t, i) {
-  if (!scTile(t)) return "";
+  if (t.icon === "none" || !scTile(t)) return "";
   const own = SC_MOTION.some((m) => m[0] === t.motion) ? t.motion : "";
   return (
     '<div class="field">' +
@@ -216,8 +217,10 @@ $("dkScInput").onchange = async (e) => {
     const fd = new FormData();
     fd.append("pack", f, "tweenicons.pack");
     const s = await api("/api/deck/tweenicons", { method: "POST", body: fd });
-    await loadTween(s.version);
     scStatus(s);
+    await loadTween(s.version).catch((err) => {
+      $("dkScState").textContent += ", but the portal could not read them: " + err.message;
+    });
   } catch (err) {
     $("dkScDot").className = "dk-dot err";
     $("dkScState").textContent = "Not installed: " + err.message;

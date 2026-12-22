@@ -4,6 +4,7 @@
 #include "psram_json.h"
 #include <LittleFS.h>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
 #include <math.h>
 #include <miniz.h>  // inflate in the ROM
 #include <algorithm>
@@ -13,7 +14,7 @@
 namespace deck {
 namespace {
 
-// std containers in PSRAM: a pack is a few hundred small objects.
+// std containers in PSRAM: an icon is dozens of small objects.
 template <class T>
 struct Ps {
   using value_type = T;
@@ -782,6 +783,7 @@ TweenPack* tweenRead(const char* path, bool everyIcon, String& err) {
       err = String(kv.key().c_str()) + ": " + err;
     }
     dropIcon(ic);
+    if (esp_task_wdt_status(nullptr) == ESP_OK) esp_task_wdt_reset();  // hundreds of icons take seconds
   }
   if (ok) return pk;
   tweenDrop(pk);

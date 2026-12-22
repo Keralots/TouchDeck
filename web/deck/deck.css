@@ -615,6 +615,9 @@
   font-style: normal;
   line-height: 1;
 }
+.dk-ibtn span {
+  min-height: 30px;
+}
 .dk-ibtn .dk-sc {
   width: 30px;
   height: 30px;
