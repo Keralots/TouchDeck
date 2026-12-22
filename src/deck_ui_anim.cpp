@@ -35,10 +35,46 @@ struct AnimRt {
 
 static uint32_t rgbOf(lv_color_t c) { return lv_color_to_u32(c) & 0xFFFFFF; }
 
-static void paint(AnimRt* a) {
+static void paintAll(AnimRt* a) {
   sconsRender(a->player, a->buf, a->px, a->offRgb, a->onRgb);
   lv_image_cache_drop(&a->dsc);
   lv_obj_invalidate(a->img);
+}
+
+// Copies the pixels of next that differ into cur; false when none do. box: where they are.
+static bool takeChanges(uint32_t* cur, const uint32_t* next, int px, lv_area_t& box) {
+  box = {px, px, -1, -1};
+  for (int y = 0; y < px; y++, cur += px, next += px) {
+    if (!memcmp(cur, next, px * sizeof(uint32_t))) continue;
+    int x0 = 0, x1 = px - 1;
+    while (cur[x0] == next[x0]) x0++;
+    while (cur[x1] == next[x1]) x1--;
+    memcpy(cur + x0, next + x0, (x1 - x0 + 1) * sizeof(uint32_t));
+    box.x1 = LV_MIN(box.x1, x0);
+    box.x2 = LV_MAX(box.x2, x1);
+    if (box.y2 < 0) box.y1 = y;
+    box.y2 = y;
+  }
+  return box.y2 >= 0;
+}
+
+// Redraws only what changed: the glass behind the icon costs more than the icon.
+static bool paint(AnimRt* a) {
+  static uint8_t* next = nullptr;
+  if (!next) next = (uint8_t*)heap_caps_malloc(ANIM_MAX_PX * ANIM_MAX_PX * 4, MALLOC_CAP_SPIRAM);
+  if (!next) {
+    paintAll(a);
+    return true;
+  }
+  sconsRender(a->player, next, a->px, a->offRgb, a->onRgb);
+  lv_area_t box;
+  if (!takeChanges((uint32_t*)a->buf, (const uint32_t*)next, a->px, box)) return false;
+  lv_image_cache_drop(&a->dsc);
+  lv_area_t at;
+  lv_obj_get_coords(a->img, &at);
+  lv_area_move(&box, at.x1, at.y1);
+  lv_obj_invalidate_area(a->img, &box);
+  return true;
 }
 
 // On the shown page and not dropped by the tile's layout.
@@ -117,7 +153,7 @@ void animFit(TileRt& r, int px) {
   lv_obj_set_size(a->img, px, px);
   lv_image_set_src(a->img, &a->dsc);
   lv_obj_center(a->img);
-  paint(a);
+  paintAll(a);
 }
 
 void animColors(TileRt& r, const IconLook& look) {
@@ -237,8 +273,7 @@ void animTick() {
     a->lastMs = now;
     const bool playing = sconsPlaying(a->player);
     if (!sconsAdvance(a->player, dt)) continue;
-    paint(a);
-    painted = true;
+    painted |= paint(a);
     if (playing && !sconsPlaying(a->player)) markPageStale(r.page);
   }
   if (!painted) return;
