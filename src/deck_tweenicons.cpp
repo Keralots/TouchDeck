@@ -1,10 +1,12 @@
-// Statecons player. The engine part mirrors lib/engine.js of the Statecons repo.
-#include "deck_statecons.h"
+// Tweenicons player. The engine part mirrors lib/engine.js of the Tweenicons repo.
+#include "deck_tweenicons.h"
 #include "deck_config.h"
 #include "psram_json.h"
 #include <LittleFS.h>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
 #include <math.h>
+#include <miniz.h>  // inflate in the ROM
 #include <algorithm>
 #include <new>
 #include <vector>
@@ -12,7 +14,7 @@
 namespace deck {
 namespace {
 
-// std containers in PSRAM: a pack is a few hundred small objects.
+// std containers in PSRAM: an icon is dozens of small objects.
 template <class T>
 struct Ps {
   using value_type = T;
@@ -41,6 +43,8 @@ constexpr int MAX_LEVELS = 4;
 constexpr int MAX_LEVEL_PX = 512;
 constexpr size_t MAX_PRESET_KEYS = 30;
 constexpr int MAX_TRACKS = 64;  // per transition or loop
+constexpr size_t MAX_HEAD_BYTES = 256 * 1024;
+constexpr size_t MAX_ICON_BYTES = 64 * 1024;  // unpacked
 // Value range of each channel, as schema/motion.schema.json.
 const float CH_MIN[CN] = {-24, -24, -4, -4, -720, -60, -60, 0, 0};
 const float CH_MAX[CN] = {24, 24, 4, 4, 720, 60, 60, 1, 1};
@@ -48,12 +52,6 @@ const float CH_MAX[CN] = {24, 24, 4, 4, 720, 60, 60, 1, 1};
 struct Pose {
   float v[CN];
 };
-
-Pose defaultPose() {
-  Pose p;
-  for (int i = 0; i < CN; i++) p.v[i] = DEFAULTS[i];
-  return p;
-}
 
 void mix(const Pose& a, const Pose& b, float t, Pose& out) {
   for (int i = 0; i < CN; i++) out.v[i] = a.v[i] + (b.v[i] - a.v[i]) * t;
@@ -91,7 +89,7 @@ struct Part {
   bool clip, wipe;
   float rect[4];
   float symmetry;
-  Mask masks[MAX_LEVELS];
+  Mask masks[MAX_LEVELS];  // data null = a size not kept
 };
 
 enum Ease : uint8_t { E_FLOW, E_LINEAR, E_SMOOTH, E_IN, E_OUT };
@@ -119,9 +117,11 @@ struct Seq {
 };
 
 struct Icon {
+  uint8_t* block = nullptr;  // the mask bytes the parts point into
+  int levels = 0;            // mask sizes kept, smallest first
+  int players = 0;
   String id;
-  String title;
-  SconsHa ha;
+  TweenHa ha;
   Vec<Part> parts;
   Vec<Step> to[2];  // steps played when entering state 0 / state 1
   Vec<Step> loop;   // while in state 1
@@ -130,19 +130,20 @@ struct Icon {
 
 }  // namespace
 
-struct SconsPack {
-  uint8_t* file = nullptr;
-  size_t size = 0;
+struct TweenPack {
+  size_t size = 0;    // of the file
+  size_t blocks = 0;  // where the icons start in it
   uint32_t version = 0;
   int levels[MAX_LEVELS] = {};
   int levelCount = 0;
   Vec<Preset> presets;
-  Vec<Icon> icons;
+  JsonDocument index{psramJson()};  // id -> {title, at, size, raw}
+  Vec<Icon*> icons;                 // unpacked ones
 };
 
 namespace {
 
-SconsPack* s_pack = nullptr;
+TweenPack* s_pack = nullptr;
 
 // --- Engine (lib/engine.js) ---------------------------------------------------------
 float smooth(float t) { return t * t * (3 - 2 * t); }
@@ -388,13 +389,12 @@ bool parsePart(JsonObjectConst d, const Icon& ic, JsonArrayConst parts, Part& p,
   return true;
 }
 
-bool parseIcon(const char* id, JsonObjectConst src, const SconsPack& pk, const uint8_t* masks, size_t maskBytes,
+bool parseIcon(const char* id, JsonObjectConst src, const TweenPack& pk, const uint8_t* masks, size_t maskBytes,
                Icon& ic, String& err) {
   JsonObjectConst m = src["motion"];
   JsonArrayConst parts = src["parts"];
   JsonArrayConst states = m["states"];
   ic.id = id;
-  ic.title = m["title"] | id;
   ic.ha.domain = m["ha"]["domain"] | "";
   ic.ha.stateFrom = m["ha"]["state_from"] | "";
   ic.ha.rest = states[0] | "";
@@ -423,19 +423,35 @@ bool parseIcon(const char* id, JsonObjectConst src, const SconsPack& pk, const u
   return true;
 }
 
-// pk.file and pk.size are set; fills the rest.
-bool parsePack(SconsPack& pk, String& err) {
-  if (pk.size < 8 || memcmp(pk.file, "SCPK", 4)) { err = "not a Statecons pack"; return false; }
+// A whole number of file bytes into PSRAM; null and err when that fails.
+uint8_t* readBytes(File& f, size_t at, size_t len, String& err) {
+  uint8_t* mem = (uint8_t*)heap_caps_malloc(len, MALLOC_CAP_SPIRAM);
+  if (!mem) err = "no memory for the pack";
+  else if (!f.seek(at) || f.read(mem, len) != len) err = "pack read failed";
+  else return mem;
+  heap_caps_free(mem);
+  return nullptr;
+}
+
+// pk.size is set; fills the rest.
+bool parseHead(File& f, TweenPack& pk, String& err) {
+  uint8_t start[8];
+  if (pk.size < sizeof(start) || f.read(start, sizeof(start)) != sizeof(start) || memcmp(start, "TWPK", 4)) {
+    err = pk.size >= 4 && !memcmp(start, "SCPK", 4) ? "old pack format, build it again" : "not a Tweenicons pack";
+    return false;
+  }
   uint32_t headLen;
-  memcpy(&headLen, pk.file + 4, 4);
-  if (headLen > pk.size - 8) { err = "pack header cut off"; return false; }
-  const uint8_t* masks = pk.file + 8 + headLen;
-  const size_t maskBytes = pk.size - 8 - headLen;
+  memcpy(&headLen, start + 4, 4);
+  if (!headLen || headLen > MAX_HEAD_BYTES || headLen > pk.size - sizeof(start)) { err = "bad pack header"; return false; }
+  pk.blocks = sizeof(start) + headLen;
+  uint8_t* text = readBytes(f, sizeof(start), headLen, err);
+  if (!text) return false;
   JsonDocument doc(psramJson());
-  const DeserializationError je = deserializeJson(doc, (const char*)pk.file + 8, headLen);
+  const DeserializationError je = deserializeJson(doc, (const char*)text, headLen);
+  heap_caps_free(text);
   if (je == DeserializationError::NoMemory) throw std::bad_alloc();
   if (je) { err = "pack header is not JSON"; return false; }
-  if ((doc["format"] | 0) != 1) { err = "unsupported pack format"; return false; }
+  if ((doc["format"] | 0) != 2) { err = "unsupported pack format"; return false; }
 
   JsonArrayConst levels = doc["levels"];
   if (!levels.size() || levels.size() > MAX_LEVELS) { err = "bad mask sizes"; return false; }
@@ -452,23 +468,159 @@ bool parsePack(SconsPack& pk, String& err) {
     if (!parsePreset(kv.key().c_str(), kv.value(), pr)) { err = String("bad preset ") + kv.key().c_str(); return false; }
     pk.presets.push_back(std::move(pr));
   }
+  const size_t room = pk.size - pk.blocks;
   for (JsonPairConst kv : doc["icons"].as<JsonObjectConst>()) {
-    Icon ic;
-    if (!parseIcon(kv.key().c_str(), kv.value(), pk, masks, maskBytes, ic, err)) {
-      err = String(kv.key().c_str()) + ": " + err;
+    int at, size, raw;
+    if (!whole(kv.value()["at"], 0, (int)room, at) || !whole(kv.value()["size"], 1, (int)(room - at), size) ||
+        !whole(kv.value()["raw"], 5, (int)MAX_ICON_BYTES, raw)) {
+      err = String(kv.key().c_str()) + ": bad place in the pack";
       return false;
     }
-    pk.icons.push_back(std::move(ic));
   }
-  if (pk.icons.empty()) err = "pack has no icons";
-  return !pk.icons.empty();
+  if (!doc["icons"].as<JsonObjectConst>().size()) { err = "pack has no icons"; return false; }
+  pk.index.set(doc["icons"]);
+  if (pk.index.overflowed()) throw std::bad_alloc();
+  return true;
 }
 
-const Icon* findIcon(const String& id) {
-  if (!s_pack) return nullptr;
-  for (const Icon& ic : s_pack->icons)
-    if (ic.id == id) return &ic;
+void dropIcon(Icon* ic) {
+  if (!ic) return;
+  heap_caps_free(ic->block);
+  ic->~Icon();
+  heap_caps_free(ic);
+}
+
+// The icon's block, unpacked; null and err when it is damaged.
+uint8_t* unpack(File& f, size_t at, size_t size, size_t raw, String& err) {
+  uint8_t* packed = readBytes(f, at, size, err);
+  if (!packed) return nullptr;
+  uint8_t* out = (uint8_t*)heap_caps_malloc(raw, MALLOC_CAP_SPIRAM);
+  tinfl_decompressor* z = (tinfl_decompressor*)heap_caps_malloc(sizeof(tinfl_decompressor), MALLOC_CAP_SPIRAM);
+  bool ok = false;
+  if (!out || !z) err = "no memory for the icon";
+  else {
+    tinfl_init(z);
+    size_t in = size, got = raw;
+    ok = tinfl_decompress(z, packed, &in, out, out, &got, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF) == TINFL_STATUS_DONE &&
+         got == raw;
+    if (!ok) err = "damaged icon";
+  }
+  heap_caps_free(z);
+  heap_caps_free(packed);
+  if (ok) return out;
+  heap_caps_free(out);
   return nullptr;
+}
+
+// Mask sizes for an icon of px pixels. Its largest part counts, and MASK_GROW on the way there.
+constexpr float MASK_FIT = 0.95f, MASK_GROW = 1.3f;
+float poseGrow(const Pose& q) {
+  const float rad = (float)M_PI / 180;
+  return fmaxf(fabsf(q.v[CSX]), fabsf(q.v[CSY])) / (cosf(q.v[CH] * rad) * cosf(q.v[CK] * rad));  // skews: 60 degrees at most
+}
+int levelsFor(const TweenPack& pk, const Icon& ic, int px) {
+  float grow = 1;
+  for (const Part& p : ic.parts)
+    for (int s = 0; s < 2; s++)
+      grow = fmaxf(grow, poseGrow(p.rest[s]) * (p.parent >= 0 ? poseGrow(ic.parts[p.parent].rest[s]) : 1));
+  int li = 0;
+  while (li < pk.levelCount - 1 && pk.levels[li] < px * grow * MASK_GROW * MASK_FIT) li++;
+  return li + 1;
+}
+
+// Swaps the unpacked block (raw bytes) for the masks of the first sizes only: the largest is
+// 3/4 of it. Masks that share bytes would grow by the copy: those keep the block.
+bool keepLevels(Icon& ic, int levels, size_t raw) {
+  size_t n = 1;
+  for (const Part& p : ic.parts)
+    for (int l = 0; l < levels; l++) n += (size_t)p.masks[l].w * p.masks[l].h;
+  if (n >= raw) {
+    ic.levels = MAX_LEVELS;
+    return true;
+  }
+  uint8_t* kept = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
+  if (!kept) return false;
+  uint8_t* to = kept;
+  for (Part& p : ic.parts)
+    for (int l = 0; l < MAX_LEVELS; l++) {
+      Mask& m = p.masks[l];
+      if (l >= levels) { m = {}; continue; }
+      const size_t size = (size_t)m.w * m.h;
+      memcpy(to, m.data, size);
+      m.data = to;
+      to += size;
+    }
+  heap_caps_free(ic.block);
+  ic.block = kept;
+  ic.levels = levels;
+  return true;
+}
+
+// One icon of the pack out of its file, for dropIcon(); null and err when it is bad.
+// Keeps the mask sizes it needs at px pixels.
+Icon* loadIcon(File& f, const TweenPack& pk, const char* id, int px, String& err) {
+  JsonObjectConst e = pk.index[id];
+  const size_t raw = e["raw"] | 0;
+  uint8_t* block = raw ? unpack(f, pk.blocks + (e["at"] | 0u), e["size"] | 0u, raw, err) : nullptr;
+  if (!block) return nullptr;
+  void* mem = heap_caps_malloc(sizeof(Icon), MALLOC_CAP_SPIRAM);
+  if (!mem) {
+    heap_caps_free(block);
+    err = "no memory for the icon";
+    return nullptr;
+  }
+  Icon* ic = new (mem) Icon();
+  ic->block = block;
+  bool ok = false;
+  uint32_t len;
+  memcpy(&len, block, 4);
+  if (len > raw - 4) err = "damaged icon";
+  else {
+    try {
+      JsonDocument doc(psramJson());
+      const DeserializationError je = deserializeJson(doc, (const char*)block + 4, len);
+      if (je == DeserializationError::NoMemory) throw std::bad_alloc();
+      if (je) err = "icon is not JSON";
+      else ok = parseIcon(id, doc.as<JsonObjectConst>(), pk, block + 4 + len, raw - 4 - len, *ic, err);
+    } catch (const std::bad_alloc&) {
+      err = "no memory for the icon";
+    }
+  }
+  if (ok && !keepLevels(*ic, levelsFor(pk, *ic, px), raw)) {
+    err = "no memory for the icon";
+    ok = false;
+  }
+  if (ok) return ic;
+  dropIcon(ic);
+  return nullptr;
+}
+
+File openPack() {
+  try {
+    return LittleFS.open(tweenPath(), "r");
+  } catch (const std::bad_alloc&) {
+    return File();
+  }
+}
+
+// The unpacked icon, from the pack in use when no tile has it yet.
+Icon* findIcon(const String& id, int px) {
+  for (Icon* ic : s_pack->icons)
+    if (ic->id == id) return ic;
+  String err;
+  File f = openPack();
+  Icon* ic = f ? loadIcon(f, *s_pack, id.c_str(), px, err) : nullptr;
+  if (!ic) {
+    Serial.printf("Deck: animated icon %s: %s\n", id.c_str(), f ? err.c_str() : "no pack file");
+    return nullptr;
+  }
+  try {
+    s_pack->icons.push_back(ic);
+  } catch (const std::bad_alloc&) {
+    dropIcon(ic);
+    return nullptr;
+  }
+  return ic;
 }
 
 // --- Compositor ----------------------------------------------------------------------
@@ -546,7 +698,7 @@ void drawPart(const Part& p, const Aff& glyph, const Aff* wipeInv, uint8_t* buf,
   const float unit = px / 24.0f;
   const float sc = sqrtf(fmaxf(glyph.a * glyph.a + glyph.b * glyph.b, glyph.c * glyph.c + glyph.d * glyph.d));
   int li = 0;
-  while (li < s_pack->levelCount - 1 && s_pack->levels[li] < px * sc * 0.95f) li++;
+  while (li < s_pack->levelCount - 1 && p.masks[li + 1].data && s_pack->levels[li] < px * sc * MASK_FIT) li++;
   const Mask& mk = p.masks[li];
   if (!mk.w || !mk.h) return;
   const float k = s_pack->levels[li] / 24.0f;
@@ -623,8 +775,8 @@ uint32_t blend(uint32_t a, uint32_t b, float t) {
 
 }  // namespace
 
-struct SconsPlayer {
-  const Icon* ic;
+struct TweenPlayer {
+  Icon* ic;
   int active;
   Pose pose[MAX_PARTS];
   bool playing;
@@ -634,95 +786,131 @@ struct SconsPlayer {
   int64_t clock;
 };
 
-const char* sconsPath() { return "/statecons.pack"; }
+const char* tweenPath() { return "/tweenicons.pack"; }
 
-void sconsDrop(SconsPack* pack) {
+void tweenDrop(TweenPack* pack) {
   if (!pack) return;
-  heap_caps_free(pack->file);
-  pack->~SconsPack();
+  for (Icon* ic : pack->icons) dropIcon(ic);
+  pack->~TweenPack();
   heap_caps_free(pack);
 }
 
-SconsPack* sconsRead(const char* path, String& err) {
-  if (!deckFsReady() || !LittleFS.exists(path)) { err = "no Statecons pack on the device"; return nullptr; }
+// FNV-1a over the whole file.
+static bool hashFile(File& f, uint32_t& hash, String& err) {
+  constexpr size_t CHUNK = 16 * 1024;
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(CHUNK, MALLOC_CAP_SPIRAM);
+  if (!buf) { err = "no memory for the pack"; return false; }
+  hash = 2166136261u;
+  size_t done = 0, n;
+  f.seek(0);
+  while ((n = f.read(buf, CHUNK)) > 0) {
+    for (size_t i = 0; i < n; i++) hash = (hash ^ buf[i]) * 16777619u;
+    done += n;
+  }
+  heap_caps_free(buf);
+  if (done != f.size()) err = "pack read failed";
+  return done == f.size();
+}
+
+TweenPack* tweenRead(const char* path, bool everyIcon, String& err) {
+  if (!deckFsReady() || !LittleFS.exists(path)) { err = "no Tweenicons pack on the device"; return nullptr; }
   File f = LittleFS.open(path, "r");
   const size_t size = f ? f.size() : 0;
-  if (!size || size > SCONS_MAX_BYTES) { err = "pack missing or too large"; return nullptr; }
-  void* mem = heap_caps_malloc(sizeof(SconsPack), MALLOC_CAP_SPIRAM);
+  if (!size || size > TWEEN_MAX_BYTES) { err = "pack missing or too large"; return nullptr; }
+  void* mem = heap_caps_malloc(sizeof(TweenPack), MALLOC_CAP_SPIRAM);
   if (!mem) { err = "no memory for the pack"; return nullptr; }
-  SconsPack* pk = new (mem) SconsPack();
-  pk->file = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_SPIRAM);
+  TweenPack* pk = new (mem) TweenPack();
   pk->size = size;
   bool ok = false;
-  if (!pk->file) err = "no memory for the pack";
-  else if (f.read(pk->file, size) != size) err = "pack read failed";
-  else {
-    try {
-      ok = parsePack(*pk, err);
-    } catch (const std::bad_alloc&) {
-      err = "no memory for the pack";
+  try {
+    ok = parseHead(f, *pk, err) && hashFile(f, pk->version, err);
+  } catch (const std::bad_alloc&) {
+    err = "no memory for the pack";
+  }
+  for (JsonPairConst kv : pk->index.as<JsonObjectConst>()) {
+    if (!ok || !everyIcon) break;
+    Icon* ic = loadIcon(f, *pk, kv.key().c_str(), 1, err);
+    if (!ic) {
+      ok = false;
+      err = String(kv.key().c_str()) + ": " + err;
     }
+    dropIcon(ic);
+    if (esp_task_wdt_status(nullptr) == ESP_OK) esp_task_wdt_reset();  // hundreds of icons take seconds
   }
-  f.close();
-  if (ok) {
-    pk->version = 2166136261u;  // FNV-1a
-    for (size_t i = 0; i < size; i++) pk->version = (pk->version ^ pk->file[i]) * 16777619u;
-    return pk;
-  }
-  sconsDrop(pk);
+  if (ok) return pk;
+  tweenDrop(pk);
   return nullptr;
 }
 
-void sconsUse(SconsPack* pack) {
-  sconsDrop(s_pack);
+void tweenUse(TweenPack* pack) {
+  tweenDrop(s_pack);
   s_pack = pack;
-  if (pack) Serial.printf("Deck: Statecons pack %u bytes, %u icons\n", (unsigned)pack->size, (unsigned)pack->icons.size());
+  if (pack) Serial.printf("Deck: Tweenicons pack %u bytes, %u icons\n", (unsigned)pack->size, (unsigned)tweenCount());
 }
 
-size_t sconsCount() { return s_pack ? s_pack->icons.size() : 0; }
-uint32_t sconsVersion() { return s_pack ? s_pack->version : 0; }
-size_t sconsFileSize() { return s_pack ? s_pack->size : 0; }
-bool sconsHas(const String& id) { return findIcon(id) != nullptr; }
-
-bool sconsInfo(size_t i, String& id, String& title) {
-  if (i >= sconsCount()) return false;
-  id = s_pack->icons[i].id;
-  title = s_pack->icons[i].title;
-  return true;
+void tweenTrim() {
+  if (!s_pack) return;
+  Vec<Icon*>& all = s_pack->icons;
+  all.erase(std::remove_if(all.begin(), all.end(), [](Icon* ic) {
+    if (ic->players) return false;
+    dropIcon(ic);
+    return true;
+  }), all.end());
 }
 
-SconsPlayer* sconsCreate(const String& id, bool active) {
-  const Icon* ic = findIcon(id);
+size_t tweenCount() { return s_pack ? s_pack->index.size() : 0; }
+size_t tweenLoaded() { return s_pack ? s_pack->icons.size() : 0; }
+uint32_t tweenVersion() { return s_pack ? s_pack->version : 0; }
+size_t tweenFileSize() { return s_pack ? s_pack->size : 0; }
+bool tweenHas(const String& id) { return s_pack && !s_pack->index[id].isNull(); }
+
+TweenPlayer* tweenCreate(const String& id, bool active, int px) {
+  Icon* ic = tweenHas(id) ? findIcon(id, px) : nullptr;
   if (!ic) return nullptr;
-  void* mem = heap_caps_malloc(sizeof(SconsPlayer), MALLOC_CAP_SPIRAM);
+  void* mem = heap_caps_malloc(sizeof(TweenPlayer), MALLOC_CAP_SPIRAM);
   if (!mem) return nullptr;
-  SconsPlayer* p = new (mem) SconsPlayer();
+  TweenPlayer* p = new (mem) TweenPlayer();
   p->ic = ic;
+  ic->players++;
   p->active = active ? 1 : 0;
   for (size_t i = 0; i < ic->parts.size(); i++) p->pose[i] = ic->parts[i].rest[p->active];
   return p;
 }
 
-void sconsFree(SconsPlayer* p) {
+void tweenFree(TweenPlayer* p) {
   if (!p) return;
-  p->~SconsPlayer();
+  p->ic->players--;
+  p->~TweenPlayer();
   heap_caps_free(p);
 }
 
-const SconsHa& sconsHa(const SconsPlayer* p) { return p->ic->ha; }
+void tweenFit(TweenPlayer* p, int px) {
+  Icon& ic = *p->ic;
+  if (levelsFor(*s_pack, ic, px) <= ic.levels) return;
+  String err;
+  File f = openPack();
+  Icon* more = f ? loadIcon(f, *s_pack, ic.id.c_str(), px, err) : nullptr;
+  if (!more) return;  // drawn from the largest masks there are
+  std::swap(ic.block, more->block);
+  std::swap(ic.levels, more->levels);
+  for (size_t i = 0; i < ic.parts.size(); i++) memcpy(ic.parts[i].masks, more->parts[i].masks, sizeof(Part::masks));
+  dropIcon(more);
+}
 
-static void rest(SconsPlayer* p) {
+const TweenHa& tweenHa(const TweenPlayer* p) { return p->ic->ha; }
+
+static void rest(TweenPlayer* p) {
   p->playing = false;
   p->play.tracks = {};
   p->clock = 0;
   for (size_t i = 0; i < p->ic->parts.size(); i++) p->pose[i] = p->ic->parts[i].rest[p->active];
 }
 
-void sconsSettle(SconsPlayer* p) {
+void tweenSettle(TweenPlayer* p) {
   if (p) rest(p);
 }
 
-void sconsSetActive(SconsPlayer* p, bool active, bool animate) {
+void tweenSetActive(TweenPlayer* p, bool active, bool animate) {
   if (!p || p->active == (active ? 1 : 0)) return;
   p->active = active ? 1 : 0;
   if (!animate) { rest(p); return; }
@@ -739,7 +927,7 @@ void sconsSetActive(SconsPlayer* p, bool active, bool animate) {
   p->direction = 1;
 }
 
-bool sconsAdvance(SconsPlayer* p, uint32_t ms) {
+bool tweenAdvance(TweenPlayer* p, uint32_t ms) {
   if (!p) return false;
   if (p->playing) {
     p->time += (int32_t)ms * p->direction;
@@ -764,16 +952,16 @@ bool sconsAdvance(SconsPlayer* p, uint32_t ms) {
   return false;
 }
 
-bool sconsPlaying(const SconsPlayer* p) { return p && p->playing; }
+bool tweenPlaying(const TweenPlayer* p) { return p && p->playing; }
 
-bool sconsMoving(const SconsPlayer* p) {
+bool tweenMoving(const TweenPlayer* p) {
   return p && (p->playing || (p->active && !p->ic->cycle.tracks.empty()));
 }
 
 static uint32_t s_renders = 0, s_renderMaxUs = 0;
 static uint64_t s_renderUs = 0;
 
-void sconsStats(uint32_t& renders, uint32_t& avgUs, uint32_t& maxUs) {
+void tweenStats(uint32_t& renders, uint32_t& avgUs, uint32_t& maxUs) {
   renders = s_renders;
   avgUs = s_renders ? (uint32_t)(s_renderUs / s_renders) : 0;
   maxUs = s_renderMaxUs;
@@ -781,7 +969,7 @@ void sconsStats(uint32_t& renders, uint32_t& avgUs, uint32_t& maxUs) {
   s_renderUs = 0;
 }
 
-void sconsRender(const SconsPlayer* p, uint8_t* argb, int px, uint32_t offRgb, uint32_t accentRgb) {
+void tweenRender(const TweenPlayer* p, uint8_t* argb, int px, uint32_t offRgb, uint32_t accentRgb) {
   const uint32_t t0 = micros();
   memset(argb, 0, (size_t)px * px * 4);
   if (!p) return;
@@ -823,19 +1011,26 @@ void sconsRender(const SconsPlayer* p, uint8_t* argb, int px, uint32_t offRgb, u
 
 // The rule for "is the thing this icon shows active": the pack's own state words first,
 // then the domain's usual on / off for in-between states and icons used on another domain.
-bool sconsStateActive(const SconsHa& ha, const String& domain, const String& state, const String& hvacAction) {
+bool tweenStateActive(const TweenHa& ha, const String& domain, const String& state, const String& hvacAction) {
   if (!state.length() || state == "unavailable" || state == "unknown") return false;
-  if (sconsReadsAttr(ha, domain)) return ha.stateFrom == "hvac_action" && hvacAction == ha.active;
+  if (tweenReadsAttr(ha, domain)) return ha.stateFrom == "hvac_action" && hvacAction == ha.active;
   if (state == ha.active) return true;
   if (state == ha.rest) return false;
   if (domain == "lock") return state == "unlocked" || state == "unlocking" || state == "open" || state == "opening";
-  if (domain == "cover") return state == "open" || state == "opening";
-  if (domain == "media_player") return state == "playing";
-  if (domain == "climate") return state != "off";
+  if (domain == "cover" || domain == "valve") return state == "open" || state == "opening";
+  if (domain == "media_player") return state == "playing" || (ha.active == "on" && state != "off" && state != "standby");
+  if (domain == "climate" || domain == "water_heater") return state != "off";
+  if (domain == "alarm_control_panel") {
+    // The icons for one mode, and "triggered", stand for that state alone.
+    if (ha.domain == domain && ha.active != "armed_away") return false;
+    return state != "disarmed" && state != "disarming";
+  }
+  if (domain == "assist_satellite") return state != "idle";
+  if (domain == "todo") return atoi(state.c_str()) > 0;  // the number of open items
   if (domain == "vacuum") return state == "cleaning";
   return state == "on" || state == "home";
 }
 
-bool sconsReadsAttr(const SconsHa& ha, const String& domain) { return ha.stateFrom.length() && domain == ha.domain; }
+bool tweenReadsAttr(const TweenHa& ha, const String& domain) { return ha.stateFrom.length() && domain == ha.domain; }
 
 }  // namespace deck

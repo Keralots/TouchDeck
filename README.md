@@ -71,7 +71,7 @@ Captured from the device (`/screen.bmp`), Glass theme unless noted.
 ## What it does
 
 - **Pages of tiles** up to 6x4 (8x6 on the 7B), sized in half-cell steps, stacked into columns: swipe sideways between columns, up and down within one. [More](GUIDE.md#pages-and-tiles)
-- **Home Assistant:** switches, sliders, scenes and scripts, sensors with history charts and warning thresholds, a detail card on long press. Material Design Icons, plus optional [brand icons](GUIDE.md#brand-icons).
+- **Home Assistant:** switches, sliders, scenes and scripts, sensors with history charts and warning thresholds, a detail card on long press. Material Design Icons, plus optional [animated icons](GUIDE.md#animated-icons) and [brand icons](GUIDE.md#brand-icons).
 - **PC stats and control** from the [TouchDeck Companion](GUIDE.md#pc-stats-and-control-touchdeck-companion) (Windows, Linux): metric tiles, media keys, volume, now playing, hotkeys, sleep and shut down.
 - **Bambu Lab printers:** up to two, over the LAN or through Home Assistant, with printer and AMS pages. [More](GUIDE.md#bambu-lab-printers)
 - **Weather:** now and the next days or hours with animated icons, from Open-Meteo without an account, or from a Home Assistant weather entity. [More](GUIDE.md#pages-and-tiles)

@@ -152,6 +152,10 @@
 // tile's edge glows every few seconds once the entity has been in that state for
 // "min" minutes ("!open" = in any other state). No sound, a dark screen stays dark.
 //
+// "motion": "continuous" | "once" | "off" (optional, on a tile with "anim" or for the
+// whole deck beside "theme"): how much an animated icon moves. once = no loops, off =
+// no movement. A tile without it follows the deck, a deck without it the board.
+//
 // An HTTP request as a tap or hold action (plain http on the LAN only):
 // { "action": "http", "method": "POST", "url": "http://host/path",
 //   "body": "text" | { json }, "contentType": "...", "headers": { "K": "v" } }.
@@ -191,6 +195,13 @@ enum TileType : uint8_t { TILE_ACTION = 0, TILE_TOGGLE, TILE_SENSOR, TILE_METRIC
 enum PrinterShow : uint8_t { PS_HERO = 0, PS_NOZZLE, PS_BED, PS_CHAMBER, PS_FILAMENT, PS_LAYER, PS_LIGHT, PS_AMS, PS_SLOTS, PS_SUMMARY, PS_FAN, PS_AMS_CLIMATE };
 enum AmsView : uint8_t { AMS_VIEW_HUMIDITY = 0, AMS_VIEW_TEMP, AMS_VIEW_DRYING };
 constexpr int MAX_PRINTERS = 2;
+enum IconMotion : uint8_t { MOTION_DEFAULT = 0, MOTION_CONTINUOUS, MOTION_ONCE, MOTION_OFF };
+// Two looping icons take 14 points of a P4 core, on the S3 they fill it to 83 %.
+#if CONFIG_IDF_TARGET_ESP32P4
+constexpr IconMotion ICON_MOTION_BOARD = MOTION_CONTINUOUS;
+#else
+constexpr IconMotion ICON_MOTION_BOARD = MOTION_ONCE;
+#endif
 enum MetricStyle : uint8_t { METRIC_NUMBER = 0, METRIC_CHART, METRIC_BAR };
 enum ActionKind : uint8_t {
   ACT_NONE = 0,
@@ -288,7 +299,8 @@ struct TileDef {
   bool hasOkColor = false;
   uint32_t okColor = 0;     // sensor "okColor"
   String onIcon;            // toggle: the icon while on, "" = icon
-  String anim;              // "anim": Statecons icon id, animated in place of the MDI icon
+  String anim;              // "anim": Tweenicons icon id, animated in place of the MDI icon
+  IconMotion motion = MOTION_DEFAULT;  // "motion": of the animated icon
   bool lightIcon = false;   // "lightIcon": a light's icon takes its colour and brightness
   HttpSensorDef http;
   String unit;  // HTTP sensor: unit for JSON numbers only
@@ -399,6 +411,7 @@ struct PageDef {
 
 struct DeckConfig {
   uint8_t schema = 1;
+  IconMotion motion = MOTION_DEFAULT;  // "motion": of icons whose tile has none
   String theme;
   String ledEntity;  // HA entity the LED's day level follows, empty = none
   float weatherLat = 0, weatherLon = 0;  // "weather": the place of the weather tiles, 0,0 = not set

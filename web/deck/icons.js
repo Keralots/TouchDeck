@@ -88,6 +88,7 @@ function lateRender() {
   }
   renderPage();
   renderWeather();
+  renderMotion();
 }
 async function loadMdi(size) {
   try {
@@ -664,7 +665,7 @@ function renderIcons() {
   $("dkIcTabs")
     .querySelectorAll("[data-ict]")
     .forEach((b) => b.classList.toggle("on", b.dataset.ict === icKey));
-  if (icKey === "anim") return renderScons();
+  if (icKey === "anim") return renderTween();
   const t = pages()[cur].tiles[icFor];
   const q = $("dkIcQ").value.trim().toLowerCase().replace(/^mdi:/, "");
   const cur0 = (t[icKey] || "").replace(/^mdi:/, "");
@@ -708,7 +709,10 @@ function setIcon(v) {
   const t = pages()[cur].tiles[icFor];
   // An animated icon hides the tile's own, so the last pick of either kind wins.
   const key = icKey === "anim" && (!v || v === "none") ? "icon" : icKey;
-  if (key === "icon") delete t.anim;
+  if (key === "icon") {
+    delete t.anim;
+    delete t.motion;
+  }
   if (v) t[key] = v;
   else delete t[key];
   if (key !== "onIcon" && v && v !== "none" && t.iconStyle === "text") delete t.iconStyle;

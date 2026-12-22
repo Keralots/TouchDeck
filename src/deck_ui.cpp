@@ -687,6 +687,7 @@ void buildPages() {
   s_lastWifi = -1;
   buildQuickPanel();
   collectEntities();
+  tweenTrim();
   fxQuiet(false);
 }
 
@@ -1727,10 +1728,11 @@ bool deckBegin(uint8_t rotation) {
   lv_obj_set_scrollbar_mode(scr, LV_SCROLLBAR_MODE_OFF);
 
   if (!iconsLoad(iconsPath(), err)) Serial.printf("Deck: icons: %s\n", err.c_str());
-  LittleFS.remove(String(sconsPath()) + ".up");  // an upload cut off by a power loss
-  if (LittleFS.exists(sconsPath())) {
-    if (SconsPack* pack = sconsRead(sconsPath(), err)) sconsUse(pack);
-    else Serial.printf("Deck: Statecons: %s\n", err.c_str());
+  LittleFS.remove(String(tweenPath()) + ".up");  // an upload cut off by a power loss
+  LittleFS.remove("/statecons.pack");            // the pack's name and format before release
+  if (LittleFS.exists(tweenPath())) {
+    if (TweenPack* pack = tweenRead(tweenPath(), false, err)) tweenUse(pack);
+    else Serial.printf("Deck: Tweenicons: %s\n", err.c_str());
   }
   if (wallOnSd() && !brandLoad(err)) Serial.printf("Deck: brand icons: %s\n", err.c_str());
   {
@@ -2308,15 +2310,15 @@ bool deckInstallIcons(const char* uploaded, String& err) {
   return ok && !err.length();
 }
 
-bool deckInstallScons(const char* uploaded, String& err) {
-  SconsPack* pack = nullptr;
+bool deckInstallTween(const char* uploaded, String& err) {
+  TweenPack* pack = nullptr;
   if (!s_disp) err = "display not running";
   else if (s_ed.root) err = "finish editing the page on the device first";
-  else pack = sconsRead(uploaded, err);
+  else pack = tweenRead(uploaded, true, err);
   // Renamed over the old pack: a failure leaves that one, on flash and on screen.
-  if (pack && !LittleFS.rename(uploaded, sconsPath())) {
+  if (pack && !LittleFS.rename(uploaded, tweenPath())) {
     err = "could not store the pack";
-    sconsDrop(pack);
+    tweenDrop(pack);
     pack = nullptr;
   }
   if (!pack) {
@@ -2326,7 +2328,18 @@ bool deckInstallScons(const char* uploaded, String& err) {
   // Tile players point into the pack in use.
   stopGestures();
   destroyPages(true);
-  sconsUse(pack);
+  tweenUse(pack);
+  buildPages();
+  s_gen++;
+  lv_obj_invalidate(lv_screen_active());
+  return true;
+}
+
+bool deckDropTween() {
+  if (!s_disp || s_ed.root || !LittleFS.remove(tweenPath())) return false;
+  stopGestures();
+  destroyPages();
+  tweenUse(nullptr);
   buildPages();
   s_gen++;
   lv_obj_invalidate(lv_screen_active());
