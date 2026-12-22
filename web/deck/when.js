@@ -215,7 +215,50 @@ function whenField(t, i) {
   if (k === "entity") h += entWhenHtml(w, i);
   return grp("Visibility", h);
 }
-/* Visibility fields of tiles and pages. */
+/* "attention": the tile glows once its entity has stayed in a state for "min" minutes. */
+const attnState = (t) => ({ lock: "unlocked", cover: "open" })[domainOf(t.entity)] || "on";
+function attentionField(t, i) {
+  const a = t.attention,
+    s = String((a && a.state) || ""),
+    n = s[0] === "!";
+  let h =
+    '<div class="field">' +
+    lbl(
+      "Edge glow",
+      "The edge of the tile glows softly every few seconds once the entity has stayed in a state for a time, for example a door left open. The time is counted by Home Assistant, so a restart of the device does not reset it. No sound, and a dark screen stays dark.",
+    ) +
+    '<select data-at="' +
+    i +
+    '">' +
+    opt("", "Off", !a) +
+    opt("on", "When it stays in a state", !!a) +
+    "</select></div>";
+  if (a)
+    h +=
+      '<div class="field">' +
+      lbl("State", "The state as Home Assistant reports it (on, open, unlocked...).") +
+      '<div class="dk-row" style="flex-wrap:nowrap"><select data-atn="' +
+      i +
+      '" style="width:auto">' +
+      opt("", "is", !n) +
+      opt("!", "is not", n) +
+      '</select><input type="text" data-ats="' +
+      i +
+      '" value="' +
+      esc(n ? s.slice(1) : s) +
+      '" placeholder="' +
+      attnState(t) +
+      '" style="min-width:0" spellcheck="false"></div></div>' +
+      '<div class="field">' +
+      lbl("For") +
+      '<div class="dk-row"><input type="number" min="0" max="1440" data-atm="' +
+      i +
+      '" value="' +
+      (a.min | 0) +
+      '" style="width:80px"><span class="dk-tsub" style="margin:0 0 0 6px">min</span></div></div>';
+  return grp("Attention", h);
+}
+/* Visibility and Attention fields of tiles and pages. */
 function bindConditions(v) {
   const { el, p } = v;
   el.querySelectorAll("[data-wh]").forEach(
@@ -268,6 +311,22 @@ function bindConditions(v) {
     };
     x.onchange = () => renderPage();
   });
+  const attn = (sel, ev, fn) =>
+    el.querySelectorAll("[" + sel + "]").forEach((x) => {
+      x[ev] = (e) => {
+        fn(p.tiles[+x.getAttribute(sel)], e.target.value);
+        setDirty(true);
+        if (sel === "data-at") renderPage();
+      };
+    });
+  const attnNot = (t) => (String(t.attention.state)[0] === "!" ? "!" : "");
+  attn("data-at", "onchange", (t, v) => {
+    if (v) t.attention = { state: attnState(t), min: 10 };
+    else delete t.attention;
+  });
+  attn("data-atn", "onchange", (t, v) => (t.attention.state = v + t.attention.state.slice(attnNot(t).length)));
+  attn("data-ats", "oninput", (t, v) => (t.attention.state = attnNot(t) + v.trim()));
+  attn("data-atm", "oninput", (t, v) => (t.attention.min = Math.max(0, Math.min(1440, parseInt(v, 10) || 0))));
   const isNot = (w) => String(w.state || "")[0] === "!";
   el.querySelectorAll("[data-wn]").forEach(
     (x) =>

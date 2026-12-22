@@ -480,6 +480,16 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         if (err) *err = where + ": when 'button' is for pages";
         return false;
       }
+      if (JsonVariantConst av = tv["attention"]; !av.isNull()) {
+        const char* state = av["state"] | "";
+        t.attention.negate = state[0] == '!';
+        t.attention.state = state + (t.attention.negate ? 1 : 0);
+        t.attention.minutes = (uint16_t)constrain((int)(av["min"] | 0), 0, 1440);
+        if (!t.attention.state.length()) {
+          if (err) *err = where + ": attention needs a state";
+          return false;
+        }
+      }
       t.frame = (const char*)(tv["frame"] | "");
       if (t.type == TILE_METRIC) {
         const char* st = tv["style"] | "number";

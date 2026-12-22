@@ -73,6 +73,7 @@ struct HaEntity {
   String mediaInputs;       // source_list as "\nA\nB\n"
   int32_t mediaPosition = 0;
   time_t mediaPosAt = 0;
+  time_t changedAt = 0;     // when the state last changed (HA's last_changed, epoch), 0 = unknown
   uint32_t version = 0;     // bumps on every change of this entity
 };
 

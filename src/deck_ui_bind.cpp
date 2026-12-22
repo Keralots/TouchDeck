@@ -599,6 +599,7 @@ void applyHaToTile(TileRt& r, bool force) {
   HaEntity e;
   if (!haGetEntity(d.entity, e)) return;
   if (!force && e.version == r.haVersion) return;
+  attentionState(r, e);
   if (d.type == TILE_MEDIA) {
     r.haVersion = e.version;
     applyMedia(r);
