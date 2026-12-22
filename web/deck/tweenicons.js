@@ -205,17 +205,29 @@ async function scRefresh() {
     $("dkScState").textContent = "status unavailable: " + e.message;
   }
 }
-$("dkScFile").onclick = () => $("dkScInput").click();
-$("dkScInput").onchange = async (e) => {
-  const f = e.target.files[0];
-  e.target.value = "";
-  if (!f) return;
+const SC_REPO = "Keralots/Tweenicons";
+async function scDownload() {
+  $("dkScState").textContent = "Finding the latest GitHub release...";
+  const release = await fetch("https://api.github.com/repos/" + SC_REPO + "/releases/latest");
+  if (!release.ok) throw new Error(release.status === 404 ? "no release on GitHub yet" : "GitHub HTTP " + release.status);
+  const tag = (await release.json()).tag_name;
+  if (typeof tag !== "string" || !brandVersion.test(tag)) throw new Error("Invalid GitHub release tag");
+  $("dkScState").textContent = "Downloading Tweenicons " + tag + "...";
+  /* Not the release's own file: GitHub lets no other page read those. */
+  const r = await fetch("https://cdn.jsdelivr.net/gh/" + SC_REPO + "@" + encodeURIComponent(tag) + "/pack/tweenicons.pack");
+  if (!r.ok) throw new Error("Download HTTP " + r.status);
+  return r.blob();
+}
+/* file: a picked .pack, null = the latest release. */
+async function scInstall(file) {
+  const buttons = [$("dkScNet"), $("dkScFile")];
   $("dkScDot").className = "dk-dot busy";
-  $("dkScState").textContent = "Sending to the device and installing...";
-  $("dkScFile").disabled = true;
+  buttons.forEach((b) => (b.disabled = true));
   try {
+    const pack = file || (await scDownload());
+    $("dkScState").textContent = "Sending to the device and installing...";
     const fd = new FormData();
-    fd.append("pack", f, "tweenicons.pack");
+    fd.append("pack", pack, "tweenicons.pack");
     const s = await api("/api/deck/tweenicons", { method: "POST", body: fd });
     scStatus(s);
     await loadTween(s.version).catch((err) => {
@@ -225,6 +237,13 @@ $("dkScInput").onchange = async (e) => {
     $("dkScDot").className = "dk-dot err";
     $("dkScState").textContent = "Not installed: " + err.message;
   } finally {
-    $("dkScFile").disabled = false;
+    buttons.forEach((b) => (b.disabled = false));
   }
+}
+$("dkScNet").onclick = () => scInstall(null);
+$("dkScFile").onclick = () => $("dkScInput").click();
+$("dkScInput").onchange = (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (f) scInstall(f);
 };

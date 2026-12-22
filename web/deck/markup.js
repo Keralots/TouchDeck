@@ -31,8 +31,8 @@ sec.innerHTML = `<div class="page-header"><h1 class="page-h1">Pages &amp; tiles<
 <div class="dk-row" style="margin-top:10px"><button type="button" class="btn btn-accent" id="dkBrNet" disabled>Install latest from GitHub</button><button type="button" class="btn" id="dkBrFile" disabled>Upload .js files</button><button type="button" class="btn" id="dkBrRemove" disabled>Remove</button><input type="file" id="dkBrInput" accept=".js" multiple hidden></div>
 <div class="dk-status"><span class="dk-dot" id="dkBrDot"></span><span id="dkBrState">checking...</span></div>
 <h3 class="card-title" style="margin-top:18px">Animated icons</h3>
-<p class="field-hint">Tweenicons: icons that play a change of state, such as a lock opening. Upload a tweenicons.pack file, then pick one with the round icon button of a tile.</p>
-<div class="dk-row" style="margin-top:10px"><button type="button" class="btn" id="dkScFile">Upload .pack file</button><input type="file" id="dkScInput" accept=".pack" hidden></div>
+<p class="field-hint"><a href="https://github.com/Keralots/Tweenicons" target="_blank" rel="noopener">Tweenicons</a>: icons that play a change of state, such as a lock opening. Not bundled: install the latest pack or upload a .pack file, then pick one with the round icon button of a tile.</p>
+<div class="dk-row" style="margin-top:10px"><button type="button" class="btn btn-accent" id="dkScNet">Install latest from GitHub</button><button type="button" class="btn" id="dkScFile">Upload .pack file</button><input type="file" id="dkScInput" accept=".pack" hidden></div>
 <div class="dk-status"><span class="dk-dot" id="dkScDot"></span><span id="dkScState">checking...</span></div>
 <div id="dkScMotion"></div></div>`;
 const haSec = document.getElementById("haSection");
