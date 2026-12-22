@@ -14,6 +14,7 @@ from urllib import request as urllib_request
 from urllib.parse import parse_qs, quote, urlparse
 
 from config_model import (
+    APP_VERSION,
     CONFIG_VERSION,
     MAX_STREAM_LABEL,
     MAX_PANELS,
@@ -140,7 +141,7 @@ def _device_auth(config):
 def _fetch_device(address, path, timeout=2.0, auth=None):
     req = urllib_request.Request(
         _device_url(address, path),
-        headers=dict(auth or {}, **{"User-Agent": "TouchDeck-Companion/%s" % CONFIG_VERSION}),
+        headers=dict(auth or {}, **{"User-Agent": "TouchDeck-Companion/%s" % APP_VERSION}),
     )
     with _DIRECT_HTTP.open(req, timeout=timeout) as response:
         return response.read(), response.headers.get("Content-Type", "application/octet-stream")
@@ -338,7 +339,7 @@ def _post_device(address, path, params, timeout=4.0, auth=None):
     from urllib.parse import urlencode
     req = urllib_request.Request(
         _device_url(address, path + "?" + urlencode(params)), data=b"", method="POST",
-        headers=dict(auth or {}, **{"User-Agent": "TouchDeck-Companion/%s" % CONFIG_VERSION}),
+        headers=dict(auth or {}, **{"User-Agent": "TouchDeck-Companion/%s" % APP_VERSION}),
     )
     try:
         with _DIRECT_HTTP.open(req, timeout=timeout) as response:
@@ -576,7 +577,7 @@ _WALL_JOB = walls.WallJob()
 def _wall_deck(state):
     config = state.get_config()
     address = _device_address(config.get("esp32_ip", ""))
-    return walls.Deck(address, "TouchDeck-Companion/%s" % CONFIG_VERSION, _device_auth(config))
+    return walls.Deck(address, "TouchDeck-Companion/%s" % APP_VERSION, _device_auth(config))
 
 
 def wall_summary(state):
@@ -689,7 +690,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._asset("portal.js")
             if path == "/api/status":
                 result = state.status()
-                result["version"] = CONFIG_VERSION
+                result["version"] = APP_VERSION
                 result.update(audio_status(state))
                 return self._json(result)
             if path == "/api/device/status":
@@ -705,7 +706,7 @@ class _Handler(BaseHTTPRequestHandler):
             if path == "/api/info":
                 config = state.get_config()
                 return self._json({
-                    "version": CONFIG_VERSION,
+                    "version": APP_VERSION,
                     "ip": config.get("esp32_ip", ""),
                     "udp_port": config.get("udp_port", 4210),
                     "serial_port": config.get("serial_port", "auto"),
