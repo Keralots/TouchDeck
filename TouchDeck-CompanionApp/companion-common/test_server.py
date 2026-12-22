@@ -140,6 +140,12 @@ class CompanionServerModel(unittest.TestCase):
         second = {m["wmi_identifier"]: m["id"] for m in self.state.get_config()["metrics"]}
         self.assertEqual(first, second)
 
+    def test_oversized_selection_still_finds_an_id_for_a_new_sensor(self):
+        ids = {"s%d" % n: n for n in range(1, 33)}
+        self.state.set_config(dict(self.state.get_config(), metric_ids=dict(ids)))
+        server.apply_select(self.core, self.state, ["cpu"] + list(ids))
+        self.assertEqual(["cpu"], [m["wmi_identifier"] for m in self.state.get_config()["metrics"]])
+
     def test_panel_changes_retarget_the_audio_stream(self):
         with mock.patch.object(server.audio_spectrum, "ensure") as ensure:
             server.apply_panel(self.core, self.state, "add", "panel.local")

@@ -176,7 +176,7 @@ def normalize_config(config):
             metric_id = None
         if metric_id is None:
             mapped = _valid_metric_id(old_map.get(key))
-            metric_id = mapped if mapped not in used else None
+            metric_id = mapped if mapped not in used | selected_ids else None
         if metric_id is None:
             try:
                 metric_id = _next_metric_id(used | known_ids)

@@ -66,6 +66,13 @@ class ConfigMigration(unittest.TestCase):
         self.assertEqual([3, 1], [m["id"] for m in config["metrics"]])
         self.assertEqual({"ram": 3, "cpu": 1, "gpu": 2}, config["metric_ids"])
 
+    def test_remembered_id_does_not_take_a_selected_one(self):
+        for order in (["ram", "cpu"], ["cpu", "ram"]):
+            ids = {"ram": 40, "cpu": 1}
+            config = normalize_config({"metrics": [metric(k, ids[k]) for k in order],
+                                       "metric_ids": {"ram": 1, "cpu": 1}})
+            self.assertEqual({"cpu": 1, "ram": 2}, {m["wmi_identifier"]: m["id"] for m in config["metrics"]})
+
     def test_full_id_map_reuses_a_deselected_sensor(self):
         ids = {"s%d" % n: n for n in range(1, MAX_METRIC_ID + 1)}
         config = normalize_config({"metrics": [metric("s1", 1)], "metric_ids": ids})
