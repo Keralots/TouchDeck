@@ -1289,7 +1289,7 @@
     }
   }
 
-  /* Sending the frame stops the deck for a second or two, so only on request. */
+  /* Up to 1.8 MB over WiFi, so only on request. */
   async function refreshPreview() {
     if (previewBusy) return;
     previewBusy = true;

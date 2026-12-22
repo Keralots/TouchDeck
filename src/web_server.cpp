@@ -52,6 +52,8 @@
 #include <string.h>
 #include <time.h>
 #include <algorithm>
+#include <atomic>
+#include <vector>
 
 static PooledWebServer server(80);
 
@@ -2324,8 +2326,74 @@ static void handleApiStatus() {
 
 // ---------------------------------------------------------------------------
 //  Live frame (GET /screen_live.bmp)
-//  Streams the latest LVGL frame with the encoder popups sampled at capture time.
+//  Copies the latest LVGL frame with the encoder popups sampled at capture time;
+//  a core 0 task sends it, so the deck keeps drawing during the transfer.
 // ---------------------------------------------------------------------------
+struct Screenshot {
+  static constexpr int STRIP_ROWS = 40;  // small blocks survive PSRAM fragmentation
+  static constexpr int SEND_ROWS = 8;    // one row per write costs a round trip each
+  WiFiClient client;
+  std::vector<uint16_t*> strips;
+  int w = 0, h = 0;
+
+  uint16_t* row(int y) const { return strips[y / STRIP_ROWS] + (size_t)(y % STRIP_ROWS) * w; }
+  void release() {
+    for (uint16_t* strip : strips) heap_caps_free(strip);
+    strips.clear();
+    client = WiFiClient();
+  }
+};
+static Screenshot shot;                     // the task owns it while shotBusy
+static std::atomic<bool> shotBusy{false};
+static TaskHandle_t shotTask = nullptr;
+
+static bool sendShot(uint8_t* out) {
+  const int w = shot.w;
+  uint8_t* p = out;
+  for (int y = shot.h - 1; y >= 0; y--) {
+    const uint16_t* src = shot.row(y);
+    for (int x = 0; x < w; x++) {
+      const uint16_t c = src[x];
+      *p++ = (uint8_t)(((c & 0x1F) * 255) / 31);
+      *p++ = (uint8_t)((((c >> 5) & 0x3F) * 255) / 63);
+      *p++ = (uint8_t)((((c >> 11) & 0x1F) * 255) / 31);
+    }
+    if (y % Screenshot::SEND_ROWS) continue;
+    if (!writeClientAll(shot.client, out, p - out)) return false;
+    p = out;
+  }
+  return true;
+}
+
+static void screenshotTask(void*) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    uint8_t* out = (uint8_t*)heap_caps_malloc((size_t)shot.w * 3 * Screenshot::SEND_ROWS, MALLOC_CAP_SPIRAM);
+    if (!out || !sendShot(out)) shot.client.stop();
+    heap_caps_free(out);
+    shot.release();
+    shotBusy = false;
+  }
+}
+
+static bool captureShot(const uint16_t* fb) {
+  shot.w = deck::logicalW();
+  shot.h = deck::logicalH();
+  const size_t rowBytes = (size_t)shot.w * sizeof(uint16_t);
+  deck::PanelOverlayCapture capture;
+  const bool overlay = deck::panelOverlayCapture(capture);
+  for (int y = 0; y < shot.h; y += Screenshot::STRIP_ROWS) {
+    const int rows = min(Screenshot::STRIP_ROWS, shot.h - y);
+    uint16_t* strip = (uint16_t*)heap_caps_malloc(rowBytes * rows, MALLOC_CAP_SPIRAM);
+    if (!strip) return false;
+    shot.strips.push_back(strip);
+    memcpy(strip, fb + (size_t)y * shot.w, rowBytes * rows);
+    for (int i = 0; overlay && i < rows; i++)
+      deck::panelOverlayCaptureRow(capture, strip + (size_t)i * shot.w, y + i, shot.w);
+  }
+  return true;
+}
+
 static void handleLiveScreenshot() {
   String name, code;
   if (pcPairPending(name, code) && code.length()) {  // the code must stay on the glass
@@ -2337,55 +2405,47 @@ static void handleLiveScreenshot() {
     server.send(503, "text/plain", "No frame yet");
     return;
   }
-  const int w = deck::logicalW();
-  const int h = deck::logicalH();
-  const uint32_t rowBytes = (uint32_t)w * 3;
-  const uint32_t imgBytes = rowBytes * (uint32_t)h;
-  const uint32_t fileBytes = 54 + imgBytes;
-  deck::PanelOverlayCapture capture;
-  const bool overlay = deck::panelOverlayCapture(capture);
-  const size_t scratchBytes = overlay ? (size_t)w * sizeof(uint16_t) : 0;
-  uint8_t* pixels = (uint8_t*)malloc(rowBytes + scratchBytes);
-  if (!pixels) {
-    server.send(503, "text/plain", "Not enough RAM for row buffer");
+  // The last picture's reader can be back before the task has cleaned up.
+  for (int i = 0; shotBusy && i < 20; i++) delay(1);
+  if (shotBusy) {
+    server.send(503, "text/plain", "Another screenshot is being sent");
     return;
   }
-  uint8_t* row = pixels + scratchBytes;
+  if (!shotTask && xTaskCreatePinnedToCoreWithCaps(screenshotTask, "web_shot", 4096, nullptr, 1, &shotTask, 0,
+                                                   MALLOC_CAP_SPIRAM) != pdPASS) {
+    shotTask = nullptr;
+    server.send(503, "text/plain", "Not enough RAM for a screenshot");
+    return;
+  }
+  if (!captureShot(fb)) {
+    shot.release();
+    server.send(503, "text/plain", "Not enough RAM for a screenshot");
+    return;
+  }
+  const uint32_t imgBytes = (uint32_t)shot.w * 3 * (uint32_t)shot.h;
+  const uint32_t fileBytes = 54 + imgBytes;
   uint8_t hdr[54] = {0};
   hdr[0] = 'B'; hdr[1] = 'M';
   hdr[2] = fileBytes & 0xFF; hdr[3] = (fileBytes >> 8) & 0xFF;
   hdr[4] = (fileBytes >> 16) & 0xFF; hdr[5] = (fileBytes >> 24) & 0xFF;
   hdr[10] = 54;
   hdr[14] = 40;
-  hdr[18] = w & 0xFF; hdr[19] = (w >> 8) & 0xFF;
-  hdr[22] = h & 0xFF; hdr[23] = (h >> 8) & 0xFF;
+  hdr[18] = shot.w & 0xFF; hdr[19] = (shot.w >> 8) & 0xFF;
+  hdr[22] = shot.h & 0xFF; hdr[23] = (shot.h >> 8) & 0xFF;
   hdr[26] = 1;
   hdr[28] = 24;
   hdr[34] = imgBytes & 0xFF; hdr[35] = (imgBytes >> 8) & 0xFF;
   hdr[36] = (imgBytes >> 16) & 0xFF; hdr[37] = (imgBytes >> 24) & 0xFF;
   server.setContentLength(fileBytes);
   server.send(200, "image/bmp", "");
-  WiFiClient client = server.client();
-  bool ok = writeClientAll(client, hdr, sizeof(hdr));
-  for (int y = h - 1; y >= 0 && ok; y--) {
-    const uint16_t* src = fb + (size_t)y * w;
-    if (overlay) {
-      uint16_t* scratch = (uint16_t*)pixels;
-      memcpy(scratch, src, scratchBytes);
-      deck::panelOverlayCaptureRow(capture, scratch, y, w);
-      src = scratch;
-    }
-    for (int x = 0; x < w; x++) {
-      const uint16_t c = src[x];
-      row[x * 3 + 0] = (uint8_t)(((c & 0x1F) * 255) / 31);
-      row[x * 3 + 1] = (uint8_t)((((c >> 5) & 0x3F) * 255) / 63);
-      row[x * 3 + 2] = (uint8_t)((((c >> 11) & 0x1F) * 255) / 31);
-    }
-    ok = writeClientAll(client, row, rowBytes);
-    esp_task_wdt_reset();
+  shot.client = server.client();
+  if (!writeClientAll(shot.client, hdr, sizeof(hdr))) {
+    shot.client.stop();
+    shot.release();
+    return;
   }
-  if (!ok) client.stop();
-  free(pixels);
+  shotBusy = true;
+  xTaskNotifyGive(shotTask);
 }
 
 // POST /api/deck/swipe?dir=1|-1[&axis=v] - bench hook, one full page slide.
