@@ -1765,7 +1765,6 @@ namespace deckui {
 bool s_animDue = false, s_animPainted = false, s_animFastDue = false;
 uint32_t s_animMs = 0;
 int64_t s_animAtUs = 0, s_animFastAtUs = 0;
-static bool s_animClocked = false;     // the panel times animClockTick
 static int64_t s_animDrawnUs = 0;      // last frame drawn for the animation clock
 constexpr int64_t ANIM_DRIVE_US = 60000;  // longer than two 30 fps steps apart
 
@@ -1776,7 +1775,6 @@ void animClockTick() {
   s_animDue = s_animFastDue = false;
   int64_t period = 0;
   const int64_t at = panelAnimTargetUs(esp_timer_get_time(), &period);
-  s_animClocked = at != 0;
   if (!at) {
     // Steps on a fixed grid, so loop jitter does not stretch the frame period.
     static uint32_t grid = 0;
@@ -1954,7 +1952,7 @@ void deckTick() {
   if (!systemScreen) {
     const int64_t now = esp_timer_get_time();
     if (s_animPainted) s_animDrawnUs = now;
-    drive = s_animClocked && s_animDrawnUs && now - s_animDrawnUs < ANIM_DRIVE_US;
+    drive = s_animDrawnUs && now - s_animDrawnUs < ANIM_DRIVE_US;
   }
   // Between 30 fps steps only when LVGL has something to move or draw (an invalid area
   // resumes its refresh timer).
