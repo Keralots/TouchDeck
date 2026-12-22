@@ -31,6 +31,7 @@ except Exception:
     WEBVIEW_AVAILABLE = False
 
 _window = None
+_window_shown = False
 _quitting = False
 _stop = threading.Event()
 _httpd = None
@@ -43,10 +44,12 @@ _serial_link = None
 # GUI chokepoint - the only place window methods are called
 # ---------------------------------------------------------------------------
 def gui_show():
+    global _window_shown
     if _window is None:
         return
     try:
         _window.show()
+        _window_shown = True
         try:
             _window.restore()  # un-minimize if needed
         except Exception:
@@ -56,10 +59,12 @@ def gui_show():
 
 
 def gui_hide():
+    global _window_shown
     if _window is None:
         return
     try:
         _window.hide()
+        _window_shown = False
     except Exception as e:
         print("window hide failed: %s" % e)
 
@@ -94,6 +99,10 @@ _FILE_TYPES = ('JSON files (*.json)', 'All files (*.*)')
 
 
 class _JsApi:
+    def window_shown(self):
+        # WebView2 keeps document.hidden false for a window hidden to the tray.
+        return _window_shown
+
     def save_text(self, text, name):
         try:
             res = _window.create_file_dialog(
@@ -375,7 +384,7 @@ def _tray_ready(icon, notify_startup):
 # Entry point (called from core.main on the primary launch)
 # ---------------------------------------------------------------------------
 def run(core, start_hidden=False, notify_startup=False):
-    global _core, _state, _httpd, _window, _serial_link
+    global _core, _state, _httpd, _window, _window_shown, _serial_link
     _core = core
 
     loaded = core.load_config() or dict(core.DEFAULT_CONFIG)
@@ -416,6 +425,7 @@ def run(core, start_hidden=False, notify_startup=False):
         return
 
     tray_icon = _make_tray()
+    _window_shown = not start_hidden
     _window = webview.create_window(
         "TouchDeck Companion", url,
         width=1180, height=820, min_size=(900, 600), hidden=start_hidden,
