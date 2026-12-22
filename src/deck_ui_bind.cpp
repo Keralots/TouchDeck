@@ -598,8 +598,8 @@ void applyHaToTile(TileRt& r, bool force) {
   if (d.http.enabled || !d.entity.length()) return;
   HaEntity e;
   if (!haGetEntity(d.entity, e)) return;
+  attentionState(r, e);  // also when a lost link cleared only the time
   if (!force && e.version == r.haVersion) return;
-  attentionState(r, e);
   if (d.type == TILE_MEDIA) {
     r.haVersion = e.version;
     applyMedia(r);
@@ -1014,6 +1014,7 @@ void applyHttpToTile(TileRt& r) {
   if (r.detail) lv_label_set_text(r.detail, httpTemplate(d, d.detail).c_str());
   lv_obj_set_style_opa(r.obj, !found || value.offline ? LV_OPA_50 : LV_OPA_COVER, 0);
   sensorThreshold(r, numeric, value.number);
+  if (numeric) animValue(r, value.number);
   if (found && r.viz && r.pts) plotHistory(r.viz, r.pts, value.history, HTTP_HISTORY_POINTS);
   fitValue(r);
   markPageStale(r.page);

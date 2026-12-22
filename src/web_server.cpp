@@ -46,6 +46,7 @@
 #include <ArduinoJson.h>
 #include <Update.h>
 #include <esp_task_wdt.h>
+#include <lwip/sockets.h>
 #include <esp_heap_caps.h>
 #include "esp_ota_ops.h"
 #include <WiFi.h>
@@ -53,7 +54,6 @@
 #include <time.h>
 #include <algorithm>
 #include <atomic>
-#include <vector>
 
 static PooledWebServer server(80);
 
@@ -2332,14 +2332,20 @@ static void handleApiStatus() {
 struct Screenshot {
   static constexpr int STRIP_ROWS = 40;  // small blocks survive PSRAM fragmentation
   static constexpr int SEND_ROWS = 8;    // one row per write costs a round trip each
+  static constexpr int MAX_STRIPS = 32;  // 1280 rows, more than any panel has
   WiFiClient client;
-  std::vector<uint16_t*> strips;
+  uint16_t* strips[MAX_STRIPS] = {};
+  uint8_t* out = nullptr;  // SEND_ROWS rows as BMP bytes
   int w = 0, h = 0;
 
   uint16_t* row(int y) const { return strips[y / STRIP_ROWS] + (size_t)(y % STRIP_ROWS) * w; }
   void release() {
-    for (uint16_t* strip : strips) heap_caps_free(strip);
-    strips.clear();
+    for (uint16_t*& strip : strips) {
+      heap_caps_free(strip);
+      strip = nullptr;
+    }
+    heap_caps_free(out);
+    out = nullptr;
     client = WiFiClient();
   }
 };
@@ -2347,8 +2353,32 @@ static Screenshot shot;                     // the task owns it while shotBusy
 static std::atomic<bool> shotBusy{false};
 static TaskHandle_t shotTask = nullptr;
 
-static bool sendShot(uint8_t* out) {
+// client.write() waits up to 10 s inside one call; a reader that stopped must not hold
+// the only screenshot slot that long.
+static bool shotWrite(const uint8_t* data, size_t len, uint32_t startMs) {
+  constexpr uint32_t STALL_MS = 4000, TOTAL_MS = 30000;
+  uint32_t progressMs = millis();
+  while (len) {
+    const int sent = lwip_send(shot.client.fd(), data, len, MSG_DONTWAIT);
+    const uint32_t now = millis();
+    if (sent > 0) {
+      data += sent;
+      len -= sent;
+      progressMs = now;
+    } else if (sent == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != ENOMEM)) {
+      return false;
+    } else {
+      delay(2);
+    }
+    if (now - progressMs > STALL_MS || now - startMs > TOTAL_MS) return false;
+  }
+  return true;
+}
+
+static bool sendShot() {
+  const uint32_t startMs = millis();
   const int w = shot.w;
+  uint8_t* const out = shot.out;
   uint8_t* p = out;
   for (int y = shot.h - 1; y >= 0; y--) {
     const uint16_t* src = shot.row(y);
@@ -2359,7 +2389,7 @@ static bool sendShot(uint8_t* out) {
       *p++ = (uint8_t)((((c >> 11) & 0x1F) * 255) / 31);
     }
     if (y % Screenshot::SEND_ROWS) continue;
-    if (!writeClientAll(shot.client, out, p - out)) return false;
+    if (!shotWrite(out, p - out, startMs)) return false;
     p = out;
   }
   return true;
@@ -2368,9 +2398,7 @@ static bool sendShot(uint8_t* out) {
 static void screenshotTask(void*) {
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    uint8_t* out = (uint8_t*)heap_caps_malloc((size_t)shot.w * 3 * Screenshot::SEND_ROWS, MALLOC_CAP_SPIRAM);
-    if (!out || !sendShot(out)) shot.client.stop();
-    heap_caps_free(out);
+    if (!sendShot()) shot.client.stop();
     shot.release();
     shotBusy = false;
   }
@@ -2379,6 +2407,9 @@ static void screenshotTask(void*) {
 static bool captureShot(const uint16_t* fb) {
   shot.w = deck::logicalW();
   shot.h = deck::logicalH();
+  if (shot.h > Screenshot::MAX_STRIPS * Screenshot::STRIP_ROWS) return false;
+  shot.out = (uint8_t*)heap_caps_malloc((size_t)shot.w * 3 * Screenshot::SEND_ROWS, MALLOC_CAP_SPIRAM);
+  if (!shot.out) return false;
   const size_t rowBytes = (size_t)shot.w * sizeof(uint16_t);
   deck::PanelOverlayCapture capture;
   const bool overlay = deck::panelOverlayCapture(capture);
@@ -2386,7 +2417,7 @@ static bool captureShot(const uint16_t* fb) {
     const int rows = min(Screenshot::STRIP_ROWS, shot.h - y);
     uint16_t* strip = (uint16_t*)heap_caps_malloc(rowBytes * rows, MALLOC_CAP_SPIRAM);
     if (!strip) return false;
-    shot.strips.push_back(strip);
+    shot.strips[y / Screenshot::STRIP_ROWS] = strip;
     memcpy(strip, fb + (size_t)y * shot.w, rowBytes * rows);
     for (int i = 0; overlay && i < rows; i++)
       deck::panelOverlayCaptureRow(capture, strip + (size_t)i * shot.w, y + i, shot.w);

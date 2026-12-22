@@ -239,8 +239,10 @@ void setLink(HaLink l, const String& err = String()) {
   historyLive(time(nullptr));
   s_link = l;
   if (connected) for (History* h : s_history) { h->due = 0; h->request++; }
-  if (l != HA_CONNECTED)
+  if (l != HA_CONNECTED) {
     for (History* h : s_history) h->data.live = h->tail.live = NAN;
+    for (Entry& en : s_store) en.e.changedAt = 0;  // how long a state holds is unknown until HA is back
+  }
   if (err.length()) s_error = err;
   if (l == HA_CONNECTED) s_error = "";
 }

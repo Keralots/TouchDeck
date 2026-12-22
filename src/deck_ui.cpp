@@ -2045,7 +2045,9 @@ void deckToast(const char* text) {
 }
 
 void deckRefreshNow() {
-  if (s_disp && !compOwnsScreen()) lv_timer_handler();
+  if (!s_disp || compOwnsScreen()) return;
+  lv_timer_handler();
+  lv_refr_now(s_disp);  // the refresh timer may not be due
 }
 
 void deckApplyRotation(uint8_t rotation) {

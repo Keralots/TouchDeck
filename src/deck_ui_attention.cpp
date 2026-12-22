@@ -12,12 +12,18 @@ namespace deckui {
 constexpr uint32_t ATTN_PERIOD_MS = 4000, ATTN_GLOW_MS = 1800;
 constexpr int ATTN_LINE = 2, ATTN_LINES = 3;  // px per line; each line inwards is fainter
 
+static void invalidateEdge(lv_obj_t* o);
+
 void attentionState(TileRt& r, const HaEntity& e) {
   const AttentionDef& a = r.def->attention;
   const bool lost = e.state == "unavailable" || e.state == "unknown";
   const bool held = a.state.length() && e.known && e.changedAt &&
                     (a.negate ? !lost && e.state != a.state : e.state == a.state);
   r.attnAt = held ? e.changedAt + a.minutes * 60 : 0;
+  if (held || !r.attnOpa) return;
+  r.attnOpa = 0;  // now: a page picture may be taken before the next tick
+  invalidateEdge(r.obj);
+  markPageStale(r.page);
 }
 
 // Amber, or red on a tile that is itself about that colour.

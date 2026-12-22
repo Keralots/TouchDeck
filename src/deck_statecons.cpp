@@ -528,7 +528,7 @@ inline uint32_t bilinear(const Mask& m, int32_t u, int32_t v) {
 // Narrows [t0, t1] to the steps t where lo < s + ds * t < hi.
 void span(float s, float ds, float lo, float hi, float& t0, float& t1) {
   if (fabsf(ds) < 1e-7f) {
-    if (s <= lo || s >= hi) t1 = t0 - 1;
+    if (s <= lo || s >= hi) t1 = -1;  // t0 is never below 0
     return;
   }
   float a = (lo - s) / ds, b = (hi - s) / ds;
