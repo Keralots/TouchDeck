@@ -1,21 +1,21 @@
-// Statecons icons on tiles: a tile with "anim" shows a composited image in its
+// Tweenicons icons on tiles: a tile with "anim" shows a composited image in its
 // chip instead of the MDI glyph, and plays the state change on the anim clock.
 #include "deck_ui_int.h"
-#include "deck_statecons.h"
+#include "deck_tweenicons.h"
 #include <esp_heap_caps.h>
 
 namespace deckui {
 
 using namespace deck;
 
-constexpr uint32_t ANIM_OFF_RGB = 0x97A4B8;  // the Statecons "off" grey
+constexpr uint32_t ANIM_OFF_RGB = 0x97A4B8;  // the Tweenicons "off" grey
 constexpr uint32_t ANIM_PULSE_HOLD_MS = 700;  // a button's icon stays in its active pose this long
 constexpr uint32_t ANIM_VALUE_MS = 30000;     // a reading animates its icon at most this often
 constexpr float ANIM_VALUE_STEP = 0.095f;     // and only for a change of 0.1 or more
 constexpr uint32_t ANIM_QUIET_MS = 1500;     // states applied this soon after a build do not animate
 
 struct AnimRt {
-  SconsPlayer* player;
+  TweenPlayer* player;
   lv_obj_t* img;
   lv_image_dsc_t dsc;
   uint8_t* buf;
@@ -34,7 +34,7 @@ struct AnimRt {
   uint32_t valueMs;     // when one last played, 0 = never
 };
 
-// The tile's own mode, else the deck's, else the board's (Statecons SPEC 4.1).
+// The tile's own mode, else the deck's, else the board's (Tweenicons SPEC 4.1).
 static IconMotion motionOf(const TileDef& d) {
   if (d.motion != MOTION_DEFAULT) return d.motion;
   return s_cfg.motion != MOTION_DEFAULT ? s_cfg.motion : ICON_MOTION_BOARD;
@@ -42,13 +42,13 @@ static IconMotion motionOf(const TileDef& d) {
 
 // Something to draw: a transition, or a loop where loops may run.
 static bool moving(const AnimRt* a) {
-  return sconsPlaying(a->player) || (a->motion == MOTION_CONTINUOUS && sconsMoving(a->player));
+  return tweenPlaying(a->player) || (a->motion == MOTION_CONTINUOUS && tweenMoving(a->player));
 }
 
 static uint32_t rgbOf(lv_color_t c) { return lv_color_to_u32(c) & 0xFFFFFF; }
 
 static void paintAll(AnimRt* a) {
-  sconsRender(a->player, a->buf, a->px, a->offRgb, a->onRgb);
+  tweenRender(a->player, a->buf, a->px, a->offRgb, a->onRgb);
   lv_image_cache_drop(&a->dsc);
   lv_obj_invalidate(a->img);
 }
@@ -78,7 +78,7 @@ static bool paint(AnimRt* a) {
     paintAll(a);
     return true;
   }
-  sconsRender(a->player, next, a->px, a->offRgb, a->onRgb);
+  tweenRender(a->player, next, a->px, a->offRgb, a->onRgb);
   lv_area_t box;
   if (!takeChanges((uint32_t*)a->buf, (const uint32_t*)next, a->px, box)) return false;
   lv_image_cache_drop(&a->dsc);
@@ -112,10 +112,10 @@ static void pickColors(const TileRt& r, const IconLook& look, uint32_t& off, uin
 }
 
 void animCreate(TileRt& r) {
-  if (!r.def->anim.length() || !r.chip || !sconsHas(r.def->anim)) return;
+  if (!r.def->anim.length() || !r.chip || !tweenHas(r.def->anim)) return;
   AnimRt* a = (AnimRt*)heap_caps_calloc(1, sizeof(AnimRt), MALLOC_CAP_SPIRAM);
   if (!a) return;
-  a->player = sconsCreate(r.def->anim, false);
+  a->player = tweenCreate(r.def->anim, false);
   if (!a->player) {
     heap_caps_free(a);
     return;
@@ -189,19 +189,19 @@ void animColors(TileRt& r, const IconLook& look) {
 // Whether the icon of a tile with an entity shows its active state. control: a wish
 // still on its way counts already.
 bool animHaActive(const TileRt& r, const HaEntity& e, bool control) {
-  const SconsHa& ha = sconsHa(r.anim->player);
+  const TweenHa& ha = tweenHa(r.anim->player);
   const String& entity = r.def->entity;
   const String domain = entityDomain(entity);
   const Wish* w = control ? findWish(entity) : nullptr;
   if (w) {
-    if (w->on.active && domain == "lock") return sconsStateActive(ha, domain, w->on.value ? "locked" : "unlocked", "");
+    if (w->on.active && domain == "lock") return tweenStateActive(ha, domain, w->on.value ? "locked" : "unlocked", "");
     int want = -1;
     if (w->on.active) want = w->on.value != 0;
     else if (w->level.active && levelControlsOn(domain)) want = w->level.value > 0;
     // Turning a thermostat on does not say it heats; its hvac_action will.
-    if (want == 0 || (want == 1 && !sconsReadsAttr(ha, domain))) return want == 1;
+    if (want == 0 || (want == 1 && !tweenReadsAttr(ha, domain))) return want == 1;
   }
-  return e.known && sconsStateActive(ha, domain, e.state, e.hvacAction);
+  return e.known && tweenStateActive(ha, domain, e.state, e.hvacAction);
 }
 
 void animSetActive(TileRt& r, bool active, bool seen) {
@@ -210,9 +210,9 @@ void animSetActive(TileRt& r, bool active, bool seen) {
   a->active = active;
   // A fresh page takes its states without a show; a hidden one has nobody watching.
   const bool animate = seen && a->settled && a->motion != MOTION_OFF && tilesShowing() && inView(r);
-  sconsSetActive(a->player, active, animate);
+  tweenSetActive(a->player, active, animate);
   a->lastMs = 0;
-  if (animate && sconsPlaying(a->player)) return;
+  if (animate && tweenPlaying(a->player)) return;
   paint(a);
   markPageStale(r.page);
 }
@@ -240,7 +240,7 @@ void animValue(TileRt& r, float value) {
 void animFree(AnimRt* a) {
   if (!a) return;
   if (a->buf) lv_image_cache_drop(&a->dsc);
-  sconsFree(a->player);
+  tweenFree(a->player);
   heap_caps_free(a->buf);
   heap_caps_free(a);
 }
@@ -261,7 +261,7 @@ void animTick() {
       }
       // Left while moving: the page's swipe image must show the rest pose.
       if (!a->asleep && moving(a)) {
-        sconsSettle(a->player);
+        tweenSettle(a->player);
         paint(a);
         markPageStale(r.page);
       }
@@ -274,7 +274,7 @@ void animTick() {
       a->lastMs = 0;
       continue;
     }
-    if (a->pulse && !sconsPlaying(a->player)) {
+    if (a->pulse && !tweenPlaying(a->player)) {
       if (!a->pulseEndMs) a->pulseEndMs = (now + ANIM_PULSE_HOLD_MS) | 1;
       if ((int32_t)(now - a->pulseEndMs) >= 0) {
         a->pulse = false;
@@ -286,13 +286,13 @@ void animTick() {
       continue;
     }
     // Loops run for hours: 30 fps costs a third of 60 (measured on the 7B).
-    if (!s_animDue && !sconsPlaying(a->player)) continue;
+    if (!s_animDue && !tweenPlaying(a->player)) continue;
     const uint32_t dt = a->lastMs ? LV_MIN(now - a->lastMs, (uint32_t)100) : 0;
     a->lastMs = now;
-    const bool playing = sconsPlaying(a->player);
-    if (!sconsAdvance(a->player, dt)) continue;
+    const bool playing = tweenPlaying(a->player);
+    if (!tweenAdvance(a->player, dt)) continue;
     painted |= paint(a);
-    if (playing && !sconsPlaying(a->player)) markPageStale(r.page);
+    if (playing && !tweenPlaying(a->player)) markPageStale(r.page);
   }
   if (!painted) return;
   s_sparkPaintMs = millis();

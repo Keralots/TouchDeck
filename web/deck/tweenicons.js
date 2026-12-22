@@ -1,18 +1,33 @@
-// Animated icons (Statecons): the pack's status and upload, its pictures and the picker.
-// Pack layout: "SCPK", u32 header length, header JSON, A8 masks (tools/pack.js in Statecons).
+// Animated icons (Tweenicons): the pack's status and upload, its pictures and the picker.
+// Pack layout: "TWPK", u32 header length, header JSON, a deflated block per icon (Tweenicons SPEC.md).
 let scPack = null;
 const scPics = new Map(); // "id|state|off|on" -> data URL
-function scParse(buf) {
-  const d = new DataView(buf);
-  if (d.getUint32(0) !== 0x5343504b) throw new Error("not a Statecons pack");
-  const n = d.getUint32(4, true),
-    head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
-  return { icons: Object.assign(Object.create(null), head.icons), levels: head.levels, masks: new Uint8Array(buf, 8 + n) };
+async function scUnpack(bytes) {
+  const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")),
+    b = await new Response(s).arrayBuffer(),
+    n = new DataView(b).getUint32(0, true);
+  return { ...JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), masks: new Uint8Array(b, 4 + n) };
 }
-async function loadScons(v) {
-  const r = await fetch("/statecons.pack?v=" + v);
+async function scParse(buf) {
+  if (!window.DecompressionStream) throw new Error("this browser is too old for animated icons");
+  const d = new DataView(buf);
+  if (d.getUint32(0) !== 0x5457504b) throw new Error("not a Tweenicons pack");
+  const n = d.getUint32(4, true),
+    head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))),
+    icons = Object.create(null);
+  await Promise.all(
+    Object.keys(head.icons).map(async (id) => {
+      const e = head.icons[id];
+      icons[id] = null; // keeps the pack's order
+      icons[id] = await scUnpack(new Uint8Array(buf, 8 + n + e.at, e.size));
+    }),
+  );
+  return { icons, levels: head.levels };
+}
+async function loadTween(v) {
+  const r = await fetch("/tweenicons.pack?v=" + v);
   if (!r.ok) throw new Error("HTTP " + r.status);
-  scPack = scParse(await r.arrayBuffer());
+  scPack = await scParse(await r.arrayBuffer());
   scPics.clear();
   lateRender();
 }
@@ -32,7 +47,7 @@ function scPic(id, state, off, on) {
   const key = [id, state, off, on].join("|");
   if (scPics.has(key)) return scPics.get(key);
   const PX = 64,
-    lv = scPack.levels.length - 1,
+    lv = Math.max(0, scPack.levels.findIndex((l) => l >= PX)),
     k = scPack.levels[lv] / 24,
     cv = document.createElement("canvas"),
     done = {};
@@ -60,7 +75,7 @@ function scPic(id, state, off, on) {
     g.width = w;
     g.height = h;
     const px = new ImageData(w, h);
-    for (let i = 0; i < w * h; i++) px.data.set([...rgb, scPack.masks[o + i]], i * 4);
+    for (let i = 0; i < w * h; i++) px.data.set([...rgb, ic.masks[o + i]], i * 4);
     g.getContext("2d").putImageData(px, 0, 0);
     c.save();
     c.setTransform(p.wipe ? unit.multiply(m) : unit);
@@ -131,7 +146,8 @@ function renderMotion() {
       renderPage();
     };
 }
-function renderScons() {
+let scSeen = null;
+function renderTween() {
   const t = pages()[cur].tiles[icFor],
     q = $("dkIcQ").value.trim().toLowerCase(),
     ids = Object.keys(scPack.icons).filter((id) => (id + " " + scTitle(id)).toLowerCase().includes(q)),
@@ -152,17 +168,27 @@ function renderScons() {
           esc(id) +
           '" title="' +
           esc(scPack.icons[id].motion.states.join(" / ")) +
-          '"><span>' +
-          scImg(id, 0, on, t.iconColor) +
-          scImg(id, 1, on, t.iconColor) +
-          "</span><small>" +
+          '"><span></span><small>' +
           esc(scTitle(id)) +
           "</small></button>",
       )
       .join("") || '<p class="dk-empty">Nothing matches.</p>';
+  /* Hundreds of icons: each is drawn when it scrolls into view. */
+  if (scSeen) scSeen.disconnect();
+  scSeen = new IntersectionObserver((es) =>
+    es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      scSeen.unobserve(e.target);
+      const id = e.target.dataset.n;
+      e.target.firstChild.innerHTML = scImg(id, 0, on, t.iconColor) + scImg(id, 1, on, t.iconColor);
+    }),
+  );
   $("dkIcGrid")
     .querySelectorAll("[data-n]")
-    .forEach((b) => (b.onclick = () => setIcon(b.dataset.n)));
+    .forEach((b) => {
+      b.onclick = () => setIcon(b.dataset.n);
+      scSeen.observe(b);
+    });
 }
 function scStatus(s) {
   scBoardMotion = s.motion || scBoardMotion;
@@ -171,9 +197,9 @@ function scStatus(s) {
 }
 async function scRefresh() {
   try {
-    const s = await api("/api/deck/statecons");
+    const s = await api("/api/deck/tweenicons");
     scStatus(s);
-    if (s.loaded) await loadScons(s.version);
+    if (s.loaded) await loadTween(s.version);
   } catch (e) {
     $("dkScState").textContent = "status unavailable: " + e.message;
   }
@@ -188,9 +214,9 @@ $("dkScInput").onchange = async (e) => {
   $("dkScFile").disabled = true;
   try {
     const fd = new FormData();
-    fd.append("pack", f, "statecons.pack");
-    const s = await api("/api/deck/statecons", { method: "POST", body: fd });
-    await loadScons(s.version);
+    fd.append("pack", f, "tweenicons.pack");
+    const s = await api("/api/deck/tweenicons", { method: "POST", body: fd });
+    await loadTween(s.version);
     scStatus(s);
   } catch (err) {
     $("dkScDot").className = "dk-dot err";

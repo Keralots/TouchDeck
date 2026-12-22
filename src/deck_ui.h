@@ -75,9 +75,9 @@ void deckHostnameChanged();
 bool deckInstallIcons(const char* uploaded, String& err);
 // Rebuild the pages without MDI, so its font file can be deleted.
 void deckReleaseIcons();
-// Portal upload: check the Statecons pack at uploaded, keep it and rebuild the pages.
+// Portal upload: check the Tweenicons pack at uploaded, keep it and rebuild the pages.
 // A bad one changes nothing; the uploaded file is gone either way.
-bool deckInstallScons(const char* uploaded, String& err);
+bool deckInstallTween(const char* uploaded, String& err);
 bool deckInstallBrand(const char* font, const char* names, String& err);
 bool deckRemoveBrand(String& err);
 // Printers for the portal: config, whether secrets are stored, live status.

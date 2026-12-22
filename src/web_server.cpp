@@ -32,7 +32,7 @@
 #include "deck_mqtt.h"
 #include "deck_weather.h"
 #include "deck_icons.h"
-#include "deck_statecons.h"
+#include "deck_tweenicons.h"
 #include "deck_art.h"
 #include "deck_wall.h"
 #include "deck_panel.h"
@@ -2722,50 +2722,44 @@ static void handleIconsFinish() {
   handleIconsStatus();
 }
 
-// --- Statecons pack (animated icons on LittleFS) -------------------------------
-static const char* const SCONS_UPLOAD = "/statecons.pack.up";
-static File sconsUpload;
-static String sconsError;
-static bool sconsUploaded = false;  // a whole "pack" part arrived in this request
-static size_t sconsBytes = 0;
+// --- Tweenicons pack (animated icons on LittleFS) -------------------------------
+static const char* const TWEEN_UPLOAD = "/tweenicons.pack.up";
+static File tweenUpload;
+static String tweenError;
+static bool tweenUploaded = false;  // a whole "pack" part arrived in this request
+static size_t tweenBytes = 0;
 
-static void sconsUploadCleanup() {
-  if (sconsUpload) sconsUpload.close();
-  LittleFS.remove(SCONS_UPLOAD);
-  sconsError = "";
-  sconsUploaded = false;
+static void tweenUploadCleanup() {
+  if (tweenUpload) tweenUpload.close();
+  LittleFS.remove(TWEEN_UPLOAD);
+  tweenError = "";
+  tweenUploaded = false;
 }
 
-// GET /api/deck/statecons -> {"loaded", "count", "size", "version", "renders", "renderAvgUs",
-// "renderMaxUs", "motion", "icons": [{"id", "title"}]}. Render numbers count since the last
-// call; motion = the mode of a deck that sets none.
-static void handleSconsStatus() {
+// GET /api/deck/tweenicons -> {"loaded", "count", "unpacked", "size", "version", "renders",
+// "renderAvgUs", "renderMaxUs", "motion"}. Render numbers count since the last call;
+// motion = the mode of a deck that sets none.
+static void handleTweenStatus() {
   JsonDocument doc;
-  doc["loaded"] = deck::sconsCount() > 0;
-  doc["count"] = deck::sconsCount();
-  doc["size"] = deck::sconsFileSize();
-  doc["version"] = String(deck::sconsVersion(), HEX);
+  doc["loaded"] = deck::tweenCount() > 0;
+  doc["count"] = deck::tweenCount();
+  doc["unpacked"] = deck::tweenLoaded();
+  doc["size"] = deck::tweenFileSize();
+  doc["version"] = String(deck::tweenVersion(), HEX);
   uint32_t renders, avgUs, maxUs;
-  deck::sconsStats(renders, avgUs, maxUs);
+  deck::tweenStats(renders, avgUs, maxUs);
   doc["renders"] = renders;
   doc["renderAvgUs"] = avgUs;
   doc["renderMaxUs"] = maxUs;
   doc["motion"] = deck::ICON_MOTION_BOARD == deck::MOTION_ONCE ? "once" : "continuous";
-  JsonArray icons = doc["icons"].to<JsonArray>();
-  String id, title;
-  for (size_t i = 0; deck::sconsInfo(i, id, title); i++) {
-    JsonObject o = icons.add<JsonObject>();
-    o["id"] = id;
-    o["title"] = title;
-  }
   sendJson(doc);
 }
 
-// GET /statecons.pack - the pack in use, for the portal's pictures; ?v=<version> as for the font.
-static void handleSconsPack() {
-  File f = deck::sconsCount() ? LittleFS.open(deck::sconsPath(), "r") : File();
+// GET /tweenicons.pack - the pack in use, for the portal's pictures; ?v=<version> as for the font.
+static void handleTweenPack() {
+  File f = deck::tweenCount() ? LittleFS.open(deck::tweenPath(), "r") : File();
   if (!f) {
-    server.send(404, "text/plain", "No Statecons pack");
+    server.send(404, "text/plain", "No Tweenicons pack");
     return;
   }
   server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
@@ -2773,54 +2767,54 @@ static void handleSconsPack() {
   f.close();
 }
 
-// POST /api/deck/statecons (multipart "pack") - store, then load on finish.
-static void handleSconsUpload() {
+// POST /api/deck/tweenicons (multipart "pack") - store, then load on finish.
+static void handleTweenUpload() {
   if (!multipartRequest()) return;
   HTTPUpload& up = server.upload();
   if (up.status == UPLOAD_FILE_START) {
-    if (sconsUploaded || up.name != "pack") {
-      sconsError = "expected one file named pack";
+    if (tweenUploaded || up.name != "pack") {
+      tweenError = "expected one file named pack";
       return;
     }
-    sconsError = "";
-    sconsBytes = 0;
+    tweenError = "";
+    tweenBytes = 0;
     if (!deck::deckFsReady()) {
-      sconsError = "file system not available";
+      tweenError = "file system not available";
       return;
     }
-    LittleFS.remove(SCONS_UPLOAD);
-    sconsUpload = LittleFS.open(SCONS_UPLOAD, "w");
-    if (!sconsUpload) sconsError = "cannot create the file";
+    LittleFS.remove(TWEEN_UPLOAD);
+    tweenUpload = LittleFS.open(TWEEN_UPLOAD, "w");
+    if (!tweenUpload) tweenError = "cannot create the file";
   } else if (up.status == UPLOAD_FILE_WRITE) {
     esp_task_wdt_reset();
-    if (!sconsUpload) return;
-    sconsBytes += up.currentSize;
-    if (sconsBytes > deck::SCONS_MAX_BYTES) sconsError = "pack too large (max 2 MB)";
-    else if (sconsUpload.write(up.buf, up.currentSize) != up.currentSize) sconsError = "flash full";
-    if (sconsError.length()) sconsUpload.close();
+    if (!tweenUpload) return;
+    tweenBytes += up.currentSize;
+    if (tweenBytes > deck::TWEEN_MAX_BYTES) tweenError = "pack too large (max 2 MB)";
+    else if (tweenUpload.write(up.buf, up.currentSize) != up.currentSize) tweenError = "flash full";
+    if (tweenError.length()) tweenUpload.close();
   } else if (up.status == UPLOAD_FILE_END) {
-    if (sconsUpload) {
-      sconsUpload.close();
-      sconsUploaded = true;
+    if (tweenUpload) {
+      tweenUpload.close();
+      tweenUploaded = true;
     }
   } else if (up.status == UPLOAD_FILE_ABORTED) {
     // The finish handler does not run for an aborted request.
-    sconsUploadCleanup();
+    tweenUploadCleanup();
   }
 }
 
-static void handleSconsFinish() {
-  String err = sconsError;
-  if (!err.length() && !sconsUploaded) err = "expected a file named pack";
-  sconsError = "";
-  sconsUploaded = false;
-  if (err.length()) LittleFS.remove(SCONS_UPLOAD);
-  else deckInstallScons(SCONS_UPLOAD, err);
+static void handleTweenFinish() {
+  String err = tweenError;
+  if (!err.length() && !tweenUploaded) err = "expected a file named pack";
+  tweenError = "";
+  tweenUploaded = false;
+  if (err.length()) LittleFS.remove(TWEEN_UPLOAD);
+  else deckInstallTween(TWEEN_UPLOAD, err);
   if (err.length()) {
     sendJsonMessage(400, false, err.c_str());
     return;
   }
-  handleSconsStatus();
+  handleTweenStatus();
 }
 
 // --- Brand icons (CFF font and sorted names on microSD) -------------------------
@@ -3868,10 +3862,10 @@ void initWebServer() {
   server.on("/api/deck/frame", HTTP_POST, handleFramePost);
   server.on("/api/deck/prefs", HTTP_POST, handleDeckPrefs);
   server.on("/api/deck/icons", HTTP_POST, handleIconsFinish, portalAuthUpload(handleIconsUpload));
-  server.on("/api/deck/statecons", HTTP_GET, handleSconsStatus);
-  server.on("/api/deck/statecons", HTTP_POST, handleSconsFinish, portalAuthUpload(handleSconsUpload));
+  server.on("/api/deck/tweenicons", HTTP_GET, handleTweenStatus);
+  server.on("/api/deck/tweenicons", HTTP_POST, handleTweenFinish, portalAuthUpload(handleTweenUpload));
   server.on("/mdi.ttf", HTTP_GET, handleIconsFont);
-  server.on("/statecons.pack", HTTP_GET, handleSconsPack);
+  server.on("/tweenicons.pack", HTTP_GET, handleTweenPack);
   server.on("/api/deck", HTTP_GET, handleDeckGet);
   server.on("/api/deck", HTTP_POST, handleDeckPost);
   server.on("/api/ha/status", HTTP_GET, handleHaStatus);
@@ -3904,7 +3898,7 @@ void handleWebServer() {
     wallError = "";
   }
   if (brandParts) brandUploadCleanup();
-  if (sconsUploaded || sconsUpload) sconsUploadCleanup();
+  if (tweenUploaded || tweenUpload) tweenUploadCleanup();
   // A failed update shows its error for a moment, then the previous screen.
   if (otaFailedAt && millis() - otaFailedAt > 4000) {
     otaFailedAt = 0;

@@ -665,7 +665,7 @@ function renderIcons() {
   $("dkIcTabs")
     .querySelectorAll("[data-ict]")
     .forEach((b) => b.classList.toggle("on", b.dataset.ict === icKey));
-  if (icKey === "anim") return renderScons();
+  if (icKey === "anim") return renderTween();
   const t = pages()[cur].tiles[icFor];
   const q = $("dkIcQ").value.trim().toLowerCase().replace(/^mdi:/, "");
   const cur0 = (t[icKey] || "").replace(/^mdi:/, "");
