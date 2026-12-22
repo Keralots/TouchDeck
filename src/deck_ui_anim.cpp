@@ -20,6 +20,7 @@ struct AnimRt {
   lv_image_dsc_t dsc;
   uint8_t* buf;
   int px;
+  IconMotion motion;  // never MOTION_DEFAULT
   bool active;
   bool asleep;  // off screen and drawn at rest
   uint32_t offRgb, onRgb;
@@ -32,6 +33,17 @@ struct AnimRt {
   float value;          // sensors: the reading last taken, NAN = none
   uint32_t valueMs;     // when one last played, 0 = never
 };
+
+// The tile's own mode, else the deck's, else the board's (Statecons SPEC 4.1).
+static IconMotion motionOf(const TileDef& d) {
+  if (d.motion != MOTION_DEFAULT) return d.motion;
+  return s_cfg.motion != MOTION_DEFAULT ? s_cfg.motion : ICON_MOTION_BOARD;
+}
+
+// Something to draw: a transition, or a loop where loops may run.
+static bool moving(const AnimRt* a) {
+  return sconsPlaying(a->player) || (a->motion == MOTION_CONTINUOUS && sconsMoving(a->player));
+}
 
 static uint32_t rgbOf(lv_color_t c) { return lv_color_to_u32(c) & 0xFFFFFF; }
 
@@ -111,6 +123,7 @@ void animCreate(TileRt& r) {
   const IconLook look = tileIconLook(r);
   pickColors(r, look, a->offRgb, a->onRgb);
   a->opa = look.opa;
+  a->motion = motionOf(*r.def);
   a->bornMs = millis();
   a->value = NAN;
   a->img = lv_image_create(r.chip);
@@ -196,7 +209,7 @@ void animSetActive(TileRt& r, bool active, bool seen) {
   if (!a || a->active == active) return;
   a->active = active;
   // A fresh page takes its states without a show; a hidden one has nobody watching.
-  const bool animate = seen && a->settled && tilesShowing() && inView(r);
+  const bool animate = seen && a->settled && a->motion != MOTION_OFF && tilesShowing() && inView(r);
   sconsSetActive(a->player, active, animate);
   a->lastMs = 0;
   if (animate && sconsPlaying(a->player)) return;
@@ -206,6 +219,7 @@ void animSetActive(TileRt& r, bool active, bool seen) {
 
 void animPulse(TileRt& r) {
   if (!r.anim || r.on) return;  // on already: a PC mute or a conversation holds it
+  if (r.anim->motion == MOTION_OFF) return;
   r.anim->pulse = true;
   r.anim->pulseEndMs = 0;
   animSetActive(r, true);
@@ -246,7 +260,7 @@ void animTick() {
         animSetActive(r, r.on);
       }
       // Left while moving: the page's swipe image must show the rest pose.
-      if (!a->asleep && sconsMoving(a->player)) {
+      if (!a->asleep && moving(a)) {
         sconsSettle(a->player);
         paint(a);
         markPageStale(r.page);
@@ -266,6 +280,10 @@ void animTick() {
         a->pulse = false;
         animSetActive(r, r.on);  // a state may have come meanwhile
       }
+    }
+    if (!moving(a)) {
+      a->lastMs = 0;
+      continue;
     }
     // Loops run for hours: 30 fps costs a third of 60 (measured on the 7B).
     if (!s_animDue && !sconsPlaying(a->player)) continue;

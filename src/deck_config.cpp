@@ -264,6 +264,13 @@ bool mountFs() {
 
 }  // namespace
 
+// An unknown word counts as not set.
+static IconMotion parseMotion(JsonVariantConst v) {
+  const char* s = v | "";
+  return !strcmp(s, "continuous") ? MOTION_CONTINUOUS : !strcmp(s, "once") ? MOTION_ONCE
+       : !strcmp(s, "off") ? MOTION_OFF : MOTION_DEFAULT;
+}
+
 bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err) {
   JsonDocument doc(psramJson());
   const DeserializationError de = deserializeJson(doc, json, len);
@@ -278,6 +285,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
     return false;
   }
   cfg.theme = (const char*)(doc["theme"] | "midnight");
+  cfg.motion = parseMotion(doc["motion"]);
   cfg.ledEntity = (const char*)(doc["led"]["entity"] | "");
   if (cfg.ledEntity.length() && !cfg.ledEntity.startsWith("input_boolean.") &&
       !cfg.ledEntity.startsWith("input_number.") && !cfg.ledEntity.startsWith("light.")) {
@@ -461,6 +469,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       if (t.type == TILE_ACTION || t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_SENSOR ||
           t.type == TILE_COVER || t.type == TILE_AGENT)
         t.anim = (const char*)(tv["anim"] | "");
+      t.motion = parseMotion(tv["motion"]);
       t.hasColor = parseColor(tv["color"] | (const char*)nullptr, t.color);
       t.hasTextColor = parseColor(tv["textColor"] | (const char*)nullptr, t.textColor);
       t.hasChartColor = parseColor(tv["chartColor"] | (const char*)nullptr, t.chartColor);

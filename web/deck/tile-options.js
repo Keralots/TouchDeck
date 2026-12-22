@@ -512,6 +512,15 @@ function bindTileOptions(v) {
         edited();
       }),
   );
+  el.querySelectorAll("[data-scm]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.scm];
+        if (e.target.value) t.motion = e.target.value;
+        else delete t.motion;
+        setDirty(true);
+      }),
+  );
   el.querySelectorAll("[data-il]").forEach(
     (x) =>
       (x.onchange = (e) => {

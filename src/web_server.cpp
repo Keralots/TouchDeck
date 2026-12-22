@@ -2737,7 +2737,8 @@ static void sconsUploadCleanup() {
 }
 
 // GET /api/deck/statecons -> {"loaded", "count", "size", "version", "renders", "renderAvgUs",
-// "renderMaxUs", "icons": [{"id", "title"}]}. Render numbers count since the last call.
+// "renderMaxUs", "motion", "icons": [{"id", "title"}]}. Render numbers count since the last
+// call; motion = the mode of a deck that sets none.
 static void handleSconsStatus() {
   JsonDocument doc;
   doc["loaded"] = deck::sconsCount() > 0;
@@ -2749,6 +2750,7 @@ static void handleSconsStatus() {
   doc["renders"] = renders;
   doc["renderAvgUs"] = avgUs;
   doc["renderMaxUs"] = maxUs;
+  doc["motion"] = deck::ICON_MOTION_BOARD == deck::MOTION_ONCE ? "once" : "continuous";
   JsonArray icons = doc["icons"].to<JsonArray>();
   String id, title;
   for (size_t i = 0; deck::sconsInfo(i, id, title); i++) {

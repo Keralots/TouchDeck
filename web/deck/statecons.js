@@ -90,6 +90,47 @@ const scImg = (id, state, on, off) => {
 const scOn = (t) => t.onIconColor || t.color || (t.type === "agent" ? "#B388FF" : autoCol(t));
 /* Charts and metrics draw their icon beside the name: no room for an animated one. */
 const scTile = (t) => (t.anim && !iconOptional(t) ? scImg(t.anim, 1, scOn(t), t.iconColor) : "");
+/* How much animated icons move: the deck's setting, a tile may have its own. */
+const SC_MOTION = [
+  ["continuous", "Continuous"],
+  ["once", "Once"],
+  ["off", "Off"],
+];
+const SC_MOTION_HINT =
+  "Continuous: plays the change, and icons such as a fan keep moving while the thing works. Once: plays the change, then stands still. Off: changes without movement.";
+let scBoardMotion = "continuous"; // of a deck that sets none
+const scDeckMotion = () => (SC_MOTION.some((m) => m[0] === deck.motion) ? deck.motion : scBoardMotion);
+const scMotionOpts = (v) => SC_MOTION.map((m) => opt(m[0], m[1], m[0] === v)).join("");
+function motionField(t, i) {
+  if (!scTile(t)) return "";
+  const own = SC_MOTION.some((m) => m[0] === t.motion) ? t.motion : "";
+  return (
+    '<div class="field">' +
+    lbl("Motion", SC_MOTION_HINT + " Default follows the setting on the Icons card.") +
+    '<select data-scm="' +
+    i +
+    '">' +
+    opt("", "Default (" + SC_MOTION.find((m) => m[0] === scDeckMotion())[1] + ")", !own) +
+    scMotionOpts(own) +
+    "</select></div>"
+  );
+}
+function renderMotion() {
+  $("dkScMotion").innerHTML =
+    deck && scPack
+      ? '<div class="field" style="margin-top:12px;max-width:260px">' +
+        lbl("Motion", SC_MOTION_HINT + " A tile can have its own setting (Edit > Appearance). Each moving icon costs some speed.") +
+        '<select id="dkScMo">' +
+        scMotionOpts(scDeckMotion()) +
+        "</select></div>"
+      : "";
+  if ($("dkScMo"))
+    $("dkScMo").onchange = (e) => {
+      deck.motion = e.target.value;
+      setDirty(true);
+      renderPage();
+    };
+}
 function renderScons() {
   const t = pages()[cur].tiles[icFor],
     q = $("dkIcQ").value.trim().toLowerCase(),
@@ -124,6 +165,7 @@ function renderScons() {
     .forEach((b) => (b.onclick = () => setIcon(b.dataset.n)));
 }
 function scStatus(s) {
+  scBoardMotion = s.motion || scBoardMotion;
   $("dkScDot").className = "dk-dot " + (s.loaded ? "ok" : "");
   $("dkScState").textContent = s.loaded ? s.count + " icons, " + Math.round(s.size / 1024) + " KB" : "not installed";
 }

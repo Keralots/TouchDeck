@@ -88,6 +88,7 @@ function lateRender() {
   }
   renderPage();
   renderWeather();
+  renderMotion();
 }
 async function loadMdi(size) {
   try {
@@ -708,7 +709,10 @@ function setIcon(v) {
   const t = pages()[cur].tiles[icFor];
   // An animated icon hides the tile's own, so the last pick of either kind wins.
   const key = icKey === "anim" && (!v || v === "none") ? "icon" : icKey;
-  if (key === "icon") delete t.anim;
+  if (key === "icon") {
+    delete t.anim;
+    delete t.motion;
+  }
   if (v) t[key] = v;
   else delete t[key];
   if (key !== "onIcon" && v && v !== "none" && t.iconStyle === "text") delete t.iconStyle;

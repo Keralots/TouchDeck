@@ -668,6 +668,7 @@ function render() {
   renderTabs();
   renderPage();
   renderWeather();
+  renderMotion();
   ledSync();
   renderPrinters();
 }

@@ -395,6 +395,7 @@ function iconFields(t, i) {
     opt("noicon", "No icon", t.icon === "none" && t.iconStyle !== "text") +
     (textOk || t.iconStyle === "text" ? opt("text", "Name only, centred", t.iconStyle === "text") : "") +
     "</select></div>";
+  h += motionField(t, i);
   if (t.type === "toggle" && !scTile(t)) {
     const cp = iconCp(t.onIcon);
     h +=
