@@ -4,6 +4,8 @@ Full reference for the deck's features. For installing and first-time setup, see
 
 - [Pages and tiles](#pages-and-tiles)
 - [Web portal](#web-portal)
+- [Setup guide](#setup-guide)
+- [Setup problems](#setup-problems)
 - [PIN](#pin)
 - [Home Assistant](#home-assistant)
 - [Animated icons](#animated-icons)
@@ -80,6 +82,17 @@ Open the device IP (or `http://<hostname>.local`) in a browser:
 The first browser that opens a new deck gets a short guide: which features to use (Home Assistant, PC, Bambu Lab printers), the deck's name on the network, the language on its screen, the city and units for the weather, the speaker (with a test sound) and the microSD card, the animations (**Test** plays them on the screen) and the wallpapers, the icon sets, then a step for each chosen feature with its live connection state. At the end it can make a page from up to 12 Home Assistant entities and a page for each printer that is online. Every step can be passed with Next, and **Skip setup** closes it for good and says where to find it again.
 
 It opens by itself only on a new install or after a factory reset, not after an update or a restored backup. **General > Run the setup guide again** opens it any time; it starts from the present settings and only adds pages. A new name works at once, without a restart: a page opened under the old `.local` name goes on under the IP address.
+
+## Setup problems
+
+- **The installer finds no serial port, or the connection drops:** use a data cable, not a charge-only one, and on the Waveshare 7B the port marked USB TO UART. Close the TouchDeck Companion and any serial monitor. Still looping: hold BOOT while plugging in USB, then release it.
+- **No WiFi question after the install:** join the deck's own network **`TouchDeck-XXXX`** (password `touchdeck1234`) from a phone or laptop, or scan the QR code on its screen. The setup page is at `http://192.168.4.1`.
+- **The deck does not see or join your WiFi:** both boards use 2.4 GHz only, a 5 GHz network does not show up.
+- **`touchdeck.local` does not open:** use the IP address. The deck shows it when it connects, and your router lists it. The browser must be on the same network as the deck.
+- **The guide does not open:** it opens by itself only on a new install. Start it under **General > Run the setup guide again**.
+- **Home Assistant does not connect:** enter the address with the port, such as `http://192.168.0.7:8123`, and copy the whole token. Home Assistant shows a token only once, so make a new one when in doubt.
+- **The PC does not show up:** the companion has to run on the PC, with the deck's address on its Connection page, on the same network. For temperatures on Windows it also needs LibreHardwareMonitor with its web server on. Allow the companion in the firewall.
+- **A printer stays offline:** check that it is on and that the IP address, serial number and access code are right.
 
 ## PIN
 

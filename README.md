@@ -4,9 +4,26 @@ A touch control deck for two boards: the Guition JC3248W535 (3.5") and the Waves
 
 > A personal project built around my own desk setup, shared as is. Expect features that only make sense for that setup, and rough edges.
 
-**Install from the browser:** [touchdeck.stolaris.dev](https://touchdeck.stolaris.dev) flashes the latest release over USB from desktop Chrome or Edge, sets up WiFi in the same tab and walks through Home Assistant and the PC companion.
+## Quick start
 
-**Full feature guide:** [GUIDE.md](GUIDE.md).
+You need one of the [two boards](#hardware), a USB-C data cable and desktop Chrome or Edge. No soldering, no tools to install.
+
+1. **Install.** Plug the deck in, open **[touchdeck.stolaris.dev](https://touchdeck.stolaris.dev)** and click **Install TouchDeck**. It takes about a minute.
+2. **Connect to WiFi.** Enter your WiFi in the same browser tab. Closed it already? Scan the QR code on the deck's screen with your phone instead.
+3. **Open the deck's page.** Go to `http://touchdeck.local`, or to the IP address the deck shows.
+4. **Follow the setup guide.** It opens by itself: pick what you want to use, and it helps you connect Home Assistant, your PC and Bambu Lab printers, install the icons and make the first pages. Skip any step, change anything later. Skipped it by accident? **General > Features > Run the setup guide again** in the deck's page.
+
+That is all. From there, add and move tiles under **Pages & tiles**, or long press an empty spot on the deck's screen.
+
+Good to have at hand, only for what you use:
+
+- **Home Assistant:** its address and a long-lived access token (your HA profile > Security).
+- **PC stats and control:** the TouchDeck Companion from [Releases](https://github.com/Keralots/TouchDeck/releases/latest).
+- **Bambu Lab printer:** its IP address, serial number and access code, from the printer's screen. Not needed if it is already in Home Assistant.
+
+Something not working? [Setup problems](GUIDE.md#setup-problems). Everything the deck can do: [GUIDE.md](GUIDE.md).
+
+**Updating a deck** that already runs TouchDeck keeps its settings: upload `TouchDeck-<version>-ota.bin` (Waveshare 7B: `TouchDeck-<version>-p4-7b-ota.bin`) from [Releases](https://github.com/Keralots/TouchDeck/releases) under **Maintenance > Firmware update**. Other ways: [flashing without the web flasher](GUIDE.md#flashing-without-the-web-flasher), [building from source](GUIDE.md#building-from-source).
 
 ## Hardware
 
@@ -85,14 +102,6 @@ Captured from the device (`/screen.bmp`), Glass theme unless noted.
 - **AI agent (Waveshare 7B):** tap a tile and talk to Home Assistant Assist or your own xiaozhi voice server, such as the self-hosted [TouchDeck-TARS](https://github.com/Keralots/TouchDeck-TARS), through the deck's microphones. [More](GUIDE.md#ai-agent-waveshare-7b)
 - **Rotary encoders (Waveshare 7B):** up to two knobs for lights, media, PC volume and thermostats. [More](GUIDE.md#rotary-encoders-waveshare-7b)
 - **Edit on the device:** long press an empty spot to move, resize, add or remove tiles. A quick panel from the top edge has brightness, volume, night mode and link status. A [PIN](GUIDE.md#pin) can lock the portal, changes on the screen and single tiles.
-
-## Getting started
-
-1. Flash from [touchdeck.stolaris.dev](https://touchdeck.stolaris.dev), or see [Flashing without the web flasher](GUIDE.md#flashing-without-the-web-flasher).
-2. Set up WiFi over USB in the same tab, or join the deck's **`TouchDeck-XXXX`** network (password `touchdeck1234`, setup page at `http://192.168.4.1`).
-3. Open the device IP. On a new deck the [setup guide](GUIDE.md#setup-guide) walks you through the name, the weather place, icons, Home Assistant, the PC companion and printers; then build your pages.
-
-Updating a deck that already runs TouchDeck: upload `TouchDeck-<version>-ota.bin` from [Releases](https://github.com/Keralots/TouchDeck/releases) in **Maintenance > Firmware update**. Building from source: [GUIDE.md](GUIDE.md#building-from-source).
 
 ## Credits
 
