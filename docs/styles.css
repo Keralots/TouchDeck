@@ -143,6 +143,7 @@ esp-web-install-button:not(:defined) { visibility: hidden; }
 .os-tab.is-active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
 .os-panel { display: none; }
 .os-panel.is-active { display: block; }
+.guide-shot { display: block; width: 100%; max-width: 480px; height: auto; margin: 0 0 20px; border-radius: var(--radius); }
 .note { display: flex; gap: 12px; align-items: baseline; padding: 12px 14px; margin: 0 0 16px; color: var(--mute); font-size: 12.5px; box-shadow: none; }
 .note-k { color: var(--accent); font: 10px var(--mono); flex: none; }
 .cmd { position: relative; background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin: 0 0 20px; }
