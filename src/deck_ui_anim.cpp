@@ -27,6 +27,7 @@ struct AnimRt {
   lv_opa_t opa;
   uint32_t lastMs;
   bool pulse;           // a button without a state: goes back by itself
+  uint32_t stamp;       // hash of the last use time, 0 = none seen
   uint32_t pulseEndMs;  // 0 = the way in still plays
   uint32_t bornMs;
   bool settled;         // ANIM_QUIET_MS are over
@@ -235,6 +236,22 @@ void animValue(TileRt& r, float value) {
   if (a->valueMs && now - a->valueMs < ANIM_VALUE_MS) return;
   a->valueMs = now | 1;
   animPulse(r);
+}
+
+bool animMomentary(const String& domain) {
+  return domain == "scene" || domain == "button" || domain == "input_button" || domain == "tag" || domain == "event";
+}
+
+void animStamp(TileRt& r, const HaEntity& e) {
+  AnimRt* a = r.anim;
+  if (!a || !e.known || e.state == "unavailable") return;
+  if (e.state == "unknown" && a->stamp) return;  // HA starting up; the old time comes back
+  uint32_t h = 2166136261u;
+  for (const char* c = e.state.c_str(); *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+  h |= 1;
+  const bool news = a->stamp && a->stamp != h;
+  a->stamp = h;
+  if (news && a->settled && tilesShowing() && inView(r)) animPulse(r);
 }
 
 void animFree(AnimRt* a) {

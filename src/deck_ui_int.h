@@ -684,6 +684,9 @@ void animFit(TileRt& r, int px);
 void animSetActive(TileRt& r, bool active, bool seen = true);
 void animPulse(TileRt& r);  // there and back once, for a button without a state
 void animValue(TileRt& r, float value);  // a sensor's new reading: a pulse now and then
+// Scenes, buttons and tags: their state is the time of the last use, a new one plays the icon.
+bool animMomentary(const String& domain);
+void animStamp(TileRt& r, const HaEntity& e);
 void animColors(TileRt& r, const IconLook& look);
 bool animHaActive(const TileRt& r, const HaEntity& e, bool control);
 void animFree(AnimRt* a);

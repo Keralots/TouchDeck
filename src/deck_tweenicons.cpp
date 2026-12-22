@@ -950,9 +950,12 @@ bool tweenStateActive(const TweenHa& ha, const String& domain, const String& sta
   if (state == ha.active) return true;
   if (state == ha.rest) return false;
   if (domain == "lock") return state == "unlocked" || state == "unlocking" || state == "open" || state == "opening";
-  if (domain == "cover") return state == "open" || state == "opening";
-  if (domain == "media_player") return state == "playing";
-  if (domain == "climate") return state != "off";
+  if (domain == "cover" || domain == "valve") return state == "open" || state == "opening";
+  if (domain == "media_player") return state == "playing" || (ha.active == "on" && state != "off" && state != "standby");
+  if (domain == "climate" || domain == "water_heater") return state != "off";
+  if (domain == "alarm_control_panel") return state != "disarmed" && state != "disarming";
+  if (domain == "assist_satellite") return state != "idle";
+  if (domain == "todo") return atoi(state.c_str()) > 0;  // the number of open items
   if (domain == "vacuum") return state == "cleaning";
   return state == "on" || state == "home";
 }
