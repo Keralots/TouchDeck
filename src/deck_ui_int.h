@@ -89,6 +89,8 @@ struct TileRt {
   uint32_t iconCp;        // MDI codepoint shown, 0 = LVGL symbol
   bool on;
   uint32_t haVersion;     // last HA entity version applied
+  time_t attnAt;          // "attention": glows from then on, 0 = not in that state
+  lv_opa_t attnOpa;       // the glow as drawn now
   // Metric and sensor charts
   lv_obj_t* unit;
   lv_obj_t* viz;          // chart or bar
@@ -686,6 +688,9 @@ void animColors(TileRt& r, const IconLook& look);
 bool animHaActive(const TileRt& r, const HaEntity& e, bool control);
 void animFree(AnimRt* a);
 void animTick();
+void attentionState(TileRt& r, const HaEntity& e);
+void attentionDraw(lv_event_t* e);
+void attentionTick();
 
 // deck_ui_live.cpp
 void liveTick();

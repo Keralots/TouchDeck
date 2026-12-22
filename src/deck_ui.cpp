@@ -1938,6 +1938,7 @@ void deckTick() {
     vizTick();
     wxTick();
     animTick();
+    attentionTick();
     liveTick();
     clockFxTick();
     agentTileSync();

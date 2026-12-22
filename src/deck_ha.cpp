@@ -415,6 +415,7 @@ void applyEvent(JsonObjectConst ev) {
     e.version = version + 1;
     e.known = true;
     e.state = (const char*)(kv.value()["s"] | "");
+    e.changedAt = (time_t)(kv.value()["lc"] | 0.0);
     entityFromAttrs(e, kv.value()["a"].as<JsonObjectConst>());
     changed = true;
   }
@@ -425,6 +426,7 @@ void applyEvent(JsonObjectConst ev) {
     JsonObjectConst plus = kv.value()["+"];
     if (!plus.isNull()) {
       if (plus["s"].is<const char*>()) e.state = (const char*)plus["s"];
+      if (!plus["lc"].isNull()) e.changedAt = (time_t)(plus["lc"] | 0.0);
       entityFromAttrs(e, plus["a"].as<JsonObjectConst>());
     }
     for (JsonVariantConst k : kv.value()["-"]["a"].as<JsonArrayConst>()) {

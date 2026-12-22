@@ -473,6 +473,7 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
   lv_obj_add_event_cb(t, fxPressed, LV_EVENT_RELEASED, nullptr);
   lv_obj_add_event_cb(t, fxPressed, LV_EVENT_PRESS_LOST, nullptr);
   if (glass) glassStyle(t, def);
+  if (def.attention.state.length()) lv_obj_add_event_cb(t, attentionDraw, LV_EVENT_DRAW_POST_END, nullptr);
 
   if (def.type == TILE_PRINTER) {
     TileRt r = {};

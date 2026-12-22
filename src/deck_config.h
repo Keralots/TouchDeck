@@ -148,6 +148,10 @@
 // the deck slides to the page when it appears and back to the page shown
 // before when it goes.
 //
+// "attention": { "state": "open", "min": 10 } (optional, tiles with an entity): the
+// tile's edge glows every few seconds once the entity has been in that state for
+// "min" minutes ("!open" = in any other state). No sound, a dark screen stays dark.
+//
 // An HTTP request as a tap or hold action (plain http on the LAN only):
 // { "action": "http", "method": "POST", "url": "http://host/path",
 //   "body": "text" | { json }, "contentType": "...", "headers": { "K": "v" } }.
@@ -221,6 +225,12 @@ struct WhenDef {
   String printer;        // WHEN_PRINTER
   bool printing = false;  // WHEN_PRINTER: a job, not just reachable
   uint16_t idleMin = 0;   // WHEN_PRINTER printing: kept this long after the job
+};
+
+struct AttentionDef {
+  String state;            // "" = off
+  bool negate = false;     // "state": "!locked"
+  uint16_t minutes = 0;
 };
 
 struct TileAction {
@@ -339,6 +349,7 @@ struct TileDef {
   uint8_t climOpts = 0;              // climate: CLIM_OPT_* from "climate", all off by default
   CameraDef camera;                  // camera.*: live card and tile snapshots (#24)
   WhenDef when;
+  AttentionDef attention;
   String frame;  // "frame": the id of a frame on its page
   bool shown = true;  // runtime: "when" as the pages were last built
 };
