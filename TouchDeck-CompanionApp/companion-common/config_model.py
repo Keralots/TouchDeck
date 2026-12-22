@@ -12,7 +12,7 @@ from constants import MAX_METRICS
 
 
 CONFIG_VERSION = "4.1"
-MAX_METRIC_ID = 255
+MAX_METRIC_ID = 32  # MAX_METRICS in the firmware: the deck rejects higher ids
 MAX_STREAM_LABEL = 15
 MAX_PC_NAME = 23  # the firmware keeps 24 bytes
 MAX_PANELS = 4
@@ -163,6 +163,9 @@ def normalize_config(config):
         old_map = {}
 
     metrics = [m for m in out.get("metrics", []) if isinstance(m, dict)][:MAX_METRICS]
+    # Ids a new number should avoid: selected sensors first, then remembered ones.
+    selected_ids = {_valid_metric_id(metric.get("id")) for metric in metrics}
+    known_ids = selected_ids | {_valid_metric_id(value) for value in old_map.values()}
     used = set()
     id_map = {}
 
@@ -175,7 +178,10 @@ def normalize_config(config):
             mapped = _valid_metric_id(old_map.get(key))
             metric_id = mapped if mapped not in used else None
         if metric_id is None:
-            metric_id = _next_metric_id(used)
+            try:
+                metric_id = _next_metric_id(used | known_ids)
+            except ValueError:
+                metric_id = _next_metric_id(used | selected_ids)
         used.add(metric_id)
         metric["id"] = metric_id
         metric["custom_label"] = clean_stream_label(metric.get("custom_label", ""))
@@ -203,14 +209,21 @@ def normalize_config(config):
     return out
 
 
-def metric_id_for(config, key):
-    """Return or allocate the persistent ID for a sensor identity."""
+def metric_id_for(config, key, keep=()):
+    """Return or allocate the persistent ID for a sensor identity.
+
+    With every ID taken, a remembered sensor outside `keep` gives up its own.
+    """
     id_map = config.setdefault("metric_ids", {})
     existing = _valid_metric_id(id_map.get(key))
     if existing is not None:
         return existing
     used = {_valid_metric_id(value) for value in id_map.values()}
     used.discard(None)
+    if len(used) >= MAX_METRIC_ID:
+        spare = next((k for k in id_map if k != key and k not in keep), None)
+        if spare is not None:
+            used.discard(_valid_metric_id(id_map.pop(spare)))
     metric_id = _next_metric_id(used)
     id_map[key] = metric_id
     return metric_id

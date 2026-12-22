@@ -1,6 +1,6 @@
 import unittest
 
-from config_model import clean_stream_label, metric_id_for, normalize_config, sensor_key
+from config_model import MAX_METRIC_ID, clean_stream_label, metric_id_for, normalize_config, sensor_key
 
 
 def metric(key, metric_id, label=""):
@@ -56,7 +56,28 @@ class ConfigMigration(unittest.TestCase):
         config = normalize_config({"metrics": [metric("cpu", 4), metric("gpu", 4), metric("ram", 999)]})
         ids = [m["id"] for m in config["metrics"]]
         self.assertEqual(3, len(set(ids)))
-        self.assertTrue(all(1 <= value <= 255 for value in ids))
+        self.assertTrue(all(1 <= value <= MAX_METRIC_ID for value in ids))
+
+    def test_id_above_the_deck_limit_moves_to_an_unknown_id(self):
+        config = normalize_config({
+            "metrics": [metric("ram", 40), metric("cpu", 1)],
+            "metric_ids": {"ram": 40, "cpu": 1, "gpu": 2},
+        })
+        self.assertEqual([3, 1], [m["id"] for m in config["metrics"]])
+        self.assertEqual({"ram": 3, "cpu": 1, "gpu": 2}, config["metric_ids"])
+
+    def test_full_id_map_reuses_a_deselected_sensor(self):
+        ids = {"s%d" % n: n for n in range(1, MAX_METRIC_ID + 1)}
+        config = normalize_config({"metrics": [metric("s1", 1)], "metric_ids": ids})
+        self.assertEqual(2, metric_id_for(config, "new", keep=["s1", "new"]))
+        self.assertNotIn("s2", config["metric_ids"])
+        self.assertEqual(3, metric_id_for(config, "next", keep=["s1", "new", "next"]))
+        self.assertEqual(2, config["metric_ids"]["new"])
+
+    def test_high_id_with_a_full_map_spares_selected_sensors(self):
+        ids = {"s%d" % n: n for n in range(1, MAX_METRIC_ID + 1)}
+        config = normalize_config({"metrics": [metric("new", 99), metric("s1", 1)], "metric_ids": ids})
+        self.assertEqual([2, 1], [m["id"] for m in config["metrics"]])
 
     def test_old_oled_layout_is_removed(self):
         config = normalize_config({"metrics": [], "layout": {"row_mode": 0}})

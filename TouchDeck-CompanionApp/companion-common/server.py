@@ -191,8 +191,8 @@ def apply_select(core, state, keys):
         previous = {sensor_key(metric): metric for metric in config.get("metrics", [])}
         metrics = []
         seen = set()
-        for key in (keys or []):
-            key = str(key)
+        keys = [str(key) for key in (keys or [])]
+        for key in keys:
             if key in seen or len(metrics) >= MAX_METRICS:
                 continue
             sensor = find_sensor_by_key(core, key)
@@ -200,7 +200,7 @@ def apply_select(core, state, keys):
                 continue
             seen.add(key)
             metric = copy.deepcopy(sensor)
-            metric["id"] = metric_id_for(config, key)
+            metric["id"] = metric_id_for(config, key, keep=keys)
             old = previous.get(key, {})
             metric["custom_label"] = clean_stream_label(old.get("custom_label", ""))
             metrics.append(metric)
