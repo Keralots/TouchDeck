@@ -24,7 +24,13 @@ async function scParse(buf) {
   );
   return { icons, levels: head.levels };
 }
-async function loadTween(v) {
+let scLoading = Promise.resolve();
+function loadTween(v) {
+  const load = fetchTween(v);
+  scLoading = load.catch(() => {});
+  return load;
+}
+async function fetchTween(v) {
   const r = await fetch("/tweenicons.pack?v=" + v);
   if (!r.ok) throw new Error("HTTP " + r.status);
   scPack = await scParse(await r.arrayBuffer());
@@ -225,6 +231,9 @@ async function scInstall(file) {
   buttons.forEach((b) => (b.disabled = true));
   try {
     const pack = file || (await scDownload());
+    /* The deck answers one request at a time: not while it still sends the old pack. */
+    $("dkScState").textContent = "Waiting for the device...";
+    await scLoading;
     $("dkScState").textContent = "Sending to the device and installing...";
     const fd = new FormData();
     fd.append("pack", pack, "tweenicons.pack");

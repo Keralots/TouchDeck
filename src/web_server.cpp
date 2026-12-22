@@ -2627,6 +2627,30 @@ static void handleWeatherStatus() {
   sendJson(doc);
 }
 
+// streamFile() for big files: a slow link takes longer than the task watchdog waits.
+static void sendFile(File& f, const char* type) {
+  constexpr size_t CHUNK = 8192;
+  constexpr uint32_t TOTAL_MS = 120000;
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(CHUNK, MALLOC_CAP_SPIRAM);
+  if (!buf) {
+    server.send(503, "text/plain", "No memory");
+    return;
+  }
+  size_t left = f.size();
+  server.setContentLength(left);
+  server.send(200, type, "");
+  NetworkClient client = server.client();
+  const uint32_t startMs = millis();
+  while (left && millis() - startMs < TOTAL_MS) {
+    const size_t n = f.read(buf, min(left, CHUNK));
+    if (!n || n > CHUNK || client.write(buf, n) != n) break;
+    left -= n;
+    esp_task_wdt_reset();
+  }
+  heap_caps_free(buf);
+  if (left) client.stop();  // the reader must not take it for the whole file
+}
+
 // GET /api/ha/entities[?refresh=1] - picker list, cached on flash.
 static void handleHaEntities() {
   String err;
@@ -2639,7 +2663,7 @@ static void handleHaEntities() {
     File f = LittleFS.open(deck::haEntityListPath(), "r");
     if (f) {
       f.setBufferSize(8192);  // over 4 KB: malloc puts it in PSRAM
-      server.streamFile(f, "application/json");
+      sendFile(f, "application/json");
       f.close();
       return;
     }
@@ -2675,7 +2699,7 @@ static void handleIconsFont() {
     return;
   }
   server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
-  server.streamFile(f, "font/ttf");
+  sendFile(f, "font/ttf");
   f.close();
 }
 
@@ -2764,7 +2788,7 @@ static void handleTweenPack() {
     return;
   }
   server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
-  server.streamFile(f, "application/octet-stream");
+  sendFile(f, "application/octet-stream");
   f.close();
 }
 
@@ -2860,7 +2884,7 @@ static void handleBrandFile(bool font) {
   if (!f) { server.send(404, "text/plain", "No brand icons"); return; }
   f.setBufferSize(128);
   server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
-  server.streamFile(f, font ? "font/otf" : "text/plain");
+  sendFile(f, font ? "font/otf" : "text/plain");
   f.close();
 }
 
@@ -3077,7 +3101,7 @@ static void handleWallsFile() {
     return;
   }
   server.sendHeader("Cache-Control", "public, max-age=3600");
-  server.streamFile(f, "image/jpeg");
+  sendFile(f, "image/jpeg");
 }
 
 // Photo effects stored in one picture: GET reads them, POST (cfg = the JSON object) rewrites the file.
