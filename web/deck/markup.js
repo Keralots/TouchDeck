@@ -34,7 +34,9 @@ sec.innerHTML = `<div class="page-header"><h1 class="page-h1">Pages &amp; tiles<
 <p class="field-hint"><a href="https://github.com/Keralots/Tweenicons" target="_blank" rel="noopener">Tweenicons</a>: icons that play a change of state, such as a lock opening. Not bundled: install the latest pack or upload a .pack file, then pick one with the round icon button of a tile.</p>
 <div class="dk-row" style="margin-top:10px"><button type="button" class="btn btn-accent" id="dkScNet">Install latest from GitHub</button><button type="button" class="btn" id="dkScFile">Upload .pack file</button><input type="file" id="dkScInput" accept=".pack" hidden></div>
 <div class="dk-status"><span class="dk-dot" id="dkScDot"></span><span id="dkScState">checking...</span></div>
-<div id="dkScMotion"></div></div>`;
+<div id="dkScMotion"></div>
+<h3 class="card-title" style="margin-top:18px">Size</h3>
+<div class="field" id="dkLgSize" style="margin-top:12px"></div></div>`;
 const haSec = document.getElementById("haSection");
 if (haSec)
   haSec.innerHTML = `<div class="page-header"><h1 class="page-h1">Home Assistant</h1><p class="page-lede">The connection the entity tiles, scenes and printers use.</p></div>

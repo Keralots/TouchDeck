@@ -149,14 +149,22 @@ void fitNameText(TileRt& r) {
 
 // "iconStyle": "large": the icon left of the name and the reading or state,
 // where the tile has the height for it and the width for text beside it.
-constexpr int LARGE_ICON = 48;  // one size only: a TinyTTF font slot
 constexpr int LARGE_GAP = 8;
 constexpr int LARGE_TEXT_MIN = 72;   // a 2-of-4 column tile on a 320 px wide screen leaves 78
 constexpr int LARGE_TEXT_TALL = 80;  // button not wider than tall: below this the corner layout looks better (#25)
 
-static bool largeRoom(const TileRt& r, int cw, int ch, int textMin = LARGE_TEXT_MIN) {
-  return r.def->iconLarge && !iconOff(r) && !r.presetBtns[0] && ch >= LARGE_ICON &&
-         cw - LARGE_ICON - LARGE_GAP >= textMin;
+// The deck's large icon size in room px, 0 = no large icon. Above 48 it shrinks to the
+// room; a glyph then goes back to 48, as every size takes a TinyTTF font slot.
+static int largePx(const TileRt& r, int room) {
+  const int want = s_cfg.largeIcon;
+  if (room >= want) return want;
+  if (room < LARGE_ICON) return 0;
+  return r.anim ? room & ~1 : LARGE_ICON;
+}
+
+static int largeRoom(const TileRt& r, int cw, int ch, int textMin = LARGE_TEXT_MIN) {
+  if (!r.def->iconLarge || iconOff(r) || r.presetBtns[0]) return 0;
+  return largePx(r, LV_MIN(ch, cw - LARGE_GAP - textMin));
 }
 
 // The name over the sub line (subH tall), centred as one block beside the icon.
@@ -168,11 +176,11 @@ static void placeLargeText(TileRt& r, int subH) {
 }
 
 // Icon left; name (nameH tall, 0 = hidden) over the sub line (subH, 0 = hidden).
-static void placeLarge(TileRt& r, int ch, int nameH, int subH) {
-  fitChip(r, LARGE_ICON, LARGE_ICON);
+static void placeLarge(TileRt& r, int px, int ch, int nameH, int subH) {
+  fitChip(r, px, px);
   lv_obj_align(r.chip, LV_ALIGN_LEFT_MID, 0, 0);
   showObj(r.chip, true);
-  const int x = LARGE_ICON + LARGE_GAP;
+  const int x = px + LARGE_GAP;
   lv_obj_set_style_pad_left(r.name, x, 0);
   lv_obj_set_style_pad_left(r.sub, x, 0);
   lv_obj_set_style_pad_right(r.sub, 0, 0);
@@ -206,7 +214,8 @@ static String shortName(const char* text, const lv_font_t* f, int w) {
 static bool stateShown(const TileRt& r) { return !r.def->hideState || r.gone; }
 
 static bool fitSensorLarge(TileRt& r, int cw, int ch) {
-  if (!largeRoom(r, cw, ch) || r.detail) return false;
+  const int px = largeRoom(r, cw, ch);
+  if (!px || r.detail) return false;
   const bool name = !r.def->noName;
   struct Opt {
     const lv_font_t* val;
@@ -221,7 +230,7 @@ static bool fitSensorLarge(TileRt& r, int cw, int ch) {
   for (int i = 0; i < count && !o; i++)
     if (lineH(opts[i].val) + (opts[i].name ? lineH(opts[i].name) : 0) <= ch) o = &opts[i];
   if (!o) return false;
-  const int tw = cw - LARGE_ICON - LARGE_GAP;
+  const int tw = cw - px - LARGE_GAP;
   showObj(r.detail, false);
   r.chipRoom = 0;
   setFont(r.sub, o->val);
@@ -233,7 +242,7 @@ static bool fitSensorLarge(TileRt& r, int cw, int ch) {
     setText(r.name, shortName(tileNameText(r), lv_obj_get_style_text_font(r.name, LV_PART_MAIN), tw).c_str());
   }
   // The name font fitNameText settled on, which may be smaller than o->name.
-  placeLarge(r, ch, name ? lineH(lv_obj_get_style_text_font(r.name, LV_PART_MAIN)) : 0, lineH(o->val));
+  placeLarge(r, px, ch, name ? lineH(lv_obj_get_style_text_font(r.name, LV_PART_MAIN)) : 0, lineH(o->val));
   r.valFont = o->val;
   r.valW = tw;
   fitValue(r);
@@ -243,16 +252,15 @@ static bool fitSensorLarge(TileRt& r, int cw, int ch) {
 // Button, switch or slider: the name with the state under it; a longer name
 // on two lines drops the state where both do not fit (the fill shows on and off).
 static bool fitButtonLarge(TileRt& r, int cw, int ch) {
-  if (!largeRoom(r, cw, ch, cw > ch ? LARGE_TEXT_MIN : LARGE_TEXT_TALL) ||
-      r.def->climateTemps == CLIMATE_TEMPS_STACKED)
-    return false;
+  const int px = largeRoom(r, cw, ch, cw > ch ? LARGE_TEXT_MIN : LARGE_TEXT_TALL);
+  if (!px || r.def->climateTemps == CLIMATE_TEMPS_STACKED) return false;
   // Only an action with no entity, PC command or "sub" never gets a state text.
   const TileDef& d = *r.def;
   const bool state =
       stateShown(r) && (d.type != TILE_ACTION || d.sub.length() || d.entity.length() || d.tap.kind == ACT_PC);
   const char* text = tileNameText(r);
   const bool named = text[0];
-  const int tw = cw - LARGE_ICON - LARGE_GAP;
+  const int tw = cw - px - LARGE_GAP;
   struct Opt {
     const lv_font_t* name;
     int lines;
@@ -276,7 +284,7 @@ static bool fitButtonLarge(TileRt& r, int cw, int ch) {
     // The real height: a name that fits one line takes one even where two are allowed.
     lv_point_t s;
     lv_text_get_size(&s, shown.c_str(), o.name, 0, NAME_LINE_SP, tw, LV_TEXT_FLAG_NONE);
-    placeLarge(r, ch, LV_MIN((int)s.y, nameH), subH);
+    placeLarge(r, px, ch, LV_MIN((int)s.y, nameH), subH);
     return true;
   }
   return false;
@@ -367,8 +375,10 @@ static bool fitButtonCentred(TileRt& r, int cw, int ch) {
     const int nameH = textH(o.font, o.lines), room = LV_MIN(cw, ch - nameH - GAP);
     if (room < ICON_MIN || !nameFits(text, o.font, cw, o.lines)) continue;
     int size = room >= 30 ? 30 : 22, px = 0;
-    if (d.iconPlain && r.anim) px = size = LV_MIN(room, LARGE_ICON) & ~1;  // an image: any size
-    else if (d.iconPlain) px = size = room >= LARGE_ICON ? LARGE_ICON : room >= 28 ? 28 : 20;
+    if (d.iconPlain) {
+      const int big = d.iconLarge ? largePx(r, room) : room >= LARGE_ICON ? LARGE_ICON : 0;
+      px = size = big ? big : r.anim ? room & ~1 : room >= 28 ? 28 : 20;  // an image: any size
+    }
     const int y = LV_MAX(0, (ch - size - GAP - nameH) / 2);
     setText(r.name, text);
     fitChip(r, size, px);
@@ -406,9 +416,9 @@ void fitButton(TileRt& r, int cw, int ch) {
     bool wideOnly;
   };
   // "Large" with no room beside the icon: the same layout with the large icon first.
-  static const Opt kOpts[] = {
-      {LARGE_ICON, &deck_font_20, 2, true}, {LARGE_ICON, &deck_font_20, 1, true},
-      {LARGE_ICON, &deck_font_14, 2, false}, {LARGE_ICON, &deck_font_14, 1, false},
+  static const Opt kOpts[] = {  // chip 0 = the large icon
+      {0, &deck_font_20, 2, true}, {0, &deck_font_20, 1, true},
+      {0, &deck_font_14, 2, false}, {0, &deck_font_14, 1, false},
       {30, &deck_font_20, 2, true}, {30, &deck_font_20, 1, true}, {30, &deck_font_14, 2, false},
       {22, &deck_font_12, 2, false}, {30, &deck_font_14, 1, false}, {22, &deck_font_12, 1, false},
   };
@@ -420,17 +430,20 @@ void fitButton(TileRt& r, int cw, int ch) {
   const String sample = stacked ? climateWord("heat") + " " + formatTemp(21.5f) : String();
   const bool large = r.def->iconLarge && icon && !r.presetBtns[0];
   for (const Opt& o : kOpts) {
-    if (cw < 40 || (o.wideOnly && cw < WIDE_W) || (o.chip == LARGE_ICON && !large)) continue;
+    if (cw < 40 || (o.wideOnly && cw < WIDE_W)) continue;
+    const int big = o.chip || !large ? 0 : largePx(r, ch - textH(o.font, o.lines));
+    const int chip = big ? big : o.chip;
+    if (!chip) continue;
     // The state beside the icon, smaller or gone when "Off" would not fit.
-    const int room = cw - o.chip - 6;
+    const int room = cw - chip - 6;
     const char* off = tx(L_OFF);
-    const lv_font_t* sf = o.chip >= 30 && textW(off, &deck_font_14) <= room ? &deck_font_14 : &deck_font_12;
+    const lv_font_t* sf = chip >= 30 && textW(off, &deck_font_14) <= room ? &deck_font_14 : &deck_font_12;
     const int subH = lineH(sf) * (stacked ? 2 : 1);
     bool under = stacked && textW(sample.c_str(), sf) > room;
-    if (under && o.chip + 2 + subH + textH(o.font, o.lines) > ch) under = false;
-    const int top = under ? o.chip + 2 + subH : LV_MAX(o.chip, subH);
+    if (under && chip + 2 + subH + textH(o.font, o.lines) > ch) under = false;
+    const int top = under ? chip + 2 + subH : LV_MAX(chip, subH);
     if (top + textH(o.font, o.lines) > ch) continue;
-    fitChip(r, o.chip, o.chip == LARGE_ICON ? LARGE_ICON : 0);
+    fitChip(r, chip, big);
     lv_obj_align(r.chip, LV_ALIGN_TOP_LEFT, 0, 0);
     r.nameFont = o.font;
     r.nameArea = ch - top;
@@ -439,9 +452,9 @@ void fitButton(TileRt& r, int cw, int ch) {
     lv_obj_align(r.name, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     setFont(r.sub, sf);
     lv_obj_set_size(r.sub, lv_pct(100), subH);
-    lv_obj_set_style_pad_left(r.sub, icon && !under ? o.chip + 6 : 0, 0);  // clear of the icon
+    lv_obj_set_style_pad_left(r.sub, icon && !under ? chip + 6 : 0, 0);  // clear of the icon
     lv_obj_set_style_text_align(r.sub, under ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(r.sub, LV_ALIGN_TOP_RIGHT, 0, under ? o.chip + 2 : LV_MAX(0, (o.chip - subH) / 2));
+    lv_obj_align(r.sub, LV_ALIGN_TOP_RIGHT, 0, under ? chip + 2 : LV_MAX(0, (chip - subH) / 2));
     showObj(r.name, true);
     showObj(r.sub, stateShown(r) && (under || textW(off, sf) <= room));
     return;

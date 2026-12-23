@@ -164,6 +164,29 @@ function renderMotion() {
       renderPage();
     };
 }
+/* "largeIcon": one size for every tile with the Large icon style. */
+const LG_ICON = 48;
+function renderIconSize() {
+  if (!deck) return;
+  const v = deck.largeIcon || LG_ICON;
+  $("dkLgSize").innerHTML =
+    lbl(
+      "Large icon size",
+      "Of every tile with the icon style Large, animated or not, on the whole deck. Default 48 px. A tile too low for a bigger icon shows it as large as it fits; a tile without a name keeps filling itself with its icon.",
+    ) +
+    '<div class="range-row"><input type="range" id="dkLgPx" min="32" max="56" step="2" aria-label="Large icon size" value="' +
+    v +
+    '"><span class="range-val">' +
+    v +
+    " px</span></div>";
+  $("dkLgPx").oninput = (e) => {
+    const px = +e.target.value;
+    if (px === LG_ICON) delete deck.largeIcon;
+    else deck.largeIcon = px;
+    e.target.nextElementSibling.textContent = px + " px";
+    setDirty(true);
+  };
+}
 let scSeen = null;
 /* "x-falling" is played by the tile of "x" itself when its reading drops. */
 const scVariant = (id) => id.endsWith("-falling") && !!scPack.icons[id.slice(0, -8)];

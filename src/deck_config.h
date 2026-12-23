@@ -161,6 +161,10 @@
 // whole deck beside "theme"): how much an animated icon moves. once = no loops, off =
 // no movement. A tile without it follows the deck, a deck without it the board.
 //
+// "largeIcon": 32..56 (optional, beside "theme"): the size of "iconStyle": "large" icons
+// in px, even, else 48. One size per deck: each takes a font slot. Tiles without a name
+// fill themselves with their icon as before.
+//
 // "iconState": "on" (optional, on a tile with "anim"): the icon shows its active state
 // all the time, except while the entity is unavailable. For an entity whose state says
 // nothing about it, such as the time a dishwasher ends.
@@ -439,8 +443,11 @@ struct PageDef {
   std::vector<FrameDef> frames;
 };
 
+constexpr int LARGE_ICON = 48, LARGE_ICON_MIN = 32, LARGE_ICON_MAX = 56;  // px
+
 struct DeckConfig {
   uint8_t schema = 1;
+  uint8_t largeIcon = LARGE_ICON;  // "largeIcon": "iconStyle": "large" tiles, px
   IconMotion motion = MOTION_DEFAULT;  // "motion": of icons whose tile has none
   String theme;
   String ledEntity;  // HA entity the LED's day level follows, empty = none

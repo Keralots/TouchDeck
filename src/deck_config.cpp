@@ -289,6 +289,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
   }
   cfg.theme = (const char*)(doc["theme"] | "midnight");
   cfg.motion = parseMotion(doc["motion"]);
+  cfg.largeIcon = constrain(doc["largeIcon"] | LARGE_ICON, LARGE_ICON_MIN, LARGE_ICON_MAX) & ~1;
   cfg.ledEntity = (const char*)(doc["led"]["entity"] | "");
   if (cfg.ledEntity.length() && !cfg.ledEntity.startsWith("input_boolean.") &&
       !cfg.ledEntity.startsWith("input_number.") && !cfg.ledEntity.startsWith("light.")) {

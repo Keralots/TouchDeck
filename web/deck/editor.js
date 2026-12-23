@@ -509,6 +509,7 @@ function render() {
   renderPage();
   renderWeather();
   renderMotion();
+  renderIconSize();
   ledSync();
   renderPrinters();
 }
