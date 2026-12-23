@@ -701,3 +701,9 @@ void pcSync(bool force) {
 }
 
 }  // namespace deckui
+
+String deckMetricText(const PcSource* pc, const PcMetric& m) {
+  MetricText mt;
+  deckui::metricText(pc, m, mt);
+  return deckui::withUnit(mt);
+}

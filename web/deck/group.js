@@ -411,7 +411,6 @@ function bindGroupBar(v) {
       $("dkGCp").onclick = () => toPage(true);
     }
     $("dkGDel").onclick = () => {
-      if (!confirm("Remove " + msel.size + (msel.size === 1 ? " tile?" : " tiles?"))) return;
       p.tiles = p.tiles.filter((t) => !msel.has(t));
       pruneFrames(p);
       msel.clear();

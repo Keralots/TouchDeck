@@ -92,9 +92,7 @@ function metricRow(t, i) {
       .join("") +
     (m ? "" : '<option value="' + t.metric + '" selected>#' + t.metric + " (not in the last packet)</option>");
   return (
-    '<div class="dk-tile' +
-    (i === sel ? " sel" : "") +
-    '">' +
+    '<div class="dk-tile">' +
     icBtn(t, i, cp, col, "PC", cp ? t.icon : "Choose an icon") +
     '<div class="dk-tmain"><input type="text" data-l="' +
     i +
@@ -136,10 +134,12 @@ function metricRow(t, i) {
       .join("") +
     "</select>" +
     sizeSel(t, i) +
-    rowTail(i) +
     "</div>" +
     (t.style === "rows" ? rowsField(t, i, ml) : "") +
-    (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
+    '<div class="dk-more">' +
+    colorField(t, i) +
+    whenField(t, i) +
+    "</div>" +
     "</div>"
   );
 }
@@ -178,9 +178,7 @@ const isPcVol = (t) => t.type === "slider" && t.control === "pc-volume";
 function pcVolRow(t, i) {
   const cp = tileCp(t);
   return (
-    '<div class="dk-tile' +
-    (i === sel ? " sel" : "") +
-    '">' +
+    '<div class="dk-tile">' +
     icBtn(t, i, cp, t.color || "#7DB5FF", "PC", t.icon || "Choose an icon") +
     '<div class="dk-tmain"><input type="text" data-l="' +
     i +
@@ -194,9 +192,11 @@ function pcVolRow(t, i) {
       ? '<select data-vpc="' + i + '">' + pcs.map((x) => opt(x.id, x.name, pcOf(t) === x)).join("") + "</select>"
       : "") +
     sizeSel(t, i) +
-    rowTail(i) +
     "</div>" +
-    (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
+    '<div class="dk-more">' +
+    colorField(t, i) +
+    whenField(t, i) +
+    "</div>" +
     "</div>"
   );
 }

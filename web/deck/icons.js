@@ -80,7 +80,7 @@ function lateRender() {
   if (
     (($("dkPage").contains(a) || $("dkWx").contains(a)) && a.matches("input:not([type=checkbox]),select,textarea")) ||
     tilePickerOpen() ||
-    document.querySelector(".dk-gt.drag") ||
+    document.querySelector(".dk-gt.drag, .dk-gt.lift") ||
     (band && !band.hidden)
   ) {
     setTimeout(lateRender, 400);

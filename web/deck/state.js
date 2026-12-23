@@ -72,39 +72,27 @@ let pickFor = -1,
   pickKeep = false,
   pickSet = null; // openPicker: where the picked entity goes, null = the tile
 
-/* Editor view state. cur = page shown, sel = selected tile, more = tile whose options are open
- (indexes into selPage, reset when another page shows). */
+/* Editor view state. cur = page shown, sel = selected tile, its settings fill the panel
+ (an index into selPage, reset when another page shows). */
 let cur = 0,
   sel = -1,
-  more = -1,
-  selPage = null,
-  /* The frame a tap selected while the options were open: the next tap on one of its tiles opens it again (#32). */
-  moreFrame = null;
+  selPage = null;
 /* Tiles selected together on the current page (the group bar), kept as objects so a reorder keeps them. */
 const msel = new Set();
-/* The tile picked in the preview: while it is the selected one, its row stands first, apart from the list
- (a view only, the order stays). */
-let picked = null,
-  showPicked = false;
 /* Group bar: the frame the selected tiles make up exactly (else null), its open section
  (style, frame, show, page or "" for none) and a note shown once after a move or copy that could not keep the arrangement. */
 let gframe = null,
   gtab = "",
   gnote = "";
-/* Page settings fold away; a new page opens them so it can be named. */
-let psetOpen = false;
+/* The panel with nothing selected: "tiles" or "page"; a new page opens its settings so it can be named. */
+let ptab = "tiles";
 /* Select mode: a tap on a tile adds it to the selection or takes it out, and tiles do not drag. */
 let selectMode = false;
 /* The open section of a tile's options (OPT_SECTIONS); it stays when another tile opens. */
 let otab = "content";
 function deselect() {
   sel = -1;
-  more = -1;
 }
-const scrollToRow = (s) => {
-  const row = document.querySelector(s);
-  if (row) row.scrollIntoView({ block: "nearest", behavior: "smooth" });
-};
 /* The deck rejects a page past screen.maxTiles on save, hidden tiles included: say so now. */
 function tileRoom(q, n) {
   const m = scr.maxTiles || 24;
@@ -115,8 +103,6 @@ function tileRoom(q, n) {
 function addTile(p, t) {
   if (!tileRoom(p, 1)) return false;
   p.tiles.push(t);
-  picked = t;
-  showPicked = true;
   sel = p.tiles.length - 1;
   msel.clear();
 }

@@ -79,9 +79,7 @@ function prnTileName(t) {
 function printerRow(t, i) {
   const ps = deck.printers || [];
   return (
-    '<div class="dk-tile' +
-    (i === sel ? " sel" : "") +
-    '"><div class="dk-ic" style="background:#F5B83D">3D</div><div class="dk-tmain"><b>Printer</b><div class="dk-row" style="margin-top:4px"><select data-pt="' +
+    '<div class="dk-tile"><div class="dk-ic" style="background:#F5B83D">3D</div><div class="dk-tmain"><b>Printer</b><div class="dk-row" style="margin-top:4px"><select data-pt="' +
     i +
     '">' +
     ps.map((d) => opt(d.id, d.name || d.id, d.id === t.printer)).join("") +
@@ -122,21 +120,18 @@ function printerRow(t, i) {
     "</div></div>" +
     '<div class="dk-tact">' +
     sizeSel(t, i) +
-    rowTail(i) +
     "</div>" +
-    (i === more
-      ? '<div class="dk-more">' +
-        (t.show === "ams_climate" && t.view !== "drying"
-          ? '<label class="check-row standalone" title="While the unit dries, the tile shows the drying time left and its progress instead."><input type="checkbox" data-pdry="' +
-            i +
-            '"' +
-            (t.drying !== false ? " checked" : "") +
-            '><span class="check-box"></span><span class="check-text"><strong>Show drying while it dries</strong></span></label>'
-          : "") +
-        grp("Colours", (t.show === "ring" ? ringRow(t, i, "#4ADE80") : "") + lookOff(t, i), true) +
-        whenField(t, i) +
-        "</div>"
+    '<div class="dk-more">' +
+    (t.show === "ams_climate" && t.view !== "drying"
+      ? '<label class="check-row standalone" title="While the unit dries, the tile shows the drying time left and its progress instead."><input type="checkbox" data-pdry="' +
+        i +
+        '"' +
+        (t.drying !== false ? " checked" : "") +
+        '><span class="check-box"></span><span class="check-text"><strong>Show drying while it dries</strong></span></label>'
       : "") +
+    grp("Colours", (t.show === "ring" ? ringRow(t, i, "#4ADE80") : "") + lookOff(t, i), true) +
+    whenField(t, i) +
+    "</div>" +
     "</div>"
   );
 }
@@ -418,6 +413,7 @@ function renderPrinters() {
       (b.onclick = () => {
         const d = ps[+b.dataset.prx];
         if (!confirm("Remove " + (d.name || d.id) + " and its printer tiles?")) return;
+        b.blur(); // the list is not redrawn under the focus
         deck.printers = ps.filter((x) => x !== d);
         if (!deck.printers.length) delete deck.printers;
         deck.pages.forEach((p) => {

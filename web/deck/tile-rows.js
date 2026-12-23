@@ -2,9 +2,7 @@
 /* The clock tile: no entity or actions, just its size and colours. */
 function clockRow(t, i) {
   return (
-    '<div class="dk-tile' +
-    (i === sel ? " sel" : "") +
-    '"><div class="dk-ic" style="background:' +
+    '<div class="dk-tile"><div class="dk-ic" style="background:' +
     (t.color || "#E6E8EC") +
     '">12</div><div class="dk-tmain"><b>Clock</b><div class="dk-tsub">Time and date (24h and time zone from Time settings)</div></div>' +
     '<div class="dk-tact"><select data-cd="' +
@@ -25,11 +23,12 @@ function clockRow(t, i) {
     opt("rocks", "Rocks", t.style === "rocks") +
     "</select>" +
     sizeSel(t, i) +
-    rowTail(i) +
     "</div>" +
-    (i === more
-      ? '<div class="dk-more">' + grp("Show", skyChecks(t, i), true) + colorField(t, i) + whenField(t, i) + "</div>"
-      : "") +
+    '<div class="dk-more">' +
+    grp("Show", skyChecks(t, i), true) +
+    colorField(t, i) +
+    whenField(t, i) +
+    "</div>" +
     "</div>"
   );
 }
@@ -128,9 +127,7 @@ function wxField(t, i) {
 function weatherRow(t, i) {
   const fc = t.forecast || "days";
   return (
-    '<div class="dk-tile' +
-    (i === sel ? " sel" : "") +
-    '"><div class="dk-ic" style="background:' +
+    '<div class="dk-tile"><div class="dk-ic" style="background:' +
     (t.color || "#4FA3FF") +
     '">\u00B0</div><div class="dk-tmain"><b>Weather</b><div class="dk-tsub">' +
     esc(wxPlace()) +
@@ -143,9 +140,12 @@ function weatherRow(t, i) {
     opt("none", "No forecast", fc === "none") +
     "</select>" +
     sizeSel(t, i) +
-    rowTail(i) +
     "</div>" +
-    (i === more ? '<div class="dk-more">' + wxField(t, i) + colorField(t, i) + whenField(t, i) + "</div>" : "") +
+    '<div class="dk-more">' +
+    wxField(t, i) +
+    colorField(t, i) +
+    whenField(t, i) +
+    "</div>" +
     "</div>"
   );
 }
@@ -154,9 +154,7 @@ function weatherRow(t, i) {
 function agentRow(t, i) {
   const cp = iconCp(t.icon) || iconCp("mdi:robot-outline");
   return (
-    '<div class="dk-tile' +
-    (i === sel ? " sel" : "") +
-    '">' +
+    '<div class="dk-tile">' +
     icBtn(t, i, cp, t.color || "#B388FF", "AI", t.icon || "automatic: follows the conversation") +
     '<div class="dk-tmain"><input type="text" data-l="' +
     i +
@@ -165,18 +163,18 @@ function agentRow(t, i) {
     '" placeholder="AI Agent"><div class="dk-tsub">Tap to talk, tap again to end the conversation</div></div>' +
     '<div class="dk-tact">' +
     sizeSel(t, i) +
-    rowTail(i) +
     "</div>" +
-    (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
+    '<div class="dk-more">' +
+    colorField(t, i) +
+    whenField(t, i) +
+    "</div>" +
     "</div>"
   );
 }
 function vizRow(t, i) {
   const scope = t.style === "scope";
   return (
-    '<div class="dk-tile' +
-    (i === sel ? " sel" : "") +
-    '"><div class="dk-ic" style="background:' +
+    '<div class="dk-tile"><div class="dk-ic" style="background:' +
     (t.color || "#7DB5FF") +
     '">' +
     (scope ? "~" : "EQ") +
@@ -190,9 +188,11 @@ function vizRow(t, i) {
     opt("scope", "Scope", scope) +
     "</select>" +
     sizeSel(t, i) +
-    rowTail(i) +
     "</div>" +
-    (i === more ? '<div class="dk-more">' + colorField(t, i) + whenField(t, i) + "</div>" : "") +
+    '<div class="dk-more">' +
+    colorField(t, i) +
+    whenField(t, i) +
+    "</div>" +
     "</div>"
   );
 }
@@ -259,9 +259,7 @@ function bluosField(t, i) {
 }
 function mediaRow(t, i) {
   return (
-    '<div class="dk-tile' +
-    (i === sel ? " sel" : "") +
-    '"><div class="dk-ic" style="background:' +
+    '<div class="dk-tile"><div class="dk-ic" style="background:' +
     (t.color || "#E6E8EC") +
     '">' +
     (t.entity ? (t.auto ? "A" : "HA") : "PC") +
@@ -275,16 +273,13 @@ function mediaRow(t, i) {
     '<div class="dk-tact">' +
     mediaSrcSel(t, i) +
     sizeSel(t, i) +
-    rowTail(i) +
     "</div>" +
-    (i === more
-      ? '<div class="dk-more">' +
-        colorField(t, i) +
-        bluosField(t, i) +
-        whenField(t, i) +
-        (t.entity ? attentionField(t, i) + progressField(t, i) : "") +
-        "</div>"
-      : "") +
+    '<div class="dk-more">' +
+    colorField(t, i) +
+    bluosField(t, i) +
+    whenField(t, i) +
+    (t.entity ? attentionField(t, i) + progressField(t, i) : "") +
+    "</div>" +
     "</div>"
   );
 }
@@ -398,7 +393,7 @@ function bindRowFields(v) {
   );
   el.querySelectorAll("[data-wxgo]").forEach((x) => (x.onclick = showWeatherCard));
   if ($("dkWxAnim")) {
-    const t = p.tiles[more];
+    const t = p.tiles[sel];
     $("dkWxAnim").onchange = () => {
       if ($("dkWxAnim").checked) delete t.animate;
       else t.animate = false;

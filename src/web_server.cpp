@@ -3635,6 +3635,39 @@ static void handlePcPairCancel() {
   sendJsonMessage(200, true, "Pairing cancelled");
 }
 
+// GET /api/deck/values - what the portal's editor shows on the tiles: "link", "ha"
+// (haValuesJson), "clock" and "pc": {"<id>" or "@deck": [[metric id, text], ...]}.
+static void handleDeckValues() {
+  JsonDocument doc(psramJson());
+  doc["link"] = deck::haLinkName(deck::haLink());
+  deck::haValuesJson(doc["ha"].to<JsonObject>());
+  if (backlightTimeValid()) {
+    const time_t now = time(nullptr);
+    struct tm lt;
+    localtime_r(&now, &lt);
+    char text[8];
+    snprintf(text, sizeof(text), netSettings.use24h ? "%02d:%02d" : "%d:%02d",
+             netSettings.use24h ? lt.tm_hour : (lt.tm_hour + 11) % 12 + 1, lt.tm_min);
+    doc["clock"] = text;
+  }
+  JsonObject pcs = doc["pc"].to<JsonObject>();
+  const auto add = [&pcs](const char* id, const PcSource& src) {
+    JsonArray list = pcs[id].to<JsonArray>();
+    for (uint8_t i = 0; i < src.data.count; i++) {
+      const PcMetric& m = src.data.metrics[i];
+      if (!isfinite(m.value)) continue;
+      JsonArray v = list.add<JsonArray>();
+      v.add(m.id);
+      v.add(deckMetricText(&src, m));
+    }
+  };
+  for (int p = 0; p < MAX_PCS; p++)
+    if (pcSources[p].used && pcSources[p].data.online) add(pcSources[p].id, pcSources[p]);
+  if (const PcSource* dev = deviceSource()) add("@deck", *dev);
+  if (doc.overflowed()) return sendJsonMessage(500, false, "Out of memory");
+  sendJson(doc);
+}
+
 // GET /api/pc/status?id=<pc_id> -> {"known", "paired"}: the companion checks the
 // device still holds its key (it is gone after a flash erase).
 static void handlePcStatus() {
@@ -3914,6 +3947,7 @@ void initWebServer() {
   server.on("/api/deck/tap", HTTP_POST, handleDeckTap);
   server.on("/api/deck/timer", HTTP_GET, handleTimerGet);
   server.on("/api/deck/timer", HTTP_POST, handleTimerPost);
+  server.on("/api/deck/values", HTTP_GET, handleDeckValues);
   server.on("/api/pc/forget", HTTP_POST, handlePcForget);
   server.on("/api/pc/status", HTTP_GET, handlePcStatus);
   server.on("/api/pc/pair", HTTP_POST, handlePcPair);

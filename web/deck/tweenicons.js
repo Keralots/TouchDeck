@@ -138,7 +138,7 @@ function renderMotion() {
   $("dkScMotion").innerHTML =
     deck && scPack
       ? '<div class="field" style="margin-top:12px;max-width:260px">' +
-        lbl("Motion", SC_MOTION_HINT + " A tile can have its own setting (Edit > Appearance). Each moving icon costs some speed.") +
+        lbl("Motion", SC_MOTION_HINT + " A tile can have its own setting (Appearance). Each moving icon costs some speed.") +
         '<select id="dkScMo">' +
         scMotionOpts(scDeckMotion()) +
         "</select></div>"

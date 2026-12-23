@@ -75,27 +75,30 @@ function renderPage() {
     return;
   }
   const p = ps[cur];
-  /* sel and more are indexes into one page: drop them when another page shows. */
+  /* sel is an index into one page: drop it when another page shows. */
   if (p !== selPage) {
     selPage = p;
     deselect();
-    moreFrame = null;
   }
   for (const t of msel) if (!p.tiles.includes(t) || hidT(t)) msel.delete(t);
-  const top = msel.size ? -1 : p.tiles.indexOf(picked);
-  if (top < 0 || top !== sel || hidT(picked)) picked = null;
+  if (msel.size || !p.tiles[sel] || offT(p.tiles[sel])) deselect();
   const [c, r] = grid(p);
   const v = { ps, el, p, c, r, land: ori === "landscape", at: layout(p) };
+  const old = $("dkPanel"),
+    top = old && old.dataset.key === panelKey(p) ? old.scrollTop : 0;
   el.innerHTML = pageHtml(v);
   /* Folded hints first: the rows must be in their place before anything scrolls to them. */
   if (window.snFoldTips) window.snFoldTips();
   el.querySelectorAll(".dk-tile:not(.dk-gbar) > .dk-more").forEach(optionTabs);
-  if (showPicked) {
-    showPicked = false;
-    scrollToRow(".dk-picked .dk-tile");
-  }
+  $("dkPanel").scrollTop = top;
+  showValues();
+  sheetRoom();
+  $("dkUndo").onclick = undo;
+  $("dkRedo").onclick = redo;
+  undoSync();
+  bindPanel(v);
   bindRows(v);
-  bindPageSettings(v);
+  if ($("dkPName")) bindPageSettings(v);
   bindGrid(v);
   bindAddTile(v);
   bindGroupBar(v);
@@ -107,19 +110,10 @@ function renderPage() {
   bindRowFields(v);
   bindPcTiles(v);
 }
-/* The page's HTML: settings, grid preview, group bar and tile rows. */
+/* The page's HTML: the toolbar, the grid preview and the panel beside it. */
 function pageHtml(v) {
   const { ps, p, c, r, land, at } = v;
-  const top = msel.size ? -1 : p.tiles.indexOf(picked),
-    pick = (scr.pick || { landscape: [6, 4], portrait: [4, 6] })[ori],
-    lost = p.tiles.map((t, k) => k).filter((k) => !at[k] && !hidT(p.tiles[k]));
-  let cells = 0;
-  at.forEach((a) => {
-    if (a) cells += (a.w * a.h) / 4;
-  });
-  /* Wide windows: page settings in two columns, the right one lined up with the tile list. */
-  const oriHint =
-    "Every page keeps a landscape and a portrait layout; the editor shows the one of the deck's rotation. To edit the other, turn the deck in Appearance > Rotation.";
+  const lost = p.tiles.map((t, k) => k).filter((k) => !at[k] && !hidT(p.tiles[k]));
   let h =
     '<div class="dk-bar"><button type="button" class="btn btn-accent" id="dkAddToggle" aria-expanded="false" aria-controls="dkAddPanel">+ Add tile</button>' +
     '<button type="button" class="btn' +
@@ -129,49 +123,22 @@ function pageHtml(v) {
     '" title="Tap tiles to select several, then change them together">' +
     (selectMode ? "Done" : "Select") +
     "</button>" +
+    undoButtons() +
     '<button type="button" class="btn' +
-    (psetOpen ? " on" : "") +
-    '" id="dkPsetT" aria-expanded="' +
-    psetOpen +
-    '" aria-controls="dkPset">Page settings</button><span class="dk-psum">' +
+    (panelView() === "page" ? " on" : "") +
+    '" id="dkPsetT" aria-controls="dkPanel">Page settings</button><span class="dk-psum">' +
     esc(pageSummary(p, c, r, land)) +
     "</span></div>" +
-    tilePicker() +
-    '<div class="dk-pset' +
-    (psetOpen ? "" : " hidden") +
-    '" id="dkPset"><div class="dk-pcol"><div class="field" style="margin-bottom:12px"><div class="dk-row"><span class="field-label" style="margin:0">Layout<button type="button" class="tip-btn" data-tg title="' +
-    esc(oriHint) +
-    '">?</button></span><span>' +
-    (land ? "Landscape" : "Portrait") +
-    ', as on the deck</span></div><p class="field-hint tip">' +
-    esc(oriHint) +
-    "</p></div>";
-  h +=
-    '<div class="grid-2 dk-phead"><div class="field"><label class="field-label">Page name</label><input type="text" id="dkPName" value="' +
-    esc(p.name || "") +
-    '"></div><div class="field"><label class="field-label">Grid (columns x rows)</label><div class="dk-row"><select id="dkPCols" style="width:auto">' +
-    gridOpts(pick[0], c) +
-    '</select><span>x</span><select id="dkPRows" style="width:auto">' +
-    gridOpts(pick[1], r) +
-    '</select><button type="button" class="btn" id="dkPLeft" style="margin-left:auto">Move left</button><button type="button" class="btn" id="dkPRight">Move right</button><button type="button" class="btn" id="dkPDup">Duplicate</button><button type="button" class="btn btn-danger" id="dkPDel">Delete page</button></div></div></div></div><div class="dk-pcol">';
-  h += pageWhenField(p);
-  h +=
-    '<label class="check-row standalone"><input type="checkbox" id="dkPStack"' +
-    (stackedAt(ps, cur) ? " checked" : "") +
-    (cur === 0 ? " disabled" : "") +
-    '><span class="check-box"></span><span class="check-text"><strong>Below the previous page</strong><span class="ct-hint">Stacked pages form one column: swipe up and down between them, left and right to the next column. Move left/right moves a column head with its column, or swaps a stacked page within its column.</span></span></label>' +
-    '<label class="check-row standalone"><input type="checkbox" id="dkPHome"' +
-    (p.home ? " checked" : "") +
-    '><span class="check-box"></span><span class="check-text"><strong>Home page</strong><span class="ct-hint">The deck starts on this page after power-on or a restart, and falls back to it when a shown page goes away. Only one page is home; while it is hidden (a condition or a printer that is off) the first page takes its place.</span></span></label></div></div>' +
-    whenBar(p);
+    tilePicker();
   let g = "";
   for (let y = 0; y < r; y++)
     for (let x = 0; x < c; x++)
       g += '<div class="dk-cell" style="grid-area:' + (2 * y + 1) + "/" + (2 * x + 1) + '/span 2/span 2"></div>';
   const hd = headerOn ? 30 : 0;
-  /* Wide windows: grid preview (sticky) left, tile list right; narrow: stacked. */
   h +=
-    '<div class="dk-split"><div class="dk-left"><div class="dk-grid' +
+    '<div class="dk-split' +
+    (sel >= 0 || msel.size ? " open" : "") +
+    '"><div class="dk-left"><div class="dk-grid' +
     (land ? "" : " pt") +
     (selectMode ? " selmode" : "") +
     '" id="dkGrid" style="grid-template-columns:repeat(' +
@@ -221,128 +188,14 @@ function pageHtml(v) {
       '<p class="dk-cap over">No room on the page for these: drag one to a free place, make it smaller or remove it.</p><div class="dk-tray">' +
       lost.map((k) => gtile(p.tiles[k], k, null)).join("") +
       "</div>";
-  h +=
-    '<p class="field-hint">Drag a tile to move it, or onto another tile, which then moves to where the dragged one was; the corner handle resizes. Both go in half-cell steps. Tap a tile to put its settings first in the list. To select several, press Select and tap them (or Ctrl+click or long-press them, or drag across them from an empty cell): they then move together and share one set of settings.</p>';
-  if (sel >= 0 && p.tiles[sel] && ps.length > 1)
-    h +=
-      '<div class="dk-row"><span class="dk-tsub" style="margin:0">Move the selected tile to</span><select id="dkMvPg" style="width:auto">' +
-      ps.map((q, i) => (i === cur ? "" : opt(String(i), q.name || q.id, false))).join("") +
-      '</select><button type="button" class="btn" id="dkMv">Move</button></div>';
-  const rows = p.tiles.map((t, i) => {
-    if (t.type === "metric") return metricRow(t, i);
-    if (t.type === "clock") return clockRow(t, i);
-    if (t.type === "media") return mediaRow(t, i);
-    if (t.type === "viz") return vizRow(t, i);
-    if (t.type === "weather") return weatherRow(t, i);
-    if (t.type === "agent") return agentRow(t, i);
-    if (isPcVol(t)) return pcVolRow(t, i);
-    if (t.type === "printer") return offT(t) ? "" : printerRow(t, i);
-    const d = domainOf(t.entity);
-    const en = entMap[t.entity];
-    const nm = en && en.name ? en.name : t.entity || (isHttpSensor(t) ? "HTTP sensor" : "No entity");
-    const cp = iconOptional(t) ? iconCp(t.icon) : tileCp(t);
-    const acts = isHttpSensor(t)
-      ? ""
-      : [t.tap && "Tap: " + actText(t.tap), t.hold && "Hold: " + actText(t.hold)].filter(Boolean).join(" \u00b7 ");
-    return (
-      '<div class="dk-tile' +
-      (i === sel ? " sel" : "") +
-      '">' +
-      icBtn(
-        t,
-        i,
-        cp,
-        t.color || COL[d] || "#7DB5FF",
-        esc((d || "?").slice(0, 2).toUpperCase()),
-        t.icon === "none" ? "No icon" : cp ? t.icon || (en && en.icon) || "automatic" : "Choose an icon",
-      ) +
-      '<div class="dk-tmain"><input type="text" data-l="' +
-      i +
-      '" value="' +
-      esc(t.label === "" ? " " : t.label || "") +
-      '" placeholder="' +
-      esc(nm) +
-      '"><div class="dk-tsub">' +
-      esc(
-        t.entity || (isHttpSensor(t) ? "HTTP sensor" + (t.http.path ? ": " + t.http.path : "") : acts || "no entity"),
-      ) +
-      (en && en.state ? " - " + esc(en.state) + (en.unit ? " " + esc(en.unit) : "") : "") +
-      "</div>" +
-      (t.entity && acts ? '<div class="dk-tsub" style="margin-top:2px">' + esc(acts) + "</div>" : "") +
-      "</div>" +
-      '<div class="dk-tact">' +
-      (isHttpSensor(t)
-        ? "<span>HTTP sensor</span>"
-        : '<select data-t="' +
-          i +
-          '"><option value="toggle"' +
-          (t.type === "toggle" ? " selected" : "") +
-          ">" +
-          (d === "climate" ? "Thermostat" : "Switch") +
-          '</option><option value="action"' +
-          (t.type === "action" ? " selected" : "") +
-          '>Button</option><option value="sensor"' +
-          (t.type === "sensor" ? " selected" : "") +
-          ">Sensor</option>" +
-          (SLIDER.includes(d) || t.type === "slider"
-            ? '<option value="slider"' + (t.type === "slider" ? " selected" : "") + ">Slider</option>"
-            : "") +
-          (d === "cover" || t.type === "cover"
-            ? '<option value="cover"' + (t.type === "cover" ? " selected" : "") + ">Cover</option>"
-            : "") +
-          "</select>") +
-      sizeSel(t, i) +
-      (isHttpSensor(t) || t.type === "action"
-        ? ""
-        : '<button type="button" class="btn" data-e="' + i + '">Entity</button>') +
-      rowTail(i) +
-      "</div>" +
-      (i === more ? moreRow(t, i) : "") +
-      "</div>"
-    );
-  });
-  h +=
-    '</div><div class="dk-right">' +
-    (msel.size ? groupBar(p, ps, at) : "") +
-    (picked
-      ? '<div class="dk-picked"><span class="dk-sec">Selected tile</span>' + rows.splice(top, 1)[0] + "</div>"
-      : "") +
-    '<div class="dk-tiles" id="dkTiles">' +
-    rows.join("") +
-    "</div>";
-  h +=
-    '<p class="dk-cap">' +
-    +cells.toFixed(2) +
-    " of " +
-    c * r +
-    " cells used</p>" +
-    pcList() +
-    '<p class="field-hint">Chart and Bar need a wide tile (2x1 on most grids, a 2x0.5 one fits them in a row between the name and the number, a narrower one shows the number), so picking one makes a 1x1 tile 2x1.</p></div></div>';
-  return h;
+  h += whenBar(p) + "</div>";
+  return (
+    h + '<aside class="dk-panel" id="dkPanel" data-key="' + esc(panelKey(p)) + '">' + panelHtml(v) + "</aside></div>"
+  );
 }
-/* Tile rows: select, reorder, remove, type, size, entity and the options toggle. */
+/* The main fields of the selected tile, and the order in the tile list. */
 function bindRows(v) {
   const { el, p } = v;
-  /* A click on a row's free area selects its tile in the preview. */
-  el.querySelectorAll("#dkTiles > .dk-tile").forEach((row) => {
-    const x = row.querySelector("[data-x]");
-    if (x)
-      row.onclick = (e) => {
-        const k = +x.dataset.x;
-        if (e.target.closest("input,select,button,textarea,a,label,.dk-more")) return;
-        if (selectMode) return tapTile(p, k, e, false);
-        if (k === sel) return;
-        msel.clear();
-        sel = k;
-        picked = null;
-        if (more >= 0) more = k;
-        /* The block above goes away: scroll so the clicked row stays where it was. */
-        const y = row.getBoundingClientRect().top;
-        renderPage();
-        const del = document.querySelector('#dkTiles [data-x="' + k + '"]');
-        if (del) window.scrollBy({ top: del.closest(".dk-tile").getBoundingClientRect().top - y, behavior: "instant" });
-      };
-  });
   el.querySelectorAll("[data-l]").forEach(
     (x) =>
       (x.oninput = (e) => {
@@ -390,29 +243,16 @@ function bindRows(v) {
         if (i < 1) return;
         const t = p.tiles.splice(i, 1)[0];
         p.tiles.splice(i - 1, 0, t);
-        sel = p.tiles.indexOf(picked);
-        more = -1;
         edited();
       }),
   );
   el.querySelectorAll("[data-x]").forEach(
     (x) =>
       (x.onclick = () => {
-        const t = p.tiles[+x.dataset.x];
-        if (!confirm('Remove the tile "' + (t.label || t.id) + '"?')) return;
         p.tiles.splice(+x.dataset.x, 1);
         pruneFrames(p);
-        sel = p.tiles.indexOf(picked);
-        more = -1;
+        deselect();
         edited();
-      }),
-  );
-  el.querySelectorAll("[data-mo]").forEach(
-    (x) =>
-      (x.onclick = () => {
-        const i = +x.dataset.mo;
-        more = more === i ? -1 : i;
-        renderPage();
       }),
   );
 }
@@ -505,12 +345,6 @@ function bindPageSettings(v) {
     setDirty(true);
     render();
   };
-  $("dkPsetT").onclick = () => {
-    psetOpen = !psetOpen;
-    $("dkPset").classList.toggle("hidden", !psetOpen);
-    $("dkPsetT").classList.toggle("on", psetOpen);
-    $("dkPsetT").setAttribute("aria-expanded", String(psetOpen));
-  };
   $("dkPWh").onchange = (e) => {
     const v = e.target.value;
     if (!v) {
@@ -534,7 +368,6 @@ function bindGrid(v) {
     selectMode = !selectMode;
     if (selectMode) {
       deselect();
-      picked = null;
     }
     renderPage();
   };
@@ -570,7 +403,6 @@ function bindAddTile(v) {
       type: "sensor",
       http: { url: "", path: "", poll: 30 },
     });
-    more = p.tiles.length - 1;
     edited();
   };
   if ($("dkAddMedia"))
@@ -614,7 +446,6 @@ function bindAddTile(v) {
       const t = { id: "c" + Date.now().toString(36), type: "action" };
       pcCmdSet(t, "media_play_pause");
       addTile(p, t);
-      more = p.tiles.length - 1;
       edited();
     };
   if ($("dkAddPcVol"))
@@ -632,11 +463,11 @@ function bindAddTile(v) {
     };
   $("dkAddHttp").onclick = () => {
     addTile(p, { id: "h" + Date.now().toString(36), type: "action", label: "Button", tap: { action: "none" } });
-    more = p.tiles.length - 1;
     edited();
   };
   $("dkAddDev").onclick = async () => {
     if (!DECK.metrics.length) await loadPc();
+    if (!pages().includes(p)) return; // undone meanwhile
     if (!DECK.metrics.length) {
       alert("This firmware has no deck metrics.");
       return;
@@ -649,6 +480,7 @@ function bindAddTile(v) {
   if ($("dkAddPc"))
     $("dkAddPc").onclick = async () => {
       if (!pcs.some((pc) => (pc.metrics || []).length)) await loadPc();
+      if (!pages().includes(p)) return;
       const pc = pcs.find((pc) => (pc.metrics || []).length);
       if (!pc) {
         alert("No PC metrics yet - start the companion app on the PC.");

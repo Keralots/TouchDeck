@@ -7,20 +7,29 @@ const pagesSync = () =>
   );
 
 /* save; the Printers page saves the same deck from its save bar */
+let deckSaving = 0; /* sent, no answer yet: the device may hold either deck */
 async function saveDeck() {
   const rev = deckRev,
     body = JSON.stringify(deck);
+  deckSaving++;
   try {
     await api("/api/deck", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: body,
     });
+    deckSaving--;
     notePrnSaved(JSON.parse(body).printers);
     if (rev === deckRev) setDirty(false);
+    else {
+      undoSaved = body;
+      showDirty(undoNow !== body);
+    }
     pagesSync();
     return true;
   } catch (e) {
+    deckSaving--;
+    if (rev !== deckRev) showDirty(undoNow !== undoSaved);
     alert("Not saved: " + e.message);
     return false;
   }
@@ -45,7 +54,10 @@ async function storeSecrets(list) {
     q.set("code", x.c);
     await api("/api/printers/secret", { method: "POST", body: q });
     const v = prnSec.get(x.d); /* retyped while it was sent: keep the newer one */
-    if (v && (v.s || "") === x.s && (v.c || "") === x.c) prnSec.delete(x.d);
+    if (v && (v.s || "") === x.s && (v.c || "") === x.c) {
+      v.s = v.c = ""; // undo steps share this object
+      prnSec.delete(x.d);
+    }
   }
   if (list.length) {
     renderPrinters();
@@ -74,7 +86,12 @@ window.snPageSave.printers = {
   },
   async revert() {
     if (dirty) await loadDeck();
-    else (deck && deck.printers ? deck.printers : []).forEach((d) => prnSec.delete(d));
+    else
+      (deck && deck.printers ? deck.printers : []).forEach((d) => {
+        const v = prnSec.get(d);
+        if (v) v.s = v.c = "";
+        prnSec.delete(d);
+      });
     renderPrinters();
     if (window.snSaveBarUpdate) window.snSaveBarUpdate();
   },
@@ -101,6 +118,7 @@ function useDeck(r) {
   });
   headerOn = r.header !== false;
   notePrnSaved(deck.printers);
+  undoReset();
 }
 /* Revert on the Printers page: the deck as stored, so unsaved editor changes go too. */
 async function loadDeck() {
@@ -111,7 +129,6 @@ async function loadDeck() {
     return false;
   }
   deselect();
-  moreFrame = null;
   msel.clear();
   selectMode = false;
   cur = Math.max(0, Math.min(cur, pages().length - 1));
@@ -140,8 +157,15 @@ $("dkPrnAdd").onclick = () => {
     if (visible()) {
       haStatus();
       printersStatus();
+      loadValues();
     }
   }, 3000);
+  new ResizeObserver(drawRings).observe($("dkPage"));
+  /* A lifted tile moves instead of the page; no long-press menu over it. */
+  $("dkPage").addEventListener("touchmove", (e) => lifted && e.cancelable && e.preventDefault(), { passive: false });
+  $("dkPage").addEventListener("contextmenu", (e) => {
+    if (e.pointerType !== "mouse" && e.target.closest(".dk-gt")) e.preventDefault();
+  });
   /* The pages first: the deck sends one file at a time, and the icon fonts are 1-2 MB each. */
   try {
     const [r] = await Promise.all([api("/api/deck"), loadPc()]);
@@ -149,6 +173,7 @@ $("dkPrnAdd").onclick = () => {
     useDeck(r);
     render();
     pagesSync();
+    loadValues();
     const at = location.hash.match(/^#setup-(\w+)$/); // the guide moved to the deck's new address
     if (at) history.replaceState(null, "", location.pathname);
     /* Not over a form someone is already filling in. */

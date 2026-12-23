@@ -179,67 +179,58 @@ function gchip(t, col, cp) {
     "</span>"
   );
 }
+/* The kinds without an entity: letters in place of an icon, colour, name. */
+function tileKind(t) {
+  if (t.type === "metric") {
+    const m = mlist(t).find((x) => x.id === t.metric);
+    return ["PC", PAL[((t.metric || 1) - 1) % 8], m ? m.name : "Metric #" + t.metric];
+  }
+  if (t.type === "media") return ["PC", "", "Now playing"];
+  if (t.type === "clock") return ["12", "#E6E8EC", "Clock"];
+  if (t.type === "printer") return ["3D", "#F5B83D", prnTileName(t)];
+  if (t.type === "viz") return ["?", "", t.style === "scope" ? "Oscilloscope" : "Visualizer"];
+  if (t.type === "weather") return ["?", "#4FA3FF", "Weather"];
+  return null;
+}
+function tileName(t) {
+  const k = tileKind(t),
+    en = entMap[t.entity];
+  if (k) return t.type === "metric" ? t.label || k[2] : k[2];
+  if (t.type === "agent") return t.label || "AI Agent";
+  return t.label || (en && en.name) || t.entity || "Tile";
+}
+function tileMark(t) {
+  const k = tileKind(t),
+    d = domainOf(t.entity),
+    col = t.color || (k && k[1]) || COL[d] || "#7DB5FF",
+    cp = k ? 0 : tileCp(t);
+  if (iconTile(t)) return gchip(t, col, cp);
+  return (
+    '<i style="color:' +
+    col +
+    '"' +
+    (cp ? "" : ' class="tx"') +
+    ">" +
+    (cp ? String.fromCodePoint(cp) : k ? k[0] : esc((d || "?").slice(0, 2).toUpperCase())) +
+    "</i>"
+  );
+}
 function gtile(t, k, a) {
-  const m = t.type === "metric",
-    mm = m && mlist(t).find((x) => x.id === t.metric),
-    en = entMap[t.entity],
-    d = domainOf(t.entity);
-  const np = t.type === "media",
-    ck = t.type === "clock",
-    pr = t.type === "printer",
-    vz = t.type === "viz",
-    wx = t.type === "weather",
-    col =
-      t.color ||
-      (m ? PAL[((t.metric || 1) - 1) % 8] : ck ? "#E6E8EC" : pr ? "#F5B83D" : wx ? "#4FA3FF" : COL[d] || "#7DB5FF"),
-    cp = m || ck || pr || np || vz || wx ? 0 : tileCp(t);
-  const nm = np
-    ? "Now playing"
-    : wx
-      ? "Weather"
-      : vz
-        ? t.style === "scope"
-          ? "Oscilloscope"
-          : "Visualizer"
-        : ck
-          ? "Clock"
-          : pr
-            ? prnTileName(t)
-            : t.type === "agent"
-              ? t.label || "AI Agent"
-              : t.label || (m ? (mm ? mm.name : "Metric #" + t.metric) : (en && en.name) || t.entity || "Tile");
-  const chip = iconTile(t) ? gchip(t, col, cp) : null;
   return (
     '<div class="dk-gt' +
     (k === sel ? " sel" : "") +
     (msel.has(t) ? " msel" : "") +
-    (a && a.h < 2 ? " row" : "") +
-    (a && a.h < 2 && a.w < 2 && t.iconStyle !== "text" ? " ic" : "") +
+    (t.type === "clock" ? " clock" : "") +
     '" data-g="' +
     k +
     '"' +
-    (a ? ' style="grid-area:' + (a.y + 1) + "/" + (a.x + 1) + "/span " + a.h + "/span " + a.w + '"' : "") +
+    (a ? ' style="grid-area:' + garea(a) + '"' : "") +
     ">" +
-    (chip !== null
-      ? chip
-      : '<i style="color:' +
-        col +
-        '"' +
-        (cp ? "" : ' class="tx"') +
-        ">" +
-        (cp
-          ? String.fromCodePoint(cp)
-          : m || np
-            ? "PC"
-            : ck
-              ? "12"
-              : pr
-                ? "3D"
-                : esc((d || "?").slice(0, 2).toUpperCase())) +
-        "</i>") +
-    "<b>" +
-    esc(nm) +
-    "</b>" +
+    (t.type === "clock" ? "" : tileMark(t)) +
+    '<span class="dk-gv"><b>' +
+    esc(tileName(t)) +
+    "</b><span></span></span>" +
+    (t.progress && a ? '<svg class="dk-ring" aria-hidden="true"><path/></svg>' : "") +
     (a ? '<span class="dk-rs" data-rs="' + k + '"></span>' : "") +
     "</div>"
   );
@@ -330,43 +321,92 @@ function pruneFrames(p) {
  selected toggles it in the multi-selection; a plain tap selects it alone. */
 function tapTile(p, k, ev, long) {
   const t = p.tiles[k];
-  if (selectMode || long || ev.ctrlKey || ev.metaKey || ev.shiftKey || (msel.size && ev.pointerType !== "mouse")) {
+  if (
+    selectMode ||
+    long ||
+    ev.ctrlKey ||
+    ev.metaKey ||
+    ev.shiftKey ||
+    (msel.size && ev.pointerType !== "mouse" && !isSel(frameMates(p, t)))
+  ) {
     if (!msel.size && sel >= 0 && sel !== k && p.tiles[sel]) msel.add(p.tiles[sel]);
     if (msel.has(t)) msel.delete(t);
     else msel.add(t);
     deselect();
-    moreFrame = null;
     renderPage();
     return;
   }
   /* A framed tile selects its frame first, a second tap the tile alone. */
   const fm = frameMates(p, t),
-    grab = fm.length > 1 && !isSel(fm),
-    keep = more >= 0 || (moreFrame && isSel(moreFrame));
-  moreFrame = null;
+    grab = fm.length > 1 && !isSel(fm);
   msel.clear();
   if (grab) {
     fm.forEach((x) => msel.add(x));
-    if (keep) moreFrame = fm;
     deselect();
     renderPage();
     return;
   }
   sel = k;
-  picked = t;
-  if (keep) more = k;
   renderPage();
-  scrollToRow(".dk-tile.sel");
 }
-/* Touch and pen: holding a tile still this long selects it. */
-const LONG_MS = 450;
-const longPress = (e, n, f) =>
-  e.pointerType === "mouse"
-    ? 0
-    : setTimeout(() => {
-        n.onpointermove = n.onpointerup = n.onpointercancel = null;
-        f();
-      }, LONG_MS);
+/* Touch and pen: a swipe scrolls the page, holding a tile lifts it off the grid to be
+ dragged; let go in place after LONG_MS it joins the selection, sooner it is a tap. */
+const HOLD_MS = 300,
+  LONG_MS = 450;
+let lifted = false;
+["pointerdown", "pointerup", "pointercancel"].forEach((x) =>
+  document.addEventListener(x, (e) => e.isPrimary && (lifted = false), true),
+);
+function holdTile(e, p, at, k) {
+  const n = e.currentTarget,
+    t0 = performance.now(),
+    end = () => {
+      clearTimeout(tm);
+      n.onpointermove = n.onpointerup = n.onpointercancel = null;
+    };
+  let x = e.clientX,
+    y = e.clientY;
+  const tm = setTimeout(() => {
+    end();
+    if (!n.isConnected) return; // drawn again meanwhile
+    lifted = true;
+    if (navigator.vibrate) navigator.vibrate(15);
+    dragTile({ currentTarget: n, pointerId: e.pointerId, clientX: x, clientY: y, held: t0 }, p, at, k, false);
+  }, HOLD_MS);
+  n.onpointermove = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    x = ev.clientX;
+    y = ev.clientY;
+    if (Math.abs(x - e.clientX) + Math.abs(y - e.clientY) > 10) end();
+  };
+  n.onpointerup = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    end();
+    if (pickFrame(p, at, k, ev)) renderPage();
+    else tapTile(p, k, ev, false);
+  };
+  n.onpointercancel = (ev) => ev.pointerId === e.pointerId && end();
+}
+/* The end of a press that moved nothing; was = the selection before it, when it took a frame along. */
+function pressEnd(e, ev, p, k, was) {
+  const long = !!e.held && performance.now() - e.held >= LONG_MS;
+  if (ev.type !== "pointerup" || (was && !long)) return renderPage();
+  if (was) {
+    msel.clear();
+    was.forEach((t) => msel.add(t));
+  }
+  tapTile(p, k, ev, long);
+}
+/* A press on a framed tile that is not picked yet takes its whole frame along. */
+function pickFrame(p, at, k, e) {
+  const fm = frameMates(p, p.tiles[k]);
+  if (!at[k] || sel === k || msel.has(p.tiles[k]) || e.ctrlKey || e.metaKey || e.shiftKey || fm.length < 2)
+    return false;
+  msel.clear();
+  fm.forEach((x) => msel.add(x));
+  deselect();
+  return true;
+}
 /* Grid geometry: half-cell pitch in px from the grid's box, padding and gap. */
 function gmetrics(p) {
   const g = $("dkGrid"),
@@ -380,7 +420,7 @@ function gmetrics(p) {
   return { g: g, c: c, r: r, b: b, pad: pad, sx: (b.width - 2 * pad + gap) / c, sy: (b.height - 2 * pad + gap) / r };
 }
 /* Selected tiles dragged together, by whole half cells, onto free cells only (no swaps). */
-function gdragGroup(e, p, at, k, fresh) {
+function gdragGroup(e, p, at, k, was) {
   const n = e.currentTarget,
     m = gmetrics(p),
     ks = p.tiles.map((t, i) => i).filter((i) => at[i] && msel.has(p.tiles[i])),
@@ -397,14 +437,14 @@ function gdragGroup(e, p, at, k, fresh) {
     dx = 0,
     dy = 0,
     ok = false;
-  const lp = longPress(e, n, () => tapTile(p, k, e, true));
+  if (e.held) nodes.forEach((x) => x.classList.add("lift"));
   n.setPointerCapture(e.pointerId);
   n.onpointermove = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     const mx = ev.clientX - e.clientX,
       my = ev.clientY - e.clientY;
     if (!moved && Math.abs(mx) + Math.abs(my) < 6) return;
     moved = true;
-    clearTimeout(lp);
     nodes.forEach((x) => {
       x.classList.add("drag");
       x.style.transform = "translate(" + mx + "px," + my + "px)";
@@ -421,9 +461,9 @@ function gdragGroup(e, p, at, k, fresh) {
     });
   };
   n.onpointerup = n.onpointercancel = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     n.onpointermove = n.onpointerup = n.onpointercancel = null;
-    clearTimeout(lp);
-    if (!moved) return fresh ? renderPage() : tapTile(p, k, ev, false);
+    if (!moved) return pressEnd(e, ev, p, k, was);
     if (ev.type === "pointerup" && ok && (dx || dy)) {
       pinAll(p, at);
       ks.forEach((i) => setPos(p.tiles[i], cell(at[i].x + dx, at[i].y + dy, at[i].w, at[i].h)));
@@ -458,10 +498,9 @@ function gband(e, p, at) {
     bd.hidden = true;
     if (ev.type !== "pointerup") return;
     if (!box) {
-      if (!add && (msel.size || sel >= 0 || picked)) {
+      if (!add && (msel.size || sel >= 0)) {
         msel.clear();
-        sel = -1;
-        picked = null;
+        deselect();
         renderPage();
       }
       return;
@@ -475,7 +514,7 @@ function gband(e, p, at) {
   };
 }
 function gdrag(e, p, at, k, size) {
-  if (e.button > 0) return;
+  if (e.button > 0 || !e.isPrimary) return;
   e.preventDefault();
   e.stopPropagation();
   if (selectMode) {
@@ -489,20 +528,13 @@ function gdrag(e, p, at, k, size) {
     n.onpointercancel = done;
     return;
   }
-  /* A press on a framed tile that is not picked yet takes its whole frame along. */
-  let fresh = false;
-  if (!size && at[k] && sel !== k && !msel.has(p.tiles[k]) && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
-    const fm = frameMates(p, p.tiles[k]);
-    if (fm.length > 1) {
-      msel.clear();
-      fm.forEach((x) => msel.add(x));
-      sel = -1;
-      if (more >= 0) moreFrame = fm;
-      more = -1;
-      fresh = true;
-    }
-  }
-  if (!size && at[k] && msel.size > 1 && msel.has(p.tiles[k])) return gdragGroup(e, p, at, k, fresh);
+  if (e.pointerType !== "mouse" && !size) return holdTile(e, p, at, k);
+  dragTile(e, p, at, k, size);
+}
+function dragTile(e, p, at, k, size) {
+  const was = [...msel],
+    fresh = !size && pickFrame(p, at, k, e);
+  if (!size && at[k] && msel.size > 1 && msel.has(p.tiles[k])) return gdragGroup(e, p, at, k, fresh && was);
   const n = e.currentTarget,
     tile = size ? n.parentElement : n,
     g = $("dkGrid"),
@@ -524,14 +556,14 @@ function gdrag(e, p, at, k, size) {
   let moved = false,
     tgt = null,
     shown = -1;
-  const lp = size ? 0 : longPress(e, n, () => tapTile(p, k, e, true));
+  if (e.held) tile.classList.add("lift");
   n.setPointerCapture(e.pointerId);
   n.onpointermove = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     const dx = ev.clientX - e.clientX,
       dy = ev.clientY - e.clientY;
     if (!moved && Math.abs(dx) + Math.abs(dy) < 6) return;
     moved = true;
-    clearTimeout(lp);
     tile.classList.add("drag");
     if (size)
       tgt = {
@@ -578,16 +610,14 @@ function gdrag(e, p, at, k, size) {
     gh.style.gridArea = tgt.y + 1 + "/" + (tgt.x + 1) + "/span " + tgt.h + "/span " + tgt.w;
   };
   n.onpointerup = n.onpointercancel = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     n.onpointermove = n.onpointerup = n.onpointercancel = null;
-    clearTimeout(lp);
-    if (!moved) return tapTile(p, k, ev, false);
+    if (!moved) return pressEnd(e, ev, p, k, null);
     if (ev.type === "pointerup" && tgt && tgt.ok) {
       pinAll(p, at);
       if (tgt.j >= 0) setPos(p.tiles[tgt.j], cell(tgt.to.x, tgt.to.y, tgt.to.w, tgt.to.h));
       setPos(p.tiles[k], cell(tgt.x, tgt.y, tgt.w, tgt.h));
       sel = k;
-      picked = p.tiles[k];
-      if (more >= 0) more = k;
       setDirty(true);
     }
     renderPage();
