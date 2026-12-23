@@ -164,6 +164,8 @@
 // "largeIcon": 32..56 (optional, beside "theme"): the size of "iconStyle": "large" icons
 // in px, even, else 48. One size per deck: each takes a font slot. Tiles without a name
 // fill themselves with their icon as before.
+// "nameSize": "small" (14 px) | "large" (20 px where it fits), beside it: the names on those
+// tiles, else each takes the largest font it fits.
 //
 // "iconState": "on" (optional, on a tile with "anim"): the icon shows its active state
 // all the time, except while the entity is unavailable. For an entity whose state says
@@ -443,11 +445,13 @@ struct PageDef {
   std::vector<FrameDef> frames;
 };
 
+enum NameSize : uint8_t { NAME_AUTO, NAME_SMALL, NAME_LARGE };
 constexpr int LARGE_ICON = 48, LARGE_ICON_MIN = 32, LARGE_ICON_MAX = 56;  // px
 
 struct DeckConfig {
   uint8_t schema = 1;
   uint8_t largeIcon = LARGE_ICON;  // "largeIcon": "iconStyle": "large" tiles, px
+  NameSize nameSize = NAME_AUTO;   // "nameSize": the names on those tiles
   IconMotion motion = MOTION_DEFAULT;  // "motion": of icons whose tile has none
   String theme;
   String ledEntity;  // HA entity the LED's day level follows, empty = none

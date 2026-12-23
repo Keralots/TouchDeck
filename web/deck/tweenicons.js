@@ -164,7 +164,7 @@ function renderMotion() {
       renderPage();
     };
 }
-/* "largeIcon": one size for every tile with the Large icon style. */
+/* "largeIcon" and "nameSize": for every tile with the Large icon style. */
 const LG_ICON = 48;
 function renderIconSize() {
   if (!deck) return;
@@ -178,7 +178,21 @@ function renderIconSize() {
     v +
     '"><span class="range-val">' +
     v +
-    " px</span></div>";
+    ' px</span></div><div class="field" style="margin-top:12px;max-width:260px">' +
+    lbl(
+      "Name size",
+      "Of the names on the same tiles. Auto: each name in the largest font it fits, so they can differ. Small: all in 14 px. Large: 20 px where it fits, also on two lines in place of the state. A name too long for its tile still gets smaller.",
+    ) +
+    '<select id="dkLgName">' +
+    [["", "Auto"], ["small", "Small"], ["large", "Large"]]
+      .map((o) => opt(o[0], o[1], o[0] === (deck.nameSize || "")))
+      .join("") +
+    "</select></div>";
+  $("dkLgName").onchange = (e) => {
+    if (e.target.value) deck.nameSize = e.target.value;
+    else delete deck.nameSize;
+    setDirty(true);
+  };
   $("dkLgPx").oninput = (e) => {
     const px = +e.target.value;
     if (px === LG_ICON) delete deck.largeIcon;

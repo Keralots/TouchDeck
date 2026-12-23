@@ -162,6 +162,11 @@ static int largePx(const TileRt& r, int room) {
   return r.anim ? room & ~1 : LARGE_ICON;
 }
 
+// "nameSize": "small" rules the 20 px name out on a tile with the large icon style.
+static bool nameTooBig(const TileRt& r, const lv_font_t* f) {
+  return f == &deck_font_20 && r.def->iconLarge && s_cfg.nameSize == NAME_SMALL;
+}
+
 static int largeRoom(const TileRt& r, int cw, int ch, int textMin = LARGE_TEXT_MIN) {
   if (!r.def->iconLarge || iconOff(r) || r.presetBtns[0]) return 0;
   return largePx(r, LV_MIN(ch, cw - LARGE_GAP - textMin));
@@ -236,7 +241,9 @@ static bool fitSensorLarge(TileRt& r, int cw, int ch) {
   setFont(r.sub, o->val);
   if (name) {
     r.nameFont = o->name;
-    r.nameArea = lineH(o->name);
+    if (nameTooBig(r, o->name)) r.nameFont = &deck_font_14;
+    if (s_cfg.nameSize == NAME_LARGE && lineH(o->val) + lineH(&deck_font_20) <= ch) r.nameFont = &deck_font_20;
+    r.nameArea = lineH(r.nameFont);
     r.nameW = tw;
     fitNameText(r);
     setText(r.name, shortName(tileNameText(r), lv_obj_get_style_text_font(r.name, LV_PART_MAIN), tw).c_str());
@@ -270,7 +277,11 @@ static bool fitButtonLarge(TileRt& r, int cw, int ch) {
                               {&deck_font_20, 2, &deck_font_14}, {&deck_font_14, 2, &deck_font_14},
                               {&deck_font_20, 2, nullptr},       {&deck_font_14, 2, nullptr},
                               {&deck_font_12, 2, nullptr},       {&deck_font_12, 1, &deck_font_12}};
-  for (const Opt& o : kOpts) {
+  // "nameSize": "large" tries every 20 px layout before a smaller name.
+  const int passes = s_cfg.nameSize == NAME_LARGE ? 2 : 1;
+  for (int i = 0; i < passes * (int)LV_ARRAYLEN(kOpts); i++) {
+    const Opt& o = kOpts[i % LV_ARRAYLEN(kOpts)];
+    if (nameTooBig(r, o.name) || (i < (passes - 1) * (int)LV_ARRAYLEN(kOpts) && o.name != &deck_font_20)) continue;
     const lv_font_t* sf = state ? o.sub : nullptr;
     const int nameH = named ? textH(o.name, o.lines) : 0;
     const int subH = sf ? lineH(sf) : 0;
@@ -371,7 +382,7 @@ static bool fitButtonCentred(TileRt& r, int cw, int ch) {
   static const Opt kOpts[] = {{&deck_font_20, 1}, {&deck_font_14, 1}, {&deck_font_12, 1}, {&deck_font_14, 2}, {&deck_font_12, 2}};
   constexpr int GAP = 2, ICON_MIN = 22;
   for (const Opt& o : kOpts) {
-    if (o.font == &deck_font_20 && ch < 90) continue;
+    if ((o.font == &deck_font_20 && ch < 90) || nameTooBig(r, o.font)) continue;
     const int nameH = textH(o.font, o.lines), room = LV_MIN(cw, ch - nameH - GAP);
     if (room < ICON_MIN || !nameFits(text, o.font, cw, o.lines)) continue;
     int size = room >= 30 ? 30 : 22, px = 0;
@@ -430,7 +441,7 @@ void fitButton(TileRt& r, int cw, int ch) {
   const String sample = stacked ? climateWord("heat") + " " + formatTemp(21.5f) : String();
   const bool large = r.def->iconLarge && icon && !r.presetBtns[0];
   for (const Opt& o : kOpts) {
-    if (cw < 40 || (o.wideOnly && cw < WIDE_W)) continue;
+    if (cw < 40 || (o.wideOnly && cw < WIDE_W) || nameTooBig(r, o.font)) continue;
     const int big = o.chip || !large ? 0 : largePx(r, ch - textH(o.font, o.lines));
     const int chip = big ? big : o.chip;
     if (!chip) continue;
