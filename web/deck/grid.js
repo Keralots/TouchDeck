@@ -342,15 +342,53 @@ function tapTile(p, k, ev, long) {
   sel = k;
   renderPage();
 }
-/* Touch and pen: holding a tile still this long selects it. */
-const LONG_MS = 450;
-const longPress = (e, n, f) =>
-  e.pointerType === "mouse"
-    ? 0
-    : setTimeout(() => {
-        n.onpointermove = n.onpointerup = n.onpointercancel = null;
-        f();
-      }, LONG_MS);
+/* Touch and pen: a swipe scrolls the page, holding a tile lifts it off the grid to be
+ dragged; let go in place after LONG_MS it joins the selection, sooner it is a tap. */
+const HOLD_MS = 300,
+  LONG_MS = 450;
+let lifted = false;
+function holdTile(e, p, at, k) {
+  const n = e.currentTarget,
+    t0 = performance.now(),
+    end = () => {
+      clearTimeout(tm);
+      n.onpointermove = n.onpointerup = n.onpointercancel = null;
+    };
+  let x = e.clientX,
+    y = e.clientY;
+  const tm = setTimeout(() => {
+    end();
+    lifted = true;
+    if (navigator.vibrate) navigator.vibrate(15);
+    dragTile({ currentTarget: n, pointerId: e.pointerId, clientX: x, clientY: y, held: t0 }, p, at, k, false);
+  }, HOLD_MS);
+  n.onpointermove = (ev) => {
+    x = ev.clientX;
+    y = ev.clientY;
+    if (Math.abs(x - e.clientX) + Math.abs(y - e.clientY) > 10) end();
+  };
+  n.onpointerup = (ev) => {
+    end();
+    if (pickFrame(p, at, k, ev)) renderPage();
+    else tapTile(p, k, ev, false);
+  };
+  n.onpointercancel = end;
+}
+/* The end of a press that moved nothing. */
+function pressEnd(e, ev, p, k, fresh) {
+  if (ev.type !== "pointerup" || fresh) renderPage();
+  else tapTile(p, k, ev, !!e.held && performance.now() - e.held >= LONG_MS);
+}
+/* A press on a framed tile that is not picked yet takes its whole frame along. */
+function pickFrame(p, at, k, e) {
+  const fm = frameMates(p, p.tiles[k]);
+  if (!at[k] || sel === k || msel.has(p.tiles[k]) || e.ctrlKey || e.metaKey || e.shiftKey || fm.length < 2)
+    return false;
+  msel.clear();
+  fm.forEach((x) => msel.add(x));
+  deselect();
+  return true;
+}
 /* Grid geometry: half-cell pitch in px from the grid's box, padding and gap. */
 function gmetrics(p) {
   const g = $("dkGrid"),
@@ -381,14 +419,13 @@ function gdragGroup(e, p, at, k, fresh) {
     dx = 0,
     dy = 0,
     ok = false;
-  const lp = longPress(e, n, () => tapTile(p, k, e, true));
+  if (e.held) nodes.forEach((x) => x.classList.add("lift"));
   n.setPointerCapture(e.pointerId);
   n.onpointermove = (ev) => {
     const mx = ev.clientX - e.clientX,
       my = ev.clientY - e.clientY;
     if (!moved && Math.abs(mx) + Math.abs(my) < 6) return;
     moved = true;
-    clearTimeout(lp);
     nodes.forEach((x) => {
       x.classList.add("drag");
       x.style.transform = "translate(" + mx + "px," + my + "px)";
@@ -406,8 +443,8 @@ function gdragGroup(e, p, at, k, fresh) {
   };
   n.onpointerup = n.onpointercancel = (ev) => {
     n.onpointermove = n.onpointerup = n.onpointercancel = null;
-    clearTimeout(lp);
-    if (!moved) return fresh ? renderPage() : tapTile(p, k, ev, false);
+    lifted = false;
+    if (!moved) return pressEnd(e, ev, p, k, fresh);
     if (ev.type === "pointerup" && ok && (dx || dy)) {
       pinAll(p, at);
       ks.forEach((i) => setPos(p.tiles[i], cell(at[i].x + dx, at[i].y + dy, at[i].w, at[i].h)));
@@ -472,17 +509,11 @@ function gdrag(e, p, at, k, size) {
     n.onpointercancel = done;
     return;
   }
-  /* A press on a framed tile that is not picked yet takes its whole frame along. */
-  let fresh = false;
-  if (!size && at[k] && sel !== k && !msel.has(p.tiles[k]) && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
-    const fm = frameMates(p, p.tiles[k]);
-    if (fm.length > 1) {
-      msel.clear();
-      fm.forEach((x) => msel.add(x));
-      deselect();
-      fresh = true;
-    }
-  }
+  if (e.pointerType !== "mouse" && !size) return holdTile(e, p, at, k);
+  dragTile(e, p, at, k, size);
+}
+function dragTile(e, p, at, k, size) {
+  const fresh = !size && pickFrame(p, at, k, e);
   if (!size && at[k] && msel.size > 1 && msel.has(p.tiles[k])) return gdragGroup(e, p, at, k, fresh);
   const n = e.currentTarget,
     tile = size ? n.parentElement : n,
@@ -505,14 +536,13 @@ function gdrag(e, p, at, k, size) {
   let moved = false,
     tgt = null,
     shown = -1;
-  const lp = size ? 0 : longPress(e, n, () => tapTile(p, k, e, true));
+  if (e.held) tile.classList.add("lift");
   n.setPointerCapture(e.pointerId);
   n.onpointermove = (ev) => {
     const dx = ev.clientX - e.clientX,
       dy = ev.clientY - e.clientY;
     if (!moved && Math.abs(dx) + Math.abs(dy) < 6) return;
     moved = true;
-    clearTimeout(lp);
     tile.classList.add("drag");
     if (size)
       tgt = {
@@ -560,8 +590,8 @@ function gdrag(e, p, at, k, size) {
   };
   n.onpointerup = n.onpointercancel = (ev) => {
     n.onpointermove = n.onpointerup = n.onpointercancel = null;
-    clearTimeout(lp);
-    if (!moved) return tapTile(p, k, ev, false);
+    lifted = false;
+    if (!moved) return pressEnd(e, ev, p, k, false);
     if (ev.type === "pointerup" && tgt && tgt.ok) {
       pinAll(p, at);
       if (tgt.j >= 0) setPos(p.tiles[tgt.j], cell(tgt.to.x, tgt.to.y, tgt.to.w, tgt.to.h));

@@ -81,7 +81,7 @@ function tileList({ p, c, r, at }) {
     c * r +
     " cells used</p>" +
     pcList() +
-    '<p class="field-hint">Drag a tile to move it, or onto another tile to swap them; the corner handle resizes, both in half-cell steps. Click a tile for its settings. To change several together, press Select and tap them, Ctrl+click or long-press them, or drag across them from an empty cell.</p></div>'
+    '<p class="field-hint">Drag a tile (on a touch screen hold it first) to move it, or onto another tile to swap them; the corner handle resizes, both in half-cell steps. Click a tile for its settings. To change several together, press Select and tap them, Ctrl+click or long-press them, or drag across them from an empty cell.</p></div>'
   );
 }
 function pageSettings({ ps, p, c, r, land }) {

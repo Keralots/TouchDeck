@@ -373,6 +373,11 @@ function bindGrid(v) {
   };
   el.querySelectorAll("[data-g]").forEach((n) => (n.onpointerdown = (e) => gdrag(e, p, at, +n.dataset.g, false)));
   el.querySelectorAll("[data-rs]").forEach((n) => (n.onpointerdown = (e) => gdrag(e, p, at, +n.dataset.rs, true)));
+  /* A lifted tile moves instead of the page; no long-press menu over it. */
+  $("dkGrid").addEventListener("touchmove", (e) => lifted && e.cancelable && e.preventDefault(), { passive: false });
+  $("dkGrid").oncontextmenu = (e) => {
+    if (e.pointerType !== "mouse" && e.target.closest(".dk-gt")) e.preventDefault();
+  };
   $("dkGrid").onpointerdown = (e) => {
     if (!e.target.closest(".dk-gt")) gband(e, p, at);
   };
