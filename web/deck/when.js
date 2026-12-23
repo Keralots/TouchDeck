@@ -136,50 +136,44 @@ function whenBar(p) {
     }),
   );
   if (!ks.length) return "";
+  const name = (k) => {
+    if (k.startsWith("pc:")) {
+      const pc = pcs.find((x) => x.id === k.slice(3)) || (k === "pc:" && pcs[0]);
+      return (pc ? pc.name : "PC") + " on";
+    }
+    if (k === "sound") return "PC sound";
+    if (k === "music") return "Music";
+    if (k.startsWith("p:")) {
+      const [id, st] = k.slice(2).split(":"),
+        pr = (deck.printers || []).find((x) => x.id === id);
+      return (id === "*" ? "Any printer" : pr ? pr.name || pr.id : id) + (st ? " printing" : " on");
+    }
+    const [id, st] = k.slice(2).split("="),
+      en = entMap[id];
+    /* States such as BSH.Common.EnumType.OperationState.Run: the last word says it. */
+    return ((en && en.name) || id) + ": " + (/^[\w.]*[A-Za-z]\.[A-Z]\w*$/.test(st) ? st.split(".").pop() : st);
+  };
   return (
-    '<div class="dk-row" style="margin-bottom:12px"><span class="field-label" style="margin:0">Preview as if</span>' +
+    '<div class="dk-row dk-asif"><span class="field-label" style="margin:0">Preview as if</span>' +
     ks
       .map((k) => {
-        let nm;
-        if (k.startsWith("pc:")) {
-          const pc = pcs.find((x) => x.id === k.slice(3)) || (k === "pc:" && pcs[0]);
-          nm = pc ? pc.name : "PC";
-        } else if (k === "sound") nm = "PC sound";
-        else if (k === "music") nm = "Music";
-        else if (k.startsWith("p:")) {
-          const [id, st] = k.slice(2).split(":"),
-            pr = (deck.printers || []).find((x) => x.id === id);
-          nm = (pr ? pr.name || pr.id : id) + (st ? " printing" : " on");
-        } else nm = k.slice(2).replace("=", " is ");
-        const on = pv[k] !== false,
-          yes = k.startsWith("pc:") ? ["On", "Off"] : ["Yes", "No"];
-        const off = here.has(k) ? "" : ' disabled title="No tile on this page depends on it"';
+        const on = pv[k] !== false;
         return (
-          '<span class="dk-pvg' +
-          (off ? " off" : "") +
-          '"><span class="dk-tsub" style="margin:0">' +
-          esc(nm) +
-          "</span>" +
-          [
-            [1, yes[0]],
-            [0, yes[1]],
-          ]
-            .map(
-              (o) =>
-                '<button type="button" class="chip page-tab' +
-                (on === !!o[0] ? " on" : "") +
-                '"' +
-                off +
-                ' data-pv="' +
-                esc(k) +
-                '" data-pvv="' +
-                o[0] +
-                '">' +
-                o[1] +
-                "</button>",
-            )
-            .join("") +
-          "</span>"
+          '<button type="button" class="chip page-tab' +
+          (on ? " on" : "") +
+          '" aria-pressed="' +
+          on +
+          '" data-pv="' +
+          esc(k) +
+          '" data-pvv="' +
+          (on ? 0 : 1) +
+          '" title="' +
+          esc(here.has(k) ? k.slice(2) : "No tile on this page depends on it") +
+          '"' +
+          (here.has(k) ? "" : " disabled") +
+          ">" +
+          esc(name(k)) +
+          "</button>"
         );
       })
       .join("") +

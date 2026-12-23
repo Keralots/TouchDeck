@@ -77,7 +77,7 @@ function undoGo(from, to) {
   cur = p ? pages().indexOf(p) : Math.max(0, Math.min(cur, pages().length - 1));
   msel.clear();
   selectMode = false;
-  gframe = moreFrame = picked = null;
+  gframe = null;
   deselect();
   /* The selected tile stays selected; a tile that came back is selected. */
   const old = p && was.pages.find((x) => x.id === p.id),

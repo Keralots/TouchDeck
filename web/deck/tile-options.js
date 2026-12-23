@@ -383,9 +383,9 @@ function moreRow(t, i) {
 function bindTileOptions(v) {
   const { ps, el, p } = v;
   /* Another page: same size, first free place there (its cells are dropped). */
-  if ($("dkMv"))
-    $("dkMv").onclick = () => {
-      const q = ps[+$("dkMvPg").value];
+  if ($("dkMvPg"))
+    $("dkMvPg").onchange = () => {
+      const q = ps[$("dkMvPg").value];
       if (!q || !tileRoom(q, 1)) return;
       const t = p.tiles.splice(sel, 1)[0];
       Object.keys(t.pos || {}).forEach((o) => {

@@ -124,7 +124,6 @@ async function loadDeck() {
     return false;
   }
   deselect();
-  moreFrame = null;
   msel.clear();
   selectMode = false;
   cur = Math.max(0, Math.min(cur, pages().length - 1));
