@@ -291,7 +291,8 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
   cfg.motion = parseMotion(doc["motion"]);
   cfg.largeIcon = constrain(doc["largeIcon"] | LARGE_ICON, LARGE_ICON_MIN, LARGE_ICON_MAX) & ~1;
   const char* names = doc["nameSize"] | "";
-  cfg.nameSize = !strcmp(names, "small") ? NAME_SMALL : !strcmp(names, "large") ? NAME_LARGE : NAME_AUTO;
+  cfg.nameSize = !strcmp(names, "small") ? NAME_SMALL : !strcmp(names, "medium") ? NAME_MEDIUM
+               : !strcmp(names, "large") ? NAME_LARGE : NAME_AUTO;
   cfg.ledEntity = (const char*)(doc["led"]["entity"] | "");
   if (cfg.ledEntity.length() && !cfg.ledEntity.startsWith("input_boolean.") &&
       !cfg.ledEntity.startsWith("input_number.") && !cfg.ledEntity.startsWith("light.")) {

@@ -181,10 +181,10 @@ function renderIconSize() {
     ' px</span></div><div class="field" style="margin-top:12px;max-width:260px">' +
     lbl(
       "Name size",
-      "Of the names on the same tiles. Auto: each name in the largest font it fits, so they can differ. Small: all in 14 px. Large: 20 px where it fits, also on two lines in place of the state. A name too long for its tile still gets smaller.",
+      "Of the names on the same tiles. Auto: each name in the largest font it fits, so they can differ. Small: all in 14 px. Medium: 17 px. Large: 20 px where it fits, also on two lines in place of the state. A name too long for its tile still gets smaller.",
     ) +
     '<select id="dkLgName">' +
-    [["", "Auto"], ["small", "Small"], ["large", "Large"]]
+    [["", "Auto"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"]]
       .map((o) => opt(o[0], o[1], o[0] === (deck.nameSize || "")))
       .join("") +
     "</select></div>";

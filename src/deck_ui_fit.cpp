@@ -132,14 +132,14 @@ void setTileName(TileRt& r, const char* text) {
 // truncates). Up to three lines where the tile is tall enough.
 void fitNameText(TileRt& r) {
   if (!r.nameFont) return;
-  static const lv_font_t* const kSteps[] = {&deck_font_20, &deck_font_14, &deck_font_12};
+  static const lv_font_t* const kSteps[] = {&deck_font_20, &deck_font_17, &deck_font_14, &deck_font_12};
   const char* text = tileNameText(r);
   const lv_font_t* f = r.nameFont;
   int lines = 1;
   bool from = false;
   for (const lv_font_t* s : kSteps) {
     from = from || s == r.nameFont;
-    if (!from) continue;
+    if (!from || (s == &deck_font_17 && s != r.nameFont)) continue;  // 17 px only as "nameSize"
     f = s;
     lines = LV_MAX(1, linesIn(s, r.nameArea));
     if (nameFits(text, s, r.nameW, lines)) break;
@@ -162,9 +162,11 @@ static int largePx(const TileRt& r, int room) {
   return r.anim ? room & ~1 : LARGE_ICON;
 }
 
-// "nameSize": "small" rules the 20 px name out on a tile with the large icon style.
-static bool nameTooBig(const TileRt& r, const lv_font_t* f) {
-  return f == &deck_font_20 && r.def->iconLarge && s_cfg.nameSize == NAME_SMALL;
+// A layout's name font f under "nameSize": on a tile with the large icon style the 20 px
+// one becomes 17 px (medium) or null = not this layout (small).
+static const lv_font_t* sizedName(const TileRt& r, const lv_font_t* f) {
+  if (f != &deck_font_20 || !r.def->iconLarge) return f;
+  return s_cfg.nameSize == NAME_SMALL ? nullptr : s_cfg.nameSize == NAME_MEDIUM ? &deck_font_17 : f;
 }
 
 static int largeRoom(const TileRt& r, int cw, int ch, int textMin = LARGE_TEXT_MIN) {
@@ -240,9 +242,9 @@ static bool fitSensorLarge(TileRt& r, int cw, int ch) {
   r.chipRoom = 0;
   setFont(r.sub, o->val);
   if (name) {
-    r.nameFont = o->name;
-    if (nameTooBig(r, o->name)) r.nameFont = &deck_font_14;
-    if (s_cfg.nameSize == NAME_LARGE && lineH(o->val) + lineH(&deck_font_20) <= ch) r.nameFont = &deck_font_20;
+    const lv_font_t* big = sizedName(r, &deck_font_20);
+    const bool asked = s_cfg.nameSize != NAME_AUTO && big && lineH(o->val) + lineH(big) <= ch;
+    r.nameFont = asked ? big : sizedName(r, o->name) ? sizedName(r, o->name) : &deck_font_14;
     r.nameArea = lineH(r.nameFont);
     r.nameW = tw;
     fitNameText(r);
@@ -277,24 +279,25 @@ static bool fitButtonLarge(TileRt& r, int cw, int ch) {
                               {&deck_font_20, 2, &deck_font_14}, {&deck_font_14, 2, &deck_font_14},
                               {&deck_font_20, 2, nullptr},       {&deck_font_14, 2, nullptr},
                               {&deck_font_12, 2, nullptr},       {&deck_font_12, 1, &deck_font_12}};
-  // "nameSize": "large" tries every 20 px layout before a smaller name.
-  const int passes = s_cfg.nameSize == NAME_LARGE ? 2 : 1;
+  // "nameSize": "medium" and "large" try every layout with their size before a smaller name.
+  const int passes = s_cfg.nameSize >= NAME_MEDIUM ? 2 : 1;
   for (int i = 0; i < passes * (int)LV_ARRAYLEN(kOpts); i++) {
     const Opt& o = kOpts[i % LV_ARRAYLEN(kOpts)];
-    if (nameTooBig(r, o.name) || (i < (passes - 1) * (int)LV_ARRAYLEN(kOpts) && o.name != &deck_font_20)) continue;
+    const lv_font_t* nf = sizedName(r, o.name);
+    if (!nf || (i < (passes - 1) * (int)LV_ARRAYLEN(kOpts) && o.name != &deck_font_20)) continue;
     const lv_font_t* sf = state ? o.sub : nullptr;
-    const int nameH = named ? textH(o.name, o.lines) : 0;
+    const int nameH = named ? textH(nf, o.lines) : 0;
     const int subH = sf ? lineH(sf) : 0;
     const bool last = &o == &kOpts[LV_ARRAYLEN(kOpts) - 1];
-    if (nameH + subH > ch || (named && !last && !nameFits(text, o.name, tw, o.lines))) continue;
-    fitName(r.name, o.name, o.lines);
+    if (nameH + subH > ch || (named && !last && !nameFits(text, nf, tw, o.lines))) continue;
+    fitName(r.name, nf, o.lines);
     if (sf) setFont(r.sub, sf);
     r.nameW = tw;
-    const String shown = last ? shortName(text, o.name, tw) : String(text);
+    const String shown = last ? shortName(text, nf, tw) : String(text);
     setText(r.name, shown.c_str());
     // The real height: a name that fits one line takes one even where two are allowed.
     lv_point_t s;
-    lv_text_get_size(&s, shown.c_str(), o.name, 0, NAME_LINE_SP, tw, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&s, shown.c_str(), nf, 0, NAME_LINE_SP, tw, LV_TEXT_FLAG_NONE);
     placeLarge(r, px, ch, LV_MIN((int)s.y, nameH), subH);
     return true;
   }
@@ -382,9 +385,10 @@ static bool fitButtonCentred(TileRt& r, int cw, int ch) {
   static const Opt kOpts[] = {{&deck_font_20, 1}, {&deck_font_14, 1}, {&deck_font_12, 1}, {&deck_font_14, 2}, {&deck_font_12, 2}};
   constexpr int GAP = 2, ICON_MIN = 22;
   for (const Opt& o : kOpts) {
-    if ((o.font == &deck_font_20 && ch < 90) || nameTooBig(r, o.font)) continue;
-    const int nameH = textH(o.font, o.lines), room = LV_MIN(cw, ch - nameH - GAP);
-    if (room < ICON_MIN || !nameFits(text, o.font, cw, o.lines)) continue;
+    const lv_font_t* nf = sizedName(r, o.font);
+    if (!nf || (nf == &deck_font_20 && ch < 90)) continue;
+    const int nameH = textH(nf, o.lines), room = LV_MIN(cw, ch - nameH - GAP);
+    if (room < ICON_MIN || !nameFits(text, nf, cw, o.lines)) continue;
     int size = room >= 30 ? 30 : 22, px = 0;
     if (d.iconPlain) {
       const int big = d.iconLarge ? largePx(r, room) : room >= LARGE_ICON ? LARGE_ICON : 0;
@@ -394,7 +398,7 @@ static bool fitButtonCentred(TileRt& r, int cw, int ch) {
     setText(r.name, text);
     fitChip(r, size, px);
     lv_obj_align(r.chip, LV_ALIGN_TOP_MID, 0, y);
-    fitName(r.name, o.font, o.lines);
+    fitName(r.name, nf, o.lines);
     lv_obj_set_width(r.name, cw);
     lv_obj_set_style_pad_left(r.name, 0, 0);
     lv_obj_set_style_text_align(r.name, LV_TEXT_ALIGN_CENTER, 0);
@@ -441,8 +445,9 @@ void fitButton(TileRt& r, int cw, int ch) {
   const String sample = stacked ? climateWord("heat") + " " + formatTemp(21.5f) : String();
   const bool large = r.def->iconLarge && icon && !r.presetBtns[0];
   for (const Opt& o : kOpts) {
-    if (cw < 40 || (o.wideOnly && cw < WIDE_W) || nameTooBig(r, o.font)) continue;
-    const int big = o.chip || !large ? 0 : largePx(r, ch - textH(o.font, o.lines));
+    const lv_font_t* nf = sizedName(r, o.font);
+    if (cw < 40 || !nf || (o.wideOnly && nf == &deck_font_20 && cw < WIDE_W)) continue;
+    const int big = o.chip || !large ? 0 : largePx(r, ch - textH(nf, o.lines));
     const int chip = big ? big : o.chip;
     if (!chip) continue;
     // The state beside the icon, smaller or gone when "Off" would not fit.
@@ -451,12 +456,12 @@ void fitButton(TileRt& r, int cw, int ch) {
     const lv_font_t* sf = chip >= 30 && textW(off, &deck_font_14) <= room ? &deck_font_14 : &deck_font_12;
     const int subH = lineH(sf) * (stacked ? 2 : 1);
     bool under = stacked && textW(sample.c_str(), sf) > room;
-    if (under && chip + 2 + subH + textH(o.font, o.lines) > ch) under = false;
+    if (under && chip + 2 + subH + textH(nf, o.lines) > ch) under = false;
     const int top = under ? chip + 2 + subH : LV_MAX(chip, subH);
-    if (top + textH(o.font, o.lines) > ch) continue;
+    if (top + textH(nf, o.lines) > ch) continue;
     fitChip(r, chip, big);
     lv_obj_align(r.chip, LV_ALIGN_TOP_LEFT, 0, 0);
-    r.nameFont = o.font;
+    r.nameFont = nf;
     r.nameArea = ch - top;
     r.nameW = cw;
     fitNameText(r);
