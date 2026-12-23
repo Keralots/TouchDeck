@@ -161,6 +161,14 @@
 // whole deck beside "theme"): how much an animated icon moves. once = no loops, off =
 // no movement. A tile without it follows the deck, a deck without it the board.
 //
+// "iconState": "on" (optional, on a tile with "anim"): the icon shows its active state
+// all the time, except while the entity is unavailable. For an entity whose state says
+// nothing about it, such as the time a dishwasher ends.
+//
+// "stateText": "hide" (optional; toggle, slider, and action with an entity): no "On" or
+// "62%" on the tile, the name takes the room; a tile about as wide as tall centres icon
+// and name. "Unavailable" and a "sub" still show.
+//
 // An HTTP request as a tap or hold action (plain http on the LAN only):
 // { "action": "http", "method": "POST", "url": "http://host/path",
 //   "body": "text" | { json }, "contentType": "...", "headers": { "K": "v" } }.
@@ -313,6 +321,8 @@ struct TileDef {
   String onIcon;            // toggle: the icon while on, "" = icon
   String anim;              // "anim": Tweenicons icon id, animated in place of the MDI icon
   IconMotion motion = MOTION_DEFAULT;  // "motion": of the animated icon
+  bool iconAlwaysOn = false;  // "iconState": "on"
+  bool hideState = false;   // "stateText": "hide"
   bool lightIcon = false;   // "lightIcon": a light's icon takes its colour and brightness
   HttpSensorDef http;
   String unit;  // HTTP sensor: unit for JSON numbers only

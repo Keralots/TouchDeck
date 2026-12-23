@@ -131,6 +131,16 @@ function motionField(t, i) {
     '">' +
     opt("", "Default (" + SC_MOTION.find((m) => m[0] === scDeckMotion())[1] + ")", !own) +
     scMotionOpts(own) +
+    '</select></div><div class="field">' +
+    lbl(
+      "Icon state",
+      "Auto: the icon follows the tile's own entity. Always on: it shows its active state, and moves, all the time; for a tile whose value says nothing about it, such as the time a dishwasher ends. While the entity is unavailable it rests.",
+    ) +
+    '<select data-scs="' +
+    i +
+    '">' +
+    opt("", "Auto", t.iconState !== "on") +
+    opt("on", "Always on", t.iconState === "on") +
     "</select></div>"
   );
 }

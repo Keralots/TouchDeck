@@ -155,6 +155,10 @@ function groupBar(p, ps, at) {
             prnNote("Accent and text colour are not set on")),
       true,
     );
+  const sts = ts.filter(stateTile),
+    hid = sts.filter((t) => t.stateText === "hide").length;
+  if (gtab === "style" && sts.length)
+    h += grp("Text", stateTextField('id="dkGStx"', !hid ? "" : hid === sts.length ? "hide" : "mixed"));
   if (gtab === "frame" && gframe)
     h += grp(
       "Dividers",
@@ -322,6 +326,11 @@ function groupTo(p, q, copy) {
 function bindGroupBar(v) {
   const { ps, el, p } = v;
   if (msel.size) {
+    if ($("dkGStx"))
+      $("dkGStx").onchange = (e) => {
+        [...msel].filter(stateTile).forEach((t) => setStateText(t, e.target.value));
+        edited();
+      };
     $("dkGClr").onclick = () => {
       msel.clear();
       selectMode = false;

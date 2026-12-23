@@ -470,6 +470,9 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           t.type == TILE_COVER || t.type == TILE_AGENT)
         t.anim = (const char*)(tv["anim"] | "");
       t.motion = parseMotion(tv["motion"]);
+      t.iconAlwaysOn = !strcmp(tv["iconState"] | "", "on");
+      t.hideState = !strcmp(tv["stateText"] | "", "hide") && !t.sub.length() && !t.entity.startsWith("climate.") &&
+                    (t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_ACTION);
       t.hasColor = parseColor(tv["color"] | (const char*)nullptr, t.color);
       t.hasTextColor = parseColor(tv["textColor"] | (const char*)nullptr, t.textColor);
       t.hasChartColor = parseColor(tv["chartColor"] | (const char*)nullptr, t.chartColor);

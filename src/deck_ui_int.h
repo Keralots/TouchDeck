@@ -88,6 +88,7 @@ struct TileRt {
   int iconPx;
   uint32_t iconCp;        // MDI codepoint shown, 0 = LVGL symbol
   bool on;
+  bool gone;              // "stateText" hidden: the entity is unavailable, which still shows
   uint32_t haVersion;     // last HA entity version applied
   time_t attnAt;          // "attention": glows from then on, 0 = not in that state
   lv_opa_t attnOpa;       // the glow as drawn now
