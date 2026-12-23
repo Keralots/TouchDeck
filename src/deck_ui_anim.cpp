@@ -35,6 +35,7 @@ struct AnimRt {
   uint32_t bornMs;
   bool settled;         // ANIM_QUIET_MS are over
   float value;          // sensors: the reading changes count from, NAN = none
+  int8_t trend;         // where the readings go: 1 up, -1 down, 0 = not known yet
   uint32_t valueMs;     // when one last played, 0 = never
 };
 
@@ -128,9 +129,6 @@ void animCreate(TileRt& r) {
   pickColors(r, look, a->offRgb, a->onRgb);
   a->opa = look.opa;
   a->motion = motionOf(*r.def);
-  const String falling = r.def->anim + ANIM_FALLING;
-  if (a->motion != MOTION_OFF && !r.def->iconFixed() && tweenHas(falling))
-    a->other = tweenCreate(falling, false, r.iconPx);
   a->bornMs = millis();
   a->value = NAN;
   a->img = lv_image_create(r.chip);
@@ -148,6 +146,9 @@ void animCreate(TileRt& r) {
     r.anim = nullptr;
     return;
   }
+  const String falling = r.def->anim + ANIM_FALLING;
+  if (r.def->type == TILE_SENSOR && a->motion != MOTION_OFF && !r.def->iconFixed() && tweenHas(falling))
+    a->other = tweenCreate(falling, false, a->px);
   if (r.icon) lv_obj_add_flag(r.icon, LV_OBJ_FLAG_HIDDEN);
   if (r.def->iconAlwaysOn && !r.def->entity.length()) animSetActive(r, true, false);
 }
@@ -246,18 +247,18 @@ void animPulse(TileRt& r) {
 void animValue(TileRt& r, float value) {
   AnimRt* a = r.anim;
   if (!a) return;
-  const bool down = value < a->value;
+  // The two variants match only at rest: the next reading counts this change too.
+  if (a->other && (a->active || tweenPlaying(a->player))) return;
+  const bool first = isnan(a->value), down = value < a->value;
   // Turning around takes two steps: a reading that flickers by 0.1 has no direction.
-  const bool turn = a->other && a->valueMs && down != a->falling;
+  const bool turn = a->other && a->trend && down != (a->trend < 0);
   if (fabsf(value - a->value) < (turn ? 2 : 1) * ANIM_VALUE_STEP) return;
+  a->value = value;
+  if (!first) a->trend = down ? -1 : 1;
   const uint32_t now = millis();
-  const bool unseen = isnan(a->value) || !a->settled || !tilesShowing() || !inView(r);
-  const bool early = a->valueMs && now - a->valueMs < ANIM_VALUE_MS;
-  // With two directions a reading that came too early still counts for the next one.
-  if (unseen || !early || !a->other) a->value = value;
-  if (unseen || early) return;
+  if (first || !a->settled || !tilesShowing() || !inView(r)) return;
+  if (a->valueMs && now - a->valueMs < ANIM_VALUE_MS) return;
   if (a->other && down != a->falling) {
-    if (a->active || tweenPlaying(a->player)) return;  // the two match only at rest
     std::swap(a->player, a->other);
     a->falling = down;
   }

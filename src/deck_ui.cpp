@@ -2147,6 +2147,7 @@ bool deckApplyConfig(const String& text, String& err) {
   stopGestures();
   s_keepPage = activePageId();  // pages may come, go or move (an opened button page)
   destroyPages(true);
+  if (next.largeIcon != s_cfg.largeIcon) iconFontsClose();  // else every size tried keeps a font slot
   s_cfg = next;
   wxSync();
   buildPages();
@@ -2163,6 +2164,7 @@ void deckHostnameChanged() {
   if (!deckConfigLoad(next, &source, nullptr) || source != "built-in") return;
   stopGestures();
   destroyPages(true);
+  if (next.largeIcon != s_cfg.largeIcon) iconFontsClose();  // else every size tried keeps a font slot
   s_cfg = next;
   wxSync();
   buildPages();

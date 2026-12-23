@@ -447,7 +447,9 @@ void fitButton(TileRt& r, int cw, int ch) {
   for (const Opt& o : kOpts) {
     const lv_font_t* nf = sizedName(r, o.font);
     if (cw < 40 || !nf || (o.wideOnly && nf == &deck_font_20 && cw < WIDE_W)) continue;
-    const int big = o.chip || !large ? 0 : largePx(r, ch - textH(nf, o.lines));
+    // Above 48 px only where the tile is wide enough and stacked state lines keep their place.
+    const int most = stacked ? LARGE_ICON : LV_MAX(cw, LARGE_ICON);
+    const int big = o.chip || !large ? 0 : largePx(r, LV_MIN(most, ch - textH(nf, o.lines)));
     const int chip = big ? big : o.chip;
     if (!chip) continue;
     // The state beside the icon, smaller or gone when "Off" would not fit.
@@ -642,7 +644,8 @@ void fitSensor(TileRt& r, int cw, int ch) {
     r.valW = cw - chip;
     r.chipRoom = chip;
     fitValue(r);
-    r.nameFont = o.name;
+    const lv_font_t* nf = sizedName(r, o.name);
+    r.nameFont = nf ? nf : &deck_font_14;
     r.nameArea = ch - lineH(o.val) - dh;
     r.nameW = cw;
     fitNameText(r);

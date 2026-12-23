@@ -166,9 +166,12 @@ function renderMotion() {
 }
 /* "largeIcon" and "nameSize": for every tile with the Large icon style. */
 const LG_ICON = 48;
+/* As the firmware reads it: an imported deck can hold anything. */
+const lgIcon = () =>
+  Number.isInteger(deck.largeIcon) ? Math.min(56, Math.max(32, deck.largeIcon)) & ~1 : LG_ICON;
 function renderIconSize() {
   if (!deck) return;
-  const v = deck.largeIcon || LG_ICON;
+  const v = lgIcon();
   $("dkLgSize").innerHTML =
     lbl(
       "Large icon size",
@@ -200,6 +203,7 @@ function renderIconSize() {
     e.target.nextElementSibling.textContent = px + " px";
     setDirty(true);
   };
+  $("dkLgPx").onchange = () => (undoField = null); // each drag is an undo step
 }
 let scSeen = null;
 /* "x-falling" is played by the tile of "x" itself when its reading drops. */

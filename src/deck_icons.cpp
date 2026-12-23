@@ -506,6 +506,8 @@ bool iconsLoad(const char* path, String& err) {
   return true;
 }
 
+void iconFontsClose() { freeFonts(); }
+
 void iconsUnload() {
   freeFonts();
   heap_caps_free(s_index);
