@@ -375,7 +375,10 @@ function bindRows(v) {
   el.querySelectorAll("[data-ex]").forEach(
     (x) =>
       (x.onclick = () => {
-        delete p.tiles[+x.dataset.ex].entity;
+        const t = p.tiles[+x.dataset.ex];
+        delete t.entity;
+        delete t.progress;
+        delete t.ringColor;
         edited();
       }),
   );

@@ -56,7 +56,7 @@
 //   "printer": "h2c" instead, read as both. A printer tile:
 // { "type": "printer", "printer": "h2c", "show": "hero" | "nozzle" | "bed" |
 //   "chamber" | "filament" | "layer" | "light" | "ams" | "slots" | "summary" |
-//   "fan" | "ams_climate", "nozzle": "left" | "right" | "auto", "unit": 1
+//   "fan" | "ams_climate" | "ring", "nozzle": "left" | "right" | "auto", "unit": 1
 //   (the 1-based AMS position; 0 = auto on ams_climate), "fan": "part" |
 //   "aux" | "chamber" | "heatbreak" | "exhaust" | "aux_right",
 //   "view": "humidity" | "temp" | "drying", "drying": false }.
@@ -152,6 +152,11 @@
 // tile's edge glows every few seconds once the entity has been in that state for
 // "min" minutes ("!open" = in any other state). No sound, a dark screen stays dark.
 //
+// "progress": { "entity": "sensor.dishwasher_progress", "min": 0, "max": 100 }
+// (optional, tiles with an entity; {} = the tile's own entity, 0..100): a ring round
+// the tile's edge shows how far the value is. No ring at "min" or without a value.
+// "ringColor" colours it (also on a printer's "ring" tile), else the tile's colour.
+//
 // "motion": "continuous" | "once" | "off" (optional, on a tile with "anim" or for the
 // whole deck beside "theme"): how much an animated icon moves. once = no loops, off =
 // no movement. A tile without it follows the deck, a deck without it the board.
@@ -192,7 +197,7 @@ constexpr int GRID_MAX = BOARD_GRID_MAX;
 
 enum ClockStyle : uint8_t { CLOCK_CLASSIC = 0, CLOCK_ROLL, CLOCK_ORBIT, CLOCK_BLOCKS, CLOCK_BREAKOUT, CLOCK_ROCKS };
 enum TileType : uint8_t { TILE_ACTION = 0, TILE_TOGGLE, TILE_SENSOR, TILE_METRIC, TILE_SLIDER, TILE_CLOCK, TILE_PRINTER, TILE_MEDIA, TILE_VIZ, TILE_COVER, TILE_WEATHER, TILE_AGENT };
-enum PrinterShow : uint8_t { PS_HERO = 0, PS_NOZZLE, PS_BED, PS_CHAMBER, PS_FILAMENT, PS_LAYER, PS_LIGHT, PS_AMS, PS_SLOTS, PS_SUMMARY, PS_FAN, PS_AMS_CLIMATE };
+enum PrinterShow : uint8_t { PS_HERO = 0, PS_NOZZLE, PS_BED, PS_CHAMBER, PS_FILAMENT, PS_LAYER, PS_LIGHT, PS_AMS, PS_SLOTS, PS_SUMMARY, PS_FAN, PS_AMS_CLIMATE, PS_RING };
 enum AmsView : uint8_t { AMS_VIEW_HUMIDITY = 0, AMS_VIEW_TEMP, AMS_VIEW_DRYING };
 constexpr int MAX_PRINTERS = 2;
 enum IconMotion : uint8_t { MOTION_DEFAULT = 0, MOTION_CONTINUOUS, MOTION_ONCE, MOTION_OFF };
@@ -280,6 +285,13 @@ struct SensorRowDef {
   String value;  // optional text template like "detail"; the bar keeps path
 };
 
+struct ProgressDef {
+  bool on = false;
+  String entity;  // "" = the tile's own
+  bool hasRange = false;
+  float min = 0, max = 100;
+};
+
 constexpr int MAX_LIGHT_PRESETS = 4;
 struct LightPreset {
   uint32_t rgb = 0;     // 0xRRGGBB, used when kelvin is 0
@@ -362,6 +374,9 @@ struct TileDef {
   CameraDef camera;                  // camera.*: live card and tile snapshots (#24)
   WhenDef when;
   AttentionDef attention;
+  ProgressDef progress;
+  bool hasRingColor = false;
+  uint32_t ringColor = 0;
   String frame;  // "frame": the id of a frame on its page
   bool shown = true;  // runtime: "when" as the pages were last built
 };

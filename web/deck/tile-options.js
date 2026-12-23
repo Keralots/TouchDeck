@@ -373,7 +373,7 @@ function moreRow(t, i) {
     (climTile(t) ? climField(t, i) : "") +
     (cameraTile(t) ? cameraField(t, i) : "") +
     whenField(t, i) +
-    (t.entity && !isHttpSensor(t) ? attentionField(t, i) : "") +
+    (t.entity && !isHttpSensor(t) ? attentionField(t, i) + progressField(t, i) : "") +
     iconFields(t, i) +
     colorField(t, i) +
     "</div>"

@@ -251,8 +251,9 @@ void ringHead(lv_layer_t* L, const Ring& c, int ox, int oy, float d, lv_color_t 
   dot(L, ox + x, oy + y, LV_MAX(2.0f, c.lw * 1.1f), core, opa);
 }
 
-void ringBuild(Ring& c, int rad) {
-  const int lw = LV_CLAMP(2, LV_MIN(c.w, c.h) / 45, 4), o = 0;  // on the tile's edge
+void ringBuild(Ring& c, int rad, int lw) {
+  if (!lw) lw = LV_CLAMP(2, LV_MIN(c.w, c.h) / 45, 4);
+  const int o = 0;  // on the tile's edge
   int R = LV_MAX(lw + 1, rad - o);
   R = LV_MIN(R, LV_MIN(c.w, c.h) / 2 - o - 1);
   c.lw = (int16_t)lw;

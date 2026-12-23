@@ -216,8 +216,7 @@ function whenField(t, i) {
   return grp("Visibility", h);
 }
 /* "attention": the tile glows once its entity has stayed in a state for "min" minutes. */
-const attnState = (t) =>
-  ({ lock: "unlocked", cover: "open", media_player: "playing" })[domainOf(t.entity)] || "on";
+const attnState = (t) => ({ lock: "unlocked", cover: "open", media_player: "playing" })[domainOf(t.entity)] || "on";
 function attentionField(t, i) {
   const a = t.attention,
     s = String((a && a.state) || ""),
@@ -258,6 +257,59 @@ function attentionField(t, i) {
       (a.min | 0) +
       '" style="width:80px"><span class="dk-tsub" style="margin:0 0 0 6px">min</span></div></div>';
   return grp("Attention", h);
+}
+/* "progress": a ring round the tile, from its own entity or another one. */
+const ringRow = (t, i, auto) =>
+  colRow(
+    t,
+    i,
+    "ringColor",
+    "Ring colour",
+    auto,
+    t.type === "printer"
+      ? "Orange while paused and red on an error."
+      : "Auto follows Accent colour. Warn and critical levels of a sensor colour the ring too.",
+  );
+function progressField(t, i) {
+  const g = t.progress,
+    num = (k, label, def) =>
+      '<div class="field">' +
+      lbl(label, k === "min" ? "The value where the ring is empty." : "The value where the ring is full.") +
+      '<input type="number" step="any" data-pgn="' +
+      i +
+      '" data-pgk="' +
+      k +
+      '" value="' +
+      (g[k] == null ? "" : esc(String(g[k]))) +
+      '" placeholder="' +
+      def +
+      '" style="width:100px"></div>';
+  let h =
+    '<div class="field">' +
+    lbl(
+      "Show",
+      "A ring round the edge of the tile that fills with a value: a battery, a dishwasher's progress. No ring while the value is at the minimum or missing.",
+    ) +
+    '<select data-pg="' +
+    i +
+    '">' +
+    opt("", "Off", !g) +
+    opt("own", "This tile's value", !!g && g.entity === undefined) +
+    opt("ent", "Another entity", !!g && g.entity !== undefined) +
+    "</select></div>";
+  if (g && g.entity !== undefined)
+    h +=
+      '<div class="field">' +
+      lbl("Entity", "The sensor with the progress, for example in percent. The tile keeps showing its own entity.") +
+      '<div class="dk-row" style="flex-wrap:nowrap"><input type="text" data-pge="' +
+      i +
+      '" value="' +
+      esc(g.entity) +
+      '" placeholder="sensor.dishwasher_progress" style="min-width:0" spellcheck="false"><button type="button" class="btn" data-pgp="' +
+      i +
+      '">Pick</button></div></div>';
+  if (g) h += num("min", "Empty at", 0) + num("max", "Full at", 100) + ringRow(t, i, t.color || autoCol(t));
+  return grp("Progress ring", h, true);
 }
 /* Visibility and Attention fields of tiles and pages. */
 function bindConditions(v) {
@@ -332,6 +384,39 @@ function bindConditions(v) {
   attn("data-atn", "onchange", (t, v, i) => attnText(t, i));
   attn("data-ats", "oninput", (t, v, i) => attnText(t, i));
   attn("data-atm", "oninput", (t, v) => (t.attention.min = Math.max(0, Math.min(1440, parseInt(v, 10) || 0))));
+  el.querySelectorAll("[data-pg]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        const t = p.tiles[+x.dataset.pg];
+        if (!x.value) {
+          delete t.progress;
+          delete t.ringColor;
+        } else {
+          t.progress = Object.assign({}, t.progress);
+          if (x.value === "ent") t.progress.entity = "";
+          else delete t.progress.entity;
+        }
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-pge]").forEach((x) => {
+    x.oninput = () => {
+      p.tiles[+x.dataset.pge].progress.entity = x.value.trim();
+      setDirty(true);
+    };
+  });
+  el.querySelectorAll("[data-pgp]").forEach(
+    (x) => (x.onclick = () => openPicker(+x.dataset.pgp, false, false, (t, id) => (t.progress.entity = id))),
+  );
+  el.querySelectorAll("[data-pgn]").forEach((x) => {
+    x.oninput = () => {
+      const g = p.tiles[+x.dataset.pgn].progress,
+        v = parseFloat(x.value);
+      if (isNaN(v)) delete g[x.dataset.pgk];
+      else g[x.dataset.pgk] = v;
+      setDirty(true);
+    };
+  });
   const isNot = (w) => String(w.state || "")[0] === "!";
   el.querySelectorAll("[data-wn]").forEach(
     (x) =>

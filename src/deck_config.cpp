@@ -499,6 +499,14 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           return false;
         }
       }
+      if (JsonObjectConst pv = tv["progress"]; !pv.isNull()) {
+        t.progress.on = true;
+        t.progress.entity = (const char*)(pv["entity"] | "");
+        const float lo = pv["min"] | 0.0f, hi = pv["max"] | 100.0f;
+        t.progress.hasRange = (!pv["min"].isNull() || !pv["max"].isNull()) && lo != hi;
+        if (t.progress.hasRange) t.progress.min = lo, t.progress.max = hi;
+      }
+      t.hasRingColor = parseColor(tv["ringColor"] | (const char*)nullptr, t.ringColor);
       t.frame = (const char*)(tv["frame"] | "");
       if (t.type == TILE_METRIC) {
         const char* st = tv["style"] | "number";
@@ -637,7 +645,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           return false;
         }
         static const char* const kShow[] = {"hero", "nozzle", "bed", "chamber", "filament", "layer",
-                                            "light", "ams", "slots", "summary", "fan", "ams_climate"};
+                                            "light", "ams", "slots", "summary", "fan", "ams_climate", "ring"};
         constexpr int nShow = sizeof(kShow) / sizeof(kShow[0]);
         const char* sh = tv["show"] | "hero";
         int k = 0;
