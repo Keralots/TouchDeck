@@ -686,6 +686,7 @@ void animCreate(TileRt& r);
 void animFit(TileRt& r, int px);
 // seen: the tile had a state before; the first one is shown without a transition.
 void animSetActive(TileRt& r, bool active, bool seen = true);
+void animWhen(TileRt& r);  // "iconState" with an entity: active while that one is in the state
 void animPulse(TileRt& r);  // there and back once, for a button without a state
 void animValue(TileRt& r, float value);  // a sensor's new reading: a pulse now and then
 // Scenes, buttons and tags: their state is the time of the last use, a new one plays the icon.

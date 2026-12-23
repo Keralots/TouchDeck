@@ -404,7 +404,7 @@ function iconFields(t, i) {
 }
 /* Tiles that write their state ("On", "62%") and can go without. */
 const stateTile = (t) =>
-  (["toggle", "slider"].includes(t.type) || (t.type === "action" && !!t.entity)) &&
+  (["toggle", "slider", "cover"].includes(t.type) || (t.type === "action" && !!t.entity)) &&
   !isPcVol(t) &&
   !t.sub &&
   !(t.presets && t.presets.length) &&

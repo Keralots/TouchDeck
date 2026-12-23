@@ -525,9 +525,13 @@ function bindTileOptions(v) {
     (x) =>
       (x.onchange = (e) => {
         const t = p.tiles[+x.dataset.scs];
-        if (e.target.value) t.iconState = e.target.value;
+        /* A tile shown by an entity's state most likely means the same one. */
+        if (e.target.value === "ent")
+          t.iconState =
+            t.when && t.when.entity ? { entity: t.when.entity, state: t.when.state } : { entity: "", state: "on" };
+        else if (e.target.value) t.iconState = e.target.value;
         else delete t.iconState;
-        setDirty(true);
+        edited();
       }),
   );
   el.querySelectorAll("[data-stx]").forEach(

@@ -164,8 +164,11 @@
 // "iconState": "on" (optional, on a tile with "anim"): the icon shows its active state
 // all the time, except while the entity is unavailable. For an entity whose state says
 // nothing about it, such as the time a dishwasher ends.
+// "iconState": { "entity": "<entity_id>", "state": "Run" }: active while that entity is
+// in the state ("!Run" = not in it), whatever the tile's own entity says. At rest while
+// it is unavailable or unknown. Without an entity or a state it counts as not set.
 //
-// "stateText": "hide" (optional; toggle, slider, and action with an entity): no "On" or
+// "stateText": "hide" (optional; toggle, slider, cover, and action with an entity): no "On" or
 // "62%" on the tile, the name takes the room; a tile about as wide as tall centres icon
 // and name. "Unavailable" and a "sub" still show.
 //
@@ -322,6 +325,8 @@ struct TileDef {
   String anim;              // "anim": Tweenicons icon id, animated in place of the MDI icon
   IconMotion motion = MOTION_DEFAULT;  // "motion": of the animated icon
   bool iconAlwaysOn = false;  // "iconState": "on"
+  WhenDef iconWhen;           // "iconState": { entity, state }, else WHEN_ALWAYS
+  bool iconFixed() const { return iconAlwaysOn || iconWhen.kind == WHEN_ENTITY; }
   bool hideState = false;   // "stateText": "hide"
   bool lightIcon = false;   // "lightIcon": a light's icon takes its colour and brightness
   HttpSensorDef http;

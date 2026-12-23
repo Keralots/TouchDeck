@@ -595,6 +595,7 @@ void setSliderFill(TileRt& r, float frac) {
 // Pull the latest HA state into one tile's widgets.
 void applyHaToTile(TileRt& r, bool force) {
   const TileDef& d = *r.def;
+  animWhen(r);  // before the returns: any tile can have it
   if (d.http.enabled || !d.entity.length()) return;
   progressState(r);  // may follow another entity than the tile
   HaEntity e;
@@ -618,8 +619,9 @@ void applyHaToTile(TileRt& r, bool force) {
   if (d.type == TILE_TOGGLE) setTileOn(r, on, &e);
   if (d.type == TILE_SLIDER && seen && wasOn != on) fxLevelOn(r, on);
   float reading = 0;
-  if (r.anim && d.iconAlwaysOn) animSetActive(r, avail, seen);
-  else if (r.anim && d.type == TILE_SENSOR && e.known && haNumericState(e.state, reading)) animValue(r, reading);
+  if (r.anim && d.iconFixed()) {
+    if (d.iconAlwaysOn) animSetActive(r, avail, seen);
+  } else if (r.anim && d.type == TILE_SENSOR && e.known && haNumericState(e.state, reading)) animValue(r, reading);
   else if (r.anim && animMomentary(domain)) animStamp(r, e);
   else if (r.anim) animSetActive(r, animHaActive(r, e, control), seen);
   else if (r.icon) r.iconCp = showIcon(r.icon, d, &e, on, r.iconPx, r.iconCp);
@@ -1047,6 +1049,8 @@ void httpSync() {
 // Every HA entity the deck follows: tiles, printer plugs, conditions, LED, presence.
 std::vector<String> entityIds() {
   std::vector<String> ids;
+  for (const TileRt& r : s_tiles)
+    if (r.def->iconWhen.kind == WHEN_ENTITY) ids.push_back(r.def->iconWhen.entity);
   for (const TileRt& r : s_tiles)
     if (r.def->entity.length()) {
       ids.push_back(r.def->entity);

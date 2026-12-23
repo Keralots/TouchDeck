@@ -509,10 +509,17 @@
   outline-offset: 1px;
   background: var(--accent-soft);
 }
+/* The gap between tiles is 6px: two frames side by side need 3px each at most. */
 .dk-frame {
-  border-radius: 10px;
+  border-radius: 8px;
   outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: 0;
+  pointer-events: none;
+}
+/* The frame's own outline, over its tiles as on the deck. */
+.dk-frame-line {
+  z-index: 1;
+  border-radius: 8px;
   pointer-events: none;
 }
 .dk-div {

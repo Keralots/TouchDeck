@@ -120,7 +120,7 @@ const char* tileNameText(const TileRt& r) {
 void setTileName(TileRt& r, const char* text) {
   r.nameText = text;
   lv_label_set_text(r.name, text);
-  if (r.largeFit) {
+  if (r.largeFit || r.def->hideState) {  // the name decides the layout
     r.fitW = 0;
     fitTile(r);
   } else {

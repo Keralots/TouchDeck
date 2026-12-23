@@ -220,8 +220,16 @@ void animSetActive(TileRt& r, bool active, bool seen) {
   markPageStale(r.page);
 }
 
+void animWhen(TileRt& r) {
+  const WhenDef& w = r.def->iconWhen;
+  HaEntity e;
+  if (!r.anim || w.kind != WHEN_ENTITY || !haGetEntity(w.entity, e)) return;
+  const bool avail = e.known && e.state != "unavailable" && e.state != "unknown";
+  animSetActive(r, avail && (e.state == w.state) != w.negate);
+}
+
 void animPulse(TileRt& r) {
-  if (!r.anim || r.on || r.def->iconAlwaysOn) return;  // on already: a PC mute or a conversation holds it
+  if (!r.anim || r.on || r.def->iconFixed()) return;  // on already: a PC mute or a conversation holds it
   if (r.anim->motion == MOTION_OFF) return;
   r.anim->pulse = true;
   r.anim->pulseEndMs = 0;
@@ -257,7 +265,7 @@ void animStamp(TileRt& r, const HaEntity& e) {
 }
 
 void animFollow(TileRt& r, bool on) {
-  if (!r.anim || r.def->iconAlwaysOn) return;
+  if (!r.anim || r.def->iconFixed()) return;
   const String& entity = r.def->entity;
   // With an entity its state decides, except where that is only a time (a scene that also shows a PC mute).
   if (!entity.length() || (!r.anim->pulse && animMomentary(entityDomain(entity)))) animSetActive(r, on);
