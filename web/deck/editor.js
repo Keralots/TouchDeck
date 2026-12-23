@@ -161,15 +161,20 @@ function pageHtml(v) {
           ? '<div class="dk-frame" style="grid-area:' +
               garea(b) +
               (f.bgColor ? ";background:" + rgba(f.bgColor, 0.35) : "") +
+              '"></div>' +
               (f.outline
-                ? ";box-shadow:inset 0 0 0 " +
+                ? '<div class="dk-frame-line" style="grid-area:' +
+                  garea(b) +
+                  ";border:" +
                   f.outline +
-                  "px " +
+                  "px solid " +
                   (f.outlineColor
                     ? rgba(f.outlineColor, (f.outlineOpacity != null ? f.outlineOpacity : 100) / 100)
-                    : "var(--mute)")
+                    : f.outlineOpacity != null
+                      ? "color-mix(in srgb, var(--mute) " + f.outlineOpacity + "%, transparent)"
+                      : "var(--mute)") +
+                  '"></div>'
                 : "") +
-              '"></div>' +
               divLines(
                 f,
                 b,

@@ -27,19 +27,26 @@ const prnWhenHtml = (w, key) =>
     : "") +
   "</div></div>";
 /* "when" on an entity: key = tile index or "g" for the selected tiles. */
-const entWhenHtml = (w, key) => {
+/* pick = the tile's index: with a Pick button. */
+const entWhenHtml = (w, key, pick) => {
   const s = String(w.state || ""),
-    n = s[0] === "!";
+    n = s[0] === "!",
+    now = haVal(w.entity);
   return (
     '<div class="field">' +
     lbl("Entity") +
-    '<input type="text" data-we="' +
+    (pick == null ? "" : '<div class="dk-row" style="flex-wrap:nowrap">') +
+    '<input type="text"' +
+    (pick == null ? "" : ' style="min-width:0"') +
+    ' data-we="' +
     key +
     '" value="' +
     esc(w.entity || "") +
-    '" placeholder="switch.pc_power" spellcheck="false"></div>' +
+    '" placeholder="switch.pc_power" spellcheck="false">' +
+    (pick == null ? "" : '<button type="button" class="btn" data-wep="' + pick + '">Pick</button></div>') +
+    "</div>" +
     '<div class="field">' +
-    lbl("State") +
+    lbl("State", "As Home Assistant reports it (on, off, home, playing...)." + (now ? " Now: " + now.s : "")) +
     '<div class="dk-row"><select data-wn="' +
     key +
     '" style="width:auto">' +
@@ -318,8 +325,13 @@ function bindConditions(v) {
         edited();
       }),
   );
-  /* Change the condition behind key; a selection stays shown in the preview, as in dkGWhen. */
+  /* Change the condition behind key ("s3" = tile 3's icon state); a selection stays shown in the preview, as in dkGWhen. */
   const whenEdit = (key, fn) => {
+    if (key[0] === "s") {
+      fn(p.tiles[+key.slice(1)].iconState);
+      setDirty(true);
+      return;
+    }
     const ts = key === "g" ? [...msel] : [key === "p" ? p : p.tiles[+key]];
     ts.forEach((t) => {
       fn(t.when);
@@ -358,6 +370,9 @@ function bindConditions(v) {
     };
     x.onchange = () => renderPage();
   });
+  el.querySelectorAll("[data-wep]").forEach(
+    (x) => (x.onclick = () => openPicker(+x.dataset.wep, false, false, (t, id) => (t.iconState.entity = id))),
+  );
   const attn = (sel, ev, fn) =>
     el.querySelectorAll("[" + sel + "]").forEach((x) => {
       x[ev] = (e) => {
@@ -421,7 +436,7 @@ function bindConditions(v) {
   );
   el.querySelectorAll("[data-ws]").forEach((x) => {
     x.oninput = (e) => {
-      whenEdit(x.dataset.ws, (w) => (w.state = (isNot(w) ? "!" : "") + e.target.value.trim()));
+      whenEdit(x.dataset.ws, (w) => (w.state = (isNot(w) ? "!" : "") + e.target.value.trim().replace(/^!+/, "")));
       showSummary(v);
     };
     x.onchange = () => renderPage();

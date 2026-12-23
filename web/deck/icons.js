@@ -713,6 +713,7 @@ function setIcon(v) {
   if (key === "icon") {
     delete t.anim;
     delete t.motion;
+    delete t.iconState;
   }
   if (v) t[key] = v;
   else delete t[key];

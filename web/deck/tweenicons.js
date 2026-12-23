@@ -122,7 +122,9 @@ const scDeckMotion = () => (SC_MOTION.some((m) => m[0] === deck.motion) ? deck.m
 const scMotionOpts = (v) => SC_MOTION.map((m) => opt(m[0], m[1], m[0] === v)).join("");
 function motionField(t, i) {
   if (t.icon === "none" || !scTile(t)) return "";
-  const own = SC_MOTION.some((m) => m[0] === t.motion) ? t.motion : "";
+  const own = SC_MOTION.some((m) => m[0] === t.motion) ? t.motion : "",
+    st = t.iconState,
+    ent = !!st && typeof st === "object";
   return (
     '<div class="field">' +
     lbl("Motion", SC_MOTION_HINT + " Default follows the setting on the Icons card.") +
@@ -131,7 +133,19 @@ function motionField(t, i) {
     '">' +
     opt("", "Default (" + SC_MOTION.find((m) => m[0] === scDeckMotion())[1] + ")", !own) +
     scMotionOpts(own) +
-    "</select></div>"
+    '</select></div><div class="field">' +
+    lbl(
+      "Icon state",
+      "Auto: the icon follows the tile's own entity. Always on: it shows its active state, and moves, all the time; for a tile whose value says nothing about it, such as the time a dishwasher ends. By another entity: active while that entity is in the state you give. While the entity is unavailable the icon rests.",
+    ) +
+    '<select data-scs="' +
+    i +
+    '">' +
+    opt("", "Auto", !ent && st !== "on") +
+    opt("on", "Always on", st === "on") +
+    opt("ent", "By another entity", ent) +
+    "</select></div>" +
+    (ent ? entWhenHtml(st, "s" + i, i) : "")
   );
 }
 function renderMotion() {

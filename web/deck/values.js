@@ -121,6 +121,7 @@ function tileVal(t) {
   }
   if (gone(e)) return { v: "Unavailable", dim: true };
   const on = ["toggle", "slider", "cover"].includes(t.type) && stateOn(d, e.s);
+  if (t.stateText === "hide" && stateTile(t)) return { v: "", on: on };
   return { v: entityText(t, d, e), on: on, dim: !on && d !== "sensor" && !isNum(e.s) };
 }
 /* progressFrac() of deck_ui_progress.cpp: 0..1, 0 without a value. */

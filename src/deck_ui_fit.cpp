@@ -120,7 +120,7 @@ const char* tileNameText(const TileRt& r) {
 void setTileName(TileRt& r, const char* text) {
   r.nameText = text;
   lv_label_set_text(r.name, text);
-  if (r.largeFit) {
+  if (r.largeFit || r.def->hideState) {  // the name decides the layout
     r.fitW = 0;
     fitTile(r);
   } else {
@@ -202,6 +202,9 @@ static String shortName(const char* text, const lv_font_t* f, int w) {
   return s + "...";
 }
 
+// "stateText": "hide" leaves the state line out, but not "Unavailable".
+static bool stateShown(const TileRt& r) { return !r.def->hideState || r.gone; }
+
 static bool fitSensorLarge(TileRt& r, int cw, int ch) {
   if (!largeRoom(r, cw, ch) || r.detail) return false;
   const bool name = !r.def->noName;
@@ -245,7 +248,8 @@ static bool fitButtonLarge(TileRt& r, int cw, int ch) {
     return false;
   // Only an action with no entity, PC command or "sub" never gets a state text.
   const TileDef& d = *r.def;
-  const bool state = d.type != TILE_ACTION || d.sub.length() || d.entity.length() || d.tap.kind == ACT_PC;
+  const bool state =
+      stateShown(r) && (d.type != TILE_ACTION || d.sub.length() || d.entity.length() || d.tap.kind == ACT_PC);
   const char* text = tileNameText(r);
   const bool named = text[0];
   const int tw = cw - LARGE_ICON - LARGE_GAP;
@@ -314,7 +318,7 @@ static bool fitButtonText(TileRt& r, int cw, int ch) {
   setText(r.name, tileNameText(r));
   const char* text = tileNameText(r);
   const lv_font_t* sf = ch >= 70 ? &deck_font_14 : &deck_font_12;
-  const bool state = d.type != TILE_ACTION || d.sub.length();
+  const bool state = stateShown(r) && (d.type != TILE_ACTION || d.sub.length());
   const int subLines = d.climateTemps == CLIMATE_TEMPS_STACKED ? 2 : 1;
   const int subH = state && ch >= (subLines + 1) * lineH(&deck_font_12) + 4 ? subLines * lineH(sf) : 0;
   const int tw = cw - 8;  // the label is inside the tile border, up to 4 px a side
@@ -347,11 +351,50 @@ static bool fitButtonText(TileRt& r, int cw, int ch) {
   return true;
 }
 
+// No state line on a tile about as wide as tall: the icon in the middle, the name centred under it.
+static bool fitButtonCentred(TileRt& r, int cw, int ch) {
+  const TileDef& d = *r.def;
+  if (stateShown(r) || tileNameless(d) || iconOff(r) || cw * 2 > ch * 3) return false;
+  const char* text = tileNameText(r);
+  struct Opt {
+    const lv_font_t* font;
+    int lines;
+  };
+  static const Opt kOpts[] = {{&deck_font_20, 1}, {&deck_font_14, 1}, {&deck_font_12, 1}, {&deck_font_14, 2}, {&deck_font_12, 2}};
+  constexpr int GAP = 2, ICON_MIN = 22;
+  for (const Opt& o : kOpts) {
+    if (o.font == &deck_font_20 && ch < 90) continue;
+    const int nameH = textH(o.font, o.lines), room = LV_MIN(cw, ch - nameH - GAP);
+    if (room < ICON_MIN || !nameFits(text, o.font, cw, o.lines)) continue;
+    int size = room >= 30 ? 30 : 22, px = 0;
+    if (d.iconPlain && r.anim) px = size = LV_MIN(room, LARGE_ICON) & ~1;  // an image: any size
+    else if (d.iconPlain) px = size = room >= LARGE_ICON ? LARGE_ICON : room >= 28 ? 28 : 20;
+    const int y = LV_MAX(0, (ch - size - GAP - nameH) / 2);
+    setText(r.name, text);
+    fitChip(r, size, px);
+    lv_obj_align(r.chip, LV_ALIGN_TOP_MID, 0, y);
+    fitName(r.name, o.font, o.lines);
+    lv_obj_set_width(r.name, cw);
+    lv_obj_set_style_pad_left(r.name, 0, 0);
+    lv_obj_set_style_text_align(r.name, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(r.name, LV_ALIGN_TOP_MID, 0, y + size + GAP);
+    showObj(r.chip, true);
+    showObj(r.name, true);
+    showObj(r.sub, false);
+    r.nameFont = nullptr;  // a new name refits the whole tile (setTileName)
+    r.largeFit = true;
+    return true;
+  }
+  return false;
+}
+
 // Action, toggle and slider: icon top left, state top right, name at the
 // bottom; a one-line row on short wide tiles; the icon alone on tiny ones.
 void fitButton(TileRt& r, int cw, int ch) {
   if (fitButtonText(r, cw, ch)) return;
   if (fitButtonBare(r, cw, ch)) return;
+  if (fitButtonCentred(r, cw, ch)) return;
+  lv_obj_set_style_text_align(r.name, LV_TEXT_ALIGN_LEFT, 0);
   if (fitButtonLarge(r, cw, ch)) return;
   r.largeFit = false;
   setText(r.name, tileNameText(r));  // the whole name back after a shortened large one
@@ -400,14 +443,14 @@ void fitButton(TileRt& r, int cw, int ch) {
     lv_obj_set_style_text_align(r.sub, under ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_align(r.sub, LV_ALIGN_TOP_RIGHT, 0, under ? o.chip + 2 : LV_MAX(0, (o.chip - subH) / 2));
     showObj(r.name, true);
-    showObj(r.sub, under || textW(off, sf) <= room);
+    showObj(r.sub, stateShown(r) && (under || textW(off, sf) <= room));
     return;
   }
   r.nameFont = nullptr;
   if (cw >= 80) {
     fitChip(r, 22);
     lv_obj_align(r.chip, LV_ALIGN_LEFT_MID, 0, 0);
-    const bool state = cw >= 140;
+    const bool state = cw >= 140 && stateShown(r);
     const int nameX = icon ? 28 : 0;
     fitName(r.name, &deck_font_12, 1);
     lv_obj_set_width(r.name, cw - nameX - (state ? 48 : 0));

@@ -199,6 +199,17 @@ void parsePos(JsonVariantConst v, TilePos& p) {
   p.h = halves(v["h"], 2, 1, 2 * GRID_MAX);
 }
 
+bool parseEntityState(JsonVariantConst v, WhenDef& w) {
+  const char* entity = v["entity"] | "";
+  const char* state = v["state"] | "";
+  if (!strchr(entity, '.') || state[0] == '\0' || !strcmp(state, "!")) return false;
+  w.kind = WHEN_ENTITY;
+  w.entity = entity;
+  w.negate = state[0] == '!';
+  w.state = state + (w.negate ? 1 : 0);
+  return true;
+}
+
 bool parseWhen(JsonVariantConst v, WhenDef& w, String* err, const String& where) {
   if (v.isNull()) return true;
   if (v.is<const char*>()) {
@@ -229,17 +240,9 @@ bool parseWhen(JsonVariantConst v, WhenDef& w, String* err, const String& where)
     w.idleMin = (uint16_t)constrain((int)(v["idle"] | 0), 0, 1440);
     return true;
   }
-  const char* entity = v["entity"] | "";
-  const char* state = v["state"] | "";
-  if (!strchr(entity, '.') || state[0] == '\0' || !strcmp(state, "!")) {
-    if (err) *err = where + ": when needs an entity and a state";
-    return false;
-  }
-  w.kind = WHEN_ENTITY;
-  w.entity = entity;
-  w.negate = state[0] == '!';
-  w.state = state + (w.negate ? 1 : 0);
-  return true;
+  if (parseEntityState(v, w)) return true;
+  if (err) *err = where + ": when needs an entity and a state";
+  return false;
 }
 
 void parseGrid(JsonVariantConst v, uint8_t& cols, uint8_t& rows) {
@@ -470,6 +473,8 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           t.type == TILE_COVER || t.type == TILE_AGENT)
         t.anim = (const char*)(tv["anim"] | "");
       t.motion = parseMotion(tv["motion"]);
+      t.iconAlwaysOn = !strcmp(tv["iconState"] | "", "on");
+      parseEntityState(tv["iconState"], t.iconWhen);  // a half-filled one counts as none
       t.hasColor = parseColor(tv["color"] | (const char*)nullptr, t.color);
       t.hasTextColor = parseColor(tv["textColor"] | (const char*)nullptr, t.textColor);
       t.hasChartColor = parseColor(tv["chartColor"] | (const char*)nullptr, t.chartColor);
@@ -780,6 +785,10 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.tap.cmd = "volume_mute";
       }
       // A button without an entity has no card worth holding for (#31).
+      // Mirrors stateTile() in the portal.
+      t.hideState = !strcmp(tv["stateText"] | "", "hide") && t.entity.length() && !t.entity.startsWith("climate.") &&
+                    !t.sub.length() && !t.pcVolume && t.presets.empty() &&
+                    (t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_COVER || t.type == TILE_ACTION);
       if (tv["hold"].isNull() && !t.http.enabled && !t.pcVolume && t.type != TILE_AGENT)
         t.hold.kind = t.type == TILE_ACTION && !t.entity.length() ? ACT_NOTHING : ACT_MORE_INFO;
       p.tiles.push_back(t);

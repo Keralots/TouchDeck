@@ -88,6 +88,7 @@ struct TileRt {
   int iconPx;
   uint32_t iconCp;        // MDI codepoint shown, 0 = LVGL symbol
   bool on;
+  bool gone;              // "stateText" hidden: the entity is unavailable, which still shows
   uint32_t haVersion;     // last HA entity version applied
   time_t attnAt;          // "attention": glows from then on, 0 = not in that state
   lv_opa_t attnOpa;       // the glow as drawn now
@@ -685,6 +686,7 @@ void animCreate(TileRt& r);
 void animFit(TileRt& r, int px);
 // seen: the tile had a state before; the first one is shown without a transition.
 void animSetActive(TileRt& r, bool active, bool seen = true);
+void animWhen(TileRt& r);  // "iconState" with an entity: active while that one is in the state
 void animPulse(TileRt& r);  // there and back once, for a button without a state
 void animValue(TileRt& r, float value);  // a sensor's new reading: a pulse now and then
 // Scenes, buttons and tags: their state is the time of the last use, a new one plays the icon.

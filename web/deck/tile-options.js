@@ -521,6 +521,26 @@ function bindTileOptions(v) {
         setDirty(true);
       }),
   );
+  el.querySelectorAll("[data-scs]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        const t = p.tiles[+x.dataset.scs];
+        /* A tile shown by an entity's state most likely means the same one. */
+        if (e.target.value === "ent")
+          t.iconState =
+            t.when && t.when.entity ? { entity: t.when.entity, state: t.when.state } : { entity: "", state: "on" };
+        else if (e.target.value) t.iconState = e.target.value;
+        else delete t.iconState;
+        edited();
+      }),
+  );
+  el.querySelectorAll("[data-stx]").forEach(
+    (x) =>
+      (x.onchange = (e) => {
+        setStateText(p.tiles[+x.dataset.stx], e.target.value);
+        edited();
+      }),
+  );
   el.querySelectorAll("[data-il]").forEach(
     (x) =>
       (x.onchange = (e) => {

@@ -399,7 +399,33 @@ function iconFields(t, i) {
       (t.onIcon ? '<button type="button" class="btn" data-oia="' + i + '">Same</button>' : "") +
       "</div></div>";
   }
+  if (stateTile(t)) h += stateTextField('data-stx="' + i + '"', t.stateText === "hide" ? "hide" : "");
   return grp("Icon", h);
+}
+/* Tiles that write their state ("On", "62%") and can go without. */
+const stateTile = (t) =>
+  (["toggle", "slider", "cover"].includes(t.type) || (t.type === "action" && !!t.entity)) &&
+  !isPcVol(t) &&
+  !t.sub &&
+  !(t.presets && t.presets.length) &&
+  domainOf(t.entity) !== "climate";
+/* v = "mixed" in the group bar when the tiles differ. */
+const stateTextField = (attr, v) =>
+  '<div class="field">' +
+  lbl(
+    "State text",
+    'Hide leaves out the "On", "Off" or "62%" and gives the name its room; a small square tile shows its icon in the middle and the name under it. "Unavailable" still shows.',
+  ) +
+  "<select " +
+  attr +
+  ">" +
+  (v === "mixed" ? '<option value="?" selected disabled>Mixed</option>' : "") +
+  opt("", "Show", v === "") +
+  opt("hide", "Hide", v === "hide") +
+  "</select></div>";
+function setStateText(t, v) {
+  if (v) t.stateText = v;
+  else delete t.stateText;
 }
 /* Tiles with an icon chip: icon style and icon colours apply. */
 const iconTile = (t) => ["action", "toggle", "slider", "sensor", "cover", "agent"].includes(t.type) && !isPcVol(t);
