@@ -123,12 +123,14 @@ function renderEnts() {
   $("dkEnts").innerHTML = typed + rows;
   bindEnts();
 }
-async function openPicker(i, auto, keep) {
+/* set(tile, id): the picked entity goes there instead of being the tile's own. */
+async function openPicker(i, auto, keep, set) {
   pickFor = i;
+  pickSet = set || null;
   pickAuto = !!auto;
   pickKeep = !!keep;
   const pt = i >= 0 ? pages()[cur].tiles[i] : null;
-  if (pt && pt.type === "media") {
+  if (pt && pt.type === "media" && !set) {
     domBefore = dom; // only this picker is limited to players
     dom = "media_player";
   }
@@ -160,6 +162,7 @@ function pick(id) {
   const p = pages()[cur];
   const type = autoType(domainOf(id));
   if (pickFor < 0) addTile(p, { id: "t" + Date.now().toString(36), type: type, entity: id });
+  else if (pickSet) pickSet(p.tiles[pickFor], id);
   else if (p.tiles[pickFor].type === "media") {
     if (domainOf(id) !== "media_player") {
       alert("Now playing needs a media player (media_player.*).");

@@ -116,6 +116,7 @@ const OPT_SECTION_OF = {
   Colours: "look",
   "When on": "look",
   Attention: "look",
+  "Progress ring": "look",
   Visibility: "show",
 };
 /* Section buttons over an open tile's options; fields outside a group count as content. */

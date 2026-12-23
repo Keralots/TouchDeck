@@ -308,6 +308,18 @@ void makePrinterContent(TileRt& r, lv_obj_t* t) {
       r.viz = prnBar(t, 5);
       break;
     }
+    case PS_RING: {  // the ring itself: progressDraw
+      lv_obj_set_flex_align(t, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+      r.name = prnLabel(t, &deck_font_12, LV_OPA_70);
+      lv_label_set_text(r.name, printerDef(d.printer) ? printerDef(d.printer)->name.c_str() : d.printer.c_str());
+      r.sub = prnLabel(t, &deck_font_28, LV_OPA_COVER);
+      r.unit = prnLabel(t, &deck_font_14, LV_OPA_70);
+      for (lv_obj_t* l : {r.name, r.sub, r.unit}) {
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+      }
+      break;
+    }
     case PS_HERO: {
       // Progress fills the whole tile from its edge (r.chip), like a slider
       // fill, with a lit front edge (r.icon). While printing, heroTick runs
@@ -647,6 +659,29 @@ void fitPrinter(TileRt& r, int cw, int ch) {
       prnOneLine(r.sub);
       break;
     }
+    case PS_RING: {
+      const bool row = ch < 48;  // half-height tiles: percent and time side by side
+      const char *v = lv_label_get_text(r.sub), *u = lv_label_get_text(r.unit);
+      lv_obj_set_flex_flow(r.obj, row ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+      lv_obj_set_style_pad_column(r.obj, 8, 0);
+      const int in = cw - 4;  // clear of the ring
+      const lv_font_t* f = valueFont(ch >= 110 ? &lv_font_montserrat_40 : ch >= 60 ? &deck_font_28 :
+                                     ch >= 24 ? &deck_font_20 : &deck_font_14, v, in);
+      if (!f) f = &deck_font_12;
+      const lv_font_t* uf = valueFont(f == &lv_font_montserrat_40 ? &deck_font_20 : &deck_font_14, u, in);
+      if (!uf) uf = &deck_font_12;
+      setFont(r.sub, f);
+      setFont(r.unit, uf);
+      setFont(r.name, ch >= 110 ? &deck_font_14 : &deck_font_12);
+      const int left = in - textW(v, f) - 8;
+      showObj(r.unit, *u && (row ? textW(u, uf) <= left : ch >= lineH(f) + lineH(uf)));
+      showObj(r.name, !row && ch >= lineH(f) + lineH(uf) + lineH(lv_obj_get_style_text_font(r.name, LV_PART_MAIN)));
+      for (lv_obj_t* l : {r.name, r.sub, r.unit}) {
+        lv_obj_set_width(l, row ? LV_SIZE_CONTENT : in);
+        prnOneLine(l);
+      }
+      break;
+    }
     case PS_HERO: {
       const bool wide = cw >= 300;
       showObj(r.sub, cw >= 200);
@@ -956,7 +991,7 @@ uint32_t prnTileKey(const TileRt& r, const PrinterState* s, bool online) {
   k.add((int32_t)online);
   k.add((int32_t)lv_obj_get_width(r.obj));
   k.add((int32_t)lv_obj_get_height(r.obj));
-  if (d.show == PS_SUMMARY) k.add((int32_t)printerPowered(d.printer));
+  if (d.show == PS_SUMMARY || d.show == PS_RING) k.add((int32_t)printerPowered(d.printer));
   if (!s) return k.h ? k.h : 1;
   k.add((int32_t)s->link);
   k.add(s->err);
@@ -966,6 +1001,14 @@ uint32_t prnTileKey(const TileRt& r, const PrinterState* s, bool online) {
   k.add((int32_t)s->activeSlot);
   if (const PrinterTray* t = prnTray(*s, s->activeUnit, s->activeSlot)) k.add(*t);
   switch (d.show) {
+    case PS_RING:
+      k.add((int32_t)s->progress);
+      k.add((int32_t)s->remainingMin);
+      k.add((int32_t)s->stage);
+      k.add((int32_t)(s->layer > 0));
+      k.add((int32_t)printerAlert(*s).sev);
+      k.add((int32_t)printerCanceled(*s));
+      break;
     case PS_HERO:
     case PS_SUMMARY: {
       k.add(s->job);
@@ -1062,6 +1105,37 @@ uint32_t prnTileKey(const TileRt& r, const PrinterState* s, bool online) {
       break;
   }
   return k.h ? k.h : 1;
+}
+
+// What a printer is doing, for the summary and ring tiles.
+struct PrnStatus {
+  bool powered, running, paused, starting, done, failed, error;
+  const char* stage;  // start-up stage or filament swap, null = none
+  const char* text;
+  uint32_t color;
+};
+
+static PrnStatus prnStatus(const TileDef& d, const PrinterState* s, bool online) {
+  PrnStatus q = {};
+  q.powered = printerPowered(d.printer);
+  const bool live = q.powered && online;
+  const String st = live ? String(s->gcodeState) : "";
+  const PrinterAlert alert = live ? printerAlert(*s) : PrinterAlert{};
+  const bool canceled = live && printerCanceled(*s);
+  q.running = st == "RUNNING" || st == "PREPARE" || st == "SLICING";
+  q.paused = st == "PAUSE";
+  q.starting = q.running && !s->layer && !s->progress;
+  q.done = st == "FINISH";
+  q.failed = st == "FAILED" && !canceled;
+  q.error = alert.sev;
+  q.stage = q.running ? printerStageName(s->stage) : nullptr;
+  q.text = tx(!q.powered ? L_OFF : !online ? L_CONNECTING : alert.sev ? L_ERROR : q.paused ? L_PAUSED :
+              q.running ? (q.starting || st != "RUNNING" ? L_PRN_PREPARING : L_PRN_PRINTING) :
+              q.done ? L_PRN_DONE : canceled ? L_PRN_CANCELED : q.failed ? L_PRN_FAILED :
+              st == "IDLE" ? L_PRN_READY : L_CONNECTING);
+  q.color = !live ? 0x9AA3B2 : alert.sev ? hmsSeverityColor(alert.sev) : q.paused ? C_PRN_HEAT :
+            q.running ? C_PRN_OK : q.failed ? C_CRIT : st == "IDLE" || q.done ? C_PRN_BLUE : 0x9AA3B2;
+  return q;
 }
 
 void applyPrinterToTile(TileRt& r) {
@@ -1206,40 +1280,40 @@ void applyPrinterToTile(TileRt& r) {
       break;
     }
     case PS_SUMMARY: {
-      const bool powered = printerPowered(d.printer);
-      const String st = powered && online ? String(s->gcodeState) : "";
-      const bool running = st == "RUNNING" || st == "PREPARE" || st == "SLICING";
-      const bool paused = st == "PAUSE";
-      const bool starting = running && !s->layer && !s->progress;
-      const char* stage = running ? printerStageName(s->stage) : nullptr;
-      const PrinterAlert alert = powered && online ? printerAlert(*s) : PrinterAlert{};
-      const bool canceled = powered && online && printerCanceled(*s);
-      const char* state = tx(!powered ? L_OFF : !online ? L_CONNECTING : alert.sev ? L_ERROR : paused ? L_PAUSED :
-                             running ? (starting || st != "RUNNING" ? L_PRN_PREPARING : L_PRN_PRINTING) :
-                             st == "FINISH" ? L_PRN_DONE : canceled ? L_PRN_CANCELED : st == "FAILED" ? L_PRN_FAILED :
-                             st == "IDLE" ? L_PRN_READY : L_CONNECTING);
-      const uint32_t color = !powered || !online ? 0x9AA3B2 : alert.sev ? hmsSeverityColor(alert.sev) :
-                             paused ? C_PRN_HEAT : running ? C_PRN_OK : canceled ? 0x9AA3B2 :
-                             st == "FAILED" ? C_CRIT : st == "IDLE" || st == "FINISH" ? C_PRN_BLUE : 0x9AA3B2;
-      lv_label_set_text(r.px[1], state);
-      lv_obj_set_style_bg_color(r.px[0], lv_color_hex(color), 0);
-      const PrinterTray* tray = running ? prnTray(*s, s->activeUnit, s->activeSlot) : nullptr;
+      const PrnStatus q = prnStatus(d, s, online);
+      lv_label_set_text(r.px[1], q.text);
+      lv_obj_set_style_bg_color(r.px[0], lv_color_hex(q.color), 0);
+      const PrinterTray* tray = q.running ? prnTray(*s, s->activeUnit, s->activeSlot) : nullptr;
       showObj(r.px[2], tray);
       if (tray) {
         lv_obj_set_style_bg_color(r.px[2], lv_color_hex(tray->rgb), 0);
         lv_obj_set_style_bg_opa(r.px[2], tray->alpha < 128 ? LV_OPA_50 : LV_OPA_COVER, 0);
       }
-      const bool progress = running || paused;
-      if (running && (stage || starting)) lv_label_set_text(r.sub, stage ? stage : tx(L_PRN_STARTING));
+      const bool progress = q.running || q.paused;
+      if (q.running && (q.stage || q.starting)) lv_label_set_text(r.sub, q.stage ? q.stage : tx(L_PRN_STARTING));
       else if (progress) {
         snprintf(b, sizeof(b), "%u%%", s->progress);
         lv_label_set_text(r.sub, b);
-      } else lv_label_set_text(r.sub, state);
-      showObj(r.unit, progress && !stage && !starting);
+      } else lv_label_set_text(r.sub, q.text);
+      showObj(r.unit, progress && !q.stage && !q.starting);
       lv_label_set_text(r.unit, progress ? prnDuration(s->remainingMin).c_str() : "");
       showObj(r.viz, progress);
       lv_bar_set_value(r.viz, progress ? s->progress : 0, LV_ANIM_OFF);
-      opa = powered ? LV_OPA_COVER : LV_OPA_60;
+      opa = q.powered ? LV_OPA_COVER : LV_OPA_60;
+      break;
+    }
+    case PS_RING: {
+      const PrnStatus q = prnStatus(d, s, online);
+      const bool busy = q.running || q.paused;
+      if (busy && !q.starting) snprintf(b, sizeof(b), "%u%%", s->progress);
+      lv_label_set_text(r.sub, busy && !q.starting ? b : q.text);
+      lv_label_set_text(r.unit, !busy || q.starting ? "" : q.error || q.paused ? q.text : q.stage ? q.stage :
+                                prnDuration(s->remainingMin).c_str());
+      const uint32_t rgb = q.error || q.failed ? C_CRIT : q.paused ? C_PRN_HEAT : d.hasRingColor ? d.ringColor : C_PRN_OK;
+      float frac = q.done ? 1 : busy || q.failed ? s->progress / 100.0f : 0;
+      if ((q.error || q.failed) && frac <= 0) frac = 1;  // nothing printed: all of it red
+      progressSet(r, frac, rgb);
+      opa = q.powered ? LV_OPA_COVER : LV_OPA_60;
       break;
     }
     case PS_HERO: {
@@ -1516,7 +1590,7 @@ void applyPrinterToTile(TileRt& r) {
       break;
     }
   }
-  if (d.show == PS_AMS || d.show == PS_SLOTS || d.show == PS_SUMMARY || d.show == PS_AMS_CLIMATE)
+  if (d.show == PS_AMS || d.show == PS_SLOTS || d.show == PS_SUMMARY || d.show == PS_RING || d.show == PS_AMS_CLIMATE)
     fitPrinter(r, lv_obj_get_content_width(r.obj), lv_obj_get_content_height(r.obj));
   lv_obj_set_style_opa(r.obj, opa, 0);
   markPageStale(r.page);
@@ -1527,7 +1601,7 @@ String prnPageId(const String& id);
 void printerTap(TileRt& r) {
   const TileDef& d = *r.def;
   r.prnKey = 0;  // the optimistic state below must not hide the next report
-  if (d.show == PS_SUMMARY) {
+  if (d.show == PS_SUMMARY || d.show == PS_RING) {
     const String pid = prnPageId(d.printer);
     if (pid.length()) goToPage(pid);
     return;

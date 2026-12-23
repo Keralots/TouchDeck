@@ -596,6 +596,7 @@ void setSliderFill(TileRt& r, float frac) {
 void applyHaToTile(TileRt& r, bool force) {
   const TileDef& d = *r.def;
   if (d.http.enabled || !d.entity.length()) return;
+  progressState(r);  // may follow another entity than the tile
   HaEntity e;
   if (!haGetEntity(d.entity, e)) return;
   attentionState(r, e);  // also when a lost link cleared only the time
@@ -630,6 +631,7 @@ void applyHaToTile(TileRt& r, bool force) {
     const bool numeric = e.known && haNumericState(e.state, value);
     sensorThreshold(r, numeric, value);
     sensorHaIcon(r, avail ? e.iconRgb : -1);
+    progressState(r);  // takes the warn / crit colour
   }
   if (d.type == TILE_SENSOR && d.style == METRIC_CHART) {
     float value;
@@ -1040,7 +1042,10 @@ void httpSync() {
 std::vector<String> entityIds() {
   std::vector<String> ids;
   for (const TileRt& r : s_tiles)
-    if (r.def->entity.length()) ids.push_back(r.def->entity);
+    if (r.def->entity.length()) {
+      ids.push_back(r.def->entity);
+      if (r.def->progress.entity.length()) ids.push_back(r.def->progress.entity);
+    }
   for (const PrinterDef& d : s_cfg.printers)
     if (advSettings.printers && d.plug.length()) ids.push_back(d.plug);
   for (const PrinterDef& d : s_cfg.printers)

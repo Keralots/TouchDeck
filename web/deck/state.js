@@ -69,7 +69,8 @@ let ents = null,
 /* What the open entity picker fills in. */
 let pickFor = -1,
   pickAuto = false,
-  pickKeep = false;
+  pickKeep = false,
+  pickSet = null; // openPicker: where the picked entity goes, null = the tile
 
 /* Editor view state. cur = page shown, sel = selected tile, more = tile whose options are open
  (indexes into selPage, reset when another page shows). */

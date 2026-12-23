@@ -282,7 +282,7 @@ function mediaRow(t, i) {
         colorField(t, i) +
         bluosField(t, i) +
         whenField(t, i) +
-        (t.entity ? attentionField(t, i) : "") +
+        (t.entity ? attentionField(t, i) + progressField(t, i) : "") +
         "</div>"
       : "") +
     "</div>"
@@ -318,6 +318,8 @@ function bindRowFields(v) {
         }
         delete t.entity;
         delete t.attention;
+        delete t.progress;
+        delete t.ringColor;
         delete t.auto;
         if (x.value.length > 3) t.pc = x.value.slice(3);
         else delete t.pc;

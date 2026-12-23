@@ -91,6 +91,8 @@ struct TileRt {
   uint32_t haVersion;     // last HA entity version applied
   time_t attnAt;          // "attention": glows from then on, 0 = not in that state
   lv_opa_t attnOpa;       // the glow as drawn now
+  float ringFrac;         // progress ring, 0 = none
+  uint32_t ringRgb;
   // Metric and sensor charts
   lv_obj_t* unit;
   lv_obj_t* viz;          // chart or bar
@@ -527,6 +529,7 @@ int textH(const lv_font_t* f, int lines);
 void showObj(lv_obj_t* o, bool on);
 void setFont(lv_obj_t* o, const lv_font_t* f);
 int textW(const char* text, const lv_font_t* f);
+const lv_font_t* valueFont(const lv_font_t* from, const char* text, int room);
 void fitNameText(TileRt& r);
 const char* tileNameText(const TileRt& r);
 void setTileName(TileRt& r, const char* text);
@@ -695,6 +698,11 @@ void animTick();
 void attentionState(TileRt& r, const HaEntity& e);
 void attentionDraw(lv_event_t* e);
 void attentionTick();
+
+// deck_ui_progress.cpp
+void progressState(TileRt& r);
+void progressSet(TileRt& r, float frac, uint32_t rgb);
+void progressMake(lv_obj_t* t);
 
 // deck_ui_live.cpp
 void liveTick();

@@ -13,6 +13,7 @@ const PSHOW = [
   ["ams_climate", "AMS climate"],
   ["slots", "All slots"],
   ["summary", "Summary"],
+  ["ring", "Progress ring"],
 ];
 const PTEMP = [
   ["nozzle", "Nozzle (right / only)"],
@@ -132,7 +133,7 @@ function printerRow(t, i) {
             (t.drying !== false ? " checked" : "") +
             '><span class="check-box"></span><span class="check-text"><strong>Show drying while it dries</strong></span></label>'
           : "") +
-        grp("Colours", lookOff(t, i), true) +
+        grp("Colours", (t.show === "ring" ? ringRow(t, i, "#4ADE80") : "") + lookOff(t, i), true) +
         whenField(t, i) +
         "</div>"
       : "") +
@@ -561,6 +562,7 @@ function bindPrinterTiles(v) {
         else if (x.value === "ams_climate") t.unit = t.unit ?? 1;
         else delete t.unit;
         if (x.value !== "fan") delete t.fan;
+        if (x.value !== "ring") delete t.ringColor;
         if (x.value !== "ams_climate") {
           delete t.view;
           delete t.drying;
