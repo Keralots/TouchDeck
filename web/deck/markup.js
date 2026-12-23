@@ -17,10 +17,9 @@ sec.innerHTML = `<div class="page-header"><h1 class="page-h1">Pages &amp; tiles<
 <div id="dkPrnBody">
 <div id="dkPrn"></div><div class="dk-row"><button type="button" class="btn" id="dkPrnAdd">+ Add printer</button></div></div></div>
 <div class="card" id="dkPagesCard"><div class="card-head"><h2 class="card-title">Editor</h2></div>
-<div class="dk-tabs" id="dkTabs"></div><div id="dkPage"><p class="dk-empty">Loading, please wait...</p></div>
-<div class="dk-save"><span class="dk-msg" id="dkMsg">No changes</span><button type="button" class="btn btn-accent" id="dkSave">Save to device</button></div></div>
+<div class="dk-tabs" id="dkTabs"></div><div id="dkPage"><p class="dk-empty">Loading, please wait...</p></div></div>
 <div class="card" id="dkWxCard"><div class="card-head"><h2 class="card-title">Weather</h2></div>
-<p class="field-hint">One place and source for every weather tile, the wallpapers' sky (sunrise, sunset, the moon) and the weather in the photo frame. Saved with the deck: Save to device above.</p>
+<p class="field-hint">One place and source for every weather tile, the wallpapers' sky (sunrise, sunset, the moon) and the weather in the photo frame. Saved with the deck: Save to device below.</p>
 <div id="dkWx"></div></div>
 <div class="card"><div class="card-head"><h2 class="card-title">Icons</h2><span class="tag" id="dkIcTag">-</span></div>
 <p class="field-hint">Material Design Icons, the set Home Assistant uses (mdi:...). The font file (about 1.3 MB) is stored on the device; "Install" downloads it in this browser and sends it to the device. Without it the deck shows a few built-in symbols.</p>
@@ -36,7 +35,8 @@ sec.innerHTML = `<div class="page-header"><h1 class="page-h1">Pages &amp; tiles<
 <div class="dk-status"><span class="dk-dot" id="dkScDot"></span><span id="dkScState">checking...</span></div>
 <div id="dkScMotion"></div>
 <h3 class="card-title" style="margin-top:18px">Size</h3>
-<div class="field" id="dkLgSize" style="margin-top:12px"></div></div>`;
+<div class="field" id="dkLgSize" style="margin-top:12px"></div></div>
+<div class="dk-save"><span class="dk-msg" id="dkMsg">No changes</span><button type="button" class="btn btn-accent" id="dkSave">Save to device</button></div>`;
 const haSec = document.getElementById("haSection");
 if (haSec)
   haSec.innerHTML = `<div class="page-header"><h1 class="page-h1">Home Assistant</h1><p class="page-lede">The connection the entity tiles, scenes and printers use.</p></div>
