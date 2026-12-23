@@ -84,6 +84,10 @@ bool deckInstallBrand(const char* font, const char* names, String& err);
 bool deckRemoveBrand(String& err);
 // Printers for the portal: config, whether secrets are stored, live status.
 String deckPrintersJson();
+// A PC's or the deck's own reading as a metric tile writes it: "3.5 GHz", "3d 4h".
+struct PcSource;
+struct PcMetric;
+String deckMetricText(const PcSource* pc, const PcMetric& m);
 // Re-read the printers' secrets after the portal stored new ones.
 void deckPrintersReapply();
 // General page switch: printers off drops their connections and hides their

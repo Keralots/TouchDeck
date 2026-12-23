@@ -5,21 +5,33 @@ let undoPast = [],
   undoNow = "" /* the deck after the last recorded edit */,
   undoSaved = "" /* the deck as stored on the device */,
   undoField = null /* typing in one field is one step */,
-  undoPrn = []; /* the printer objects of undoNow */
+  undoPrn = [] /* the printer objects of undoNow */,
+  undoUid = 0;
 document.addEventListener("focusout", () => (undoField = null));
-/* Typed printer secrets hang on the printer objects, which a step replaces. */
-const undoSecs = () => undoPrn.map((d) => [d.id, prnSec.get(d)]);
+/* A step replaces the printer objects, and their ids can be edited: each printer has a number
+ of its own, and its typed secrets are kept under that. */
+const undoUids = new WeakMap(),
+  undoSecs = new Map();
+function undoUidOf(d) {
+  if (!undoUids.has(d)) undoUids.set(d, ++undoUid);
+  return undoUids.get(d);
+}
 function undoMark(json) {
   undoNow = json;
   undoPrn = (deck.printers || []).slice();
 }
-const undoStep = () => ({ json: undoNow, secs: undoSecs() });
+function undoStep() {
+  undoPrn.forEach((d) => prnSec.get(d) && undoSecs.set(undoUidOf(d), prnSec.get(d)));
+  return { json: undoNow, prn: undoPrn.map(undoUidOf) };
+}
 function undoReset() {
   undoPast = [];
   undoNext = [];
   undoField = null;
+  undoSecs.clear();
   undoSaved = JSON.stringify(deck);
   undoMark(undoSaved);
+  undoSync();
 }
 function undoNote() {
   const json = JSON.stringify(deck);
@@ -65,14 +77,16 @@ function undoGo(from, to) {
   const was = deck,
     at = pages()[cur],
     tile = at && at.tiles[sel],
-    step = from.pop(),
-    secs = new Map(step.secs);
-  undoSecs().forEach(([id, v]) => v && secs.set(id, v));
+    step = from.pop();
   to.push(undoStep());
   deck = JSON.parse(step.json);
   undoMark(step.json);
   undoField = null;
-  (deck.printers || []).forEach((d) => secs.get(d.id) && prnSec.set(d, secs.get(d.id)));
+  undoPrn.forEach((d, i) => {
+    const v = undoSecs.get(step.prn[i]);
+    undoUids.set(d, step.prn[i]);
+    if (v && (v.s || v.c)) prnSec.set(d, v);
+  });
   const p = undoPage(was, at && at.id) || pages().find((x) => at && x.id === at.id);
   cur = p ? pages().indexOf(p) : Math.max(0, Math.min(cur, pages().length - 1));
   msel.clear();
@@ -83,12 +97,12 @@ function undoGo(from, to) {
   const old = p && was.pages.find((x) => x.id === p.id),
     back = old && p.tiles.filter((t) => !old.tiles.some((o) => o.id === t.id));
   if (p) {
-    sel = p.tiles.findIndex((t) => tile && t.id === tile.id);
+    sel = p.id === at.id ? p.tiles.findIndex((t) => tile && tile.id && t.id === tile.id) : -1;
     if (sel < 0 && back && back.length === 1) sel = p.tiles.indexOf(back[0]);
     selPage = p;
   }
   deckRev++;
-  showDirty(undoNow !== undoSaved);
+  showDirty(undoNow !== undoSaved || deckSaving > 0);
   /* renderPrinters() skips a printer whose field has the focus. */
   if (document.activeElement) document.activeElement.blur();
   render();

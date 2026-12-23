@@ -3636,11 +3636,20 @@ static void handlePcPairCancel() {
 }
 
 // GET /api/deck/values - what the portal's editor shows on the tiles: "link", "ha"
-// (haValuesJson) and "pc": {"<id>" or "@deck": [[metric id, value], ...]}.
+// (haValuesJson), "clock" and "pc": {"<id>" or "@deck": [[metric id, text], ...]}.
 static void handleDeckValues() {
   JsonDocument doc(psramJson());
   doc["link"] = deck::haLinkName(deck::haLink());
   deck::haValuesJson(doc["ha"].to<JsonObject>());
+  if (backlightTimeValid()) {
+    const time_t now = time(nullptr);
+    struct tm lt;
+    localtime_r(&now, &lt);
+    char text[8];
+    snprintf(text, sizeof(text), netSettings.use24h ? "%02d:%02d" : "%d:%02d",
+             netSettings.use24h ? lt.tm_hour : (lt.tm_hour + 11) % 12 + 1, lt.tm_min);
+    doc["clock"] = text;
+  }
   JsonObject pcs = doc["pc"].to<JsonObject>();
   const auto add = [&pcs](const char* id, const PcSource& src) {
     JsonArray list = pcs[id].to<JsonArray>();
@@ -3649,12 +3658,13 @@ static void handleDeckValues() {
       if (!isfinite(m.value)) continue;
       JsonArray v = list.add<JsonArray>();
       v.add(m.id);
-      v.add(m.value);
+      v.add(deckMetricText(&src, m));
     }
   };
   for (int p = 0; p < MAX_PCS; p++)
     if (pcSources[p].used && pcSources[p].data.online) add(pcSources[p].id, pcSources[p]);
   if (const PcSource* dev = deviceSource()) add("@deck", *dev);
+  if (doc.overflowed()) return sendJsonMessage(500, false, "Out of memory");
   sendJson(doc);
 }
 

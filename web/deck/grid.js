@@ -321,7 +321,14 @@ function pruneFrames(p) {
  selected toggles it in the multi-selection; a plain tap selects it alone. */
 function tapTile(p, k, ev, long) {
   const t = p.tiles[k];
-  if (selectMode || long || ev.ctrlKey || ev.metaKey || ev.shiftKey || (msel.size && ev.pointerType !== "mouse")) {
+  if (
+    selectMode ||
+    long ||
+    ev.ctrlKey ||
+    ev.metaKey ||
+    ev.shiftKey ||
+    (msel.size && ev.pointerType !== "mouse" && !isSel(frameMates(p, t)))
+  ) {
     if (!msel.size && sel >= 0 && sel !== k && p.tiles[sel]) msel.add(p.tiles[sel]);
     if (msel.has(t)) msel.delete(t);
     else msel.add(t);
@@ -347,6 +354,9 @@ function tapTile(p, k, ev, long) {
 const HOLD_MS = 300,
   LONG_MS = 450;
 let lifted = false;
+["pointerdown", "pointerup", "pointercancel"].forEach((x) =>
+  document.addEventListener(x, (e) => e.isPrimary && (lifted = false), true),
+);
 function holdTile(e, p, at, k) {
   const n = e.currentTarget,
     t0 = performance.now(),
@@ -358,26 +368,34 @@ function holdTile(e, p, at, k) {
     y = e.clientY;
   const tm = setTimeout(() => {
     end();
+    if (!n.isConnected) return; // drawn again meanwhile
     lifted = true;
     if (navigator.vibrate) navigator.vibrate(15);
     dragTile({ currentTarget: n, pointerId: e.pointerId, clientX: x, clientY: y, held: t0 }, p, at, k, false);
   }, HOLD_MS);
   n.onpointermove = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     x = ev.clientX;
     y = ev.clientY;
     if (Math.abs(x - e.clientX) + Math.abs(y - e.clientY) > 10) end();
   };
   n.onpointerup = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     end();
     if (pickFrame(p, at, k, ev)) renderPage();
     else tapTile(p, k, ev, false);
   };
-  n.onpointercancel = end;
+  n.onpointercancel = (ev) => ev.pointerId === e.pointerId && end();
 }
-/* The end of a press that moved nothing. */
-function pressEnd(e, ev, p, k, fresh) {
-  if (ev.type !== "pointerup" || fresh) renderPage();
-  else tapTile(p, k, ev, !!e.held && performance.now() - e.held >= LONG_MS);
+/* The end of a press that moved nothing; was = the selection before it, when it took a frame along. */
+function pressEnd(e, ev, p, k, was) {
+  const long = !!e.held && performance.now() - e.held >= LONG_MS;
+  if (ev.type !== "pointerup" || (was && !long)) return renderPage();
+  if (was) {
+    msel.clear();
+    was.forEach((t) => msel.add(t));
+  }
+  tapTile(p, k, ev, long);
 }
 /* A press on a framed tile that is not picked yet takes its whole frame along. */
 function pickFrame(p, at, k, e) {
@@ -402,7 +420,7 @@ function gmetrics(p) {
   return { g: g, c: c, r: r, b: b, pad: pad, sx: (b.width - 2 * pad + gap) / c, sy: (b.height - 2 * pad + gap) / r };
 }
 /* Selected tiles dragged together, by whole half cells, onto free cells only (no swaps). */
-function gdragGroup(e, p, at, k, fresh) {
+function gdragGroup(e, p, at, k, was) {
   const n = e.currentTarget,
     m = gmetrics(p),
     ks = p.tiles.map((t, i) => i).filter((i) => at[i] && msel.has(p.tiles[i])),
@@ -422,6 +440,7 @@ function gdragGroup(e, p, at, k, fresh) {
   if (e.held) nodes.forEach((x) => x.classList.add("lift"));
   n.setPointerCapture(e.pointerId);
   n.onpointermove = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     const mx = ev.clientX - e.clientX,
       my = ev.clientY - e.clientY;
     if (!moved && Math.abs(mx) + Math.abs(my) < 6) return;
@@ -442,9 +461,9 @@ function gdragGroup(e, p, at, k, fresh) {
     });
   };
   n.onpointerup = n.onpointercancel = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     n.onpointermove = n.onpointerup = n.onpointercancel = null;
-    lifted = false;
-    if (!moved) return pressEnd(e, ev, p, k, fresh);
+    if (!moved) return pressEnd(e, ev, p, k, was);
     if (ev.type === "pointerup" && ok && (dx || dy)) {
       pinAll(p, at);
       ks.forEach((i) => setPos(p.tiles[i], cell(at[i].x + dx, at[i].y + dy, at[i].w, at[i].h)));
@@ -495,7 +514,7 @@ function gband(e, p, at) {
   };
 }
 function gdrag(e, p, at, k, size) {
-  if (e.button > 0) return;
+  if (e.button > 0 || !e.isPrimary) return;
   e.preventDefault();
   e.stopPropagation();
   if (selectMode) {
@@ -513,8 +532,9 @@ function gdrag(e, p, at, k, size) {
   dragTile(e, p, at, k, size);
 }
 function dragTile(e, p, at, k, size) {
-  const fresh = !size && pickFrame(p, at, k, e);
-  if (!size && at[k] && msel.size > 1 && msel.has(p.tiles[k])) return gdragGroup(e, p, at, k, fresh);
+  const was = [...msel],
+    fresh = !size && pickFrame(p, at, k, e);
+  if (!size && at[k] && msel.size > 1 && msel.has(p.tiles[k])) return gdragGroup(e, p, at, k, fresh && was);
   const n = e.currentTarget,
     tile = size ? n.parentElement : n,
     g = $("dkGrid"),
@@ -539,6 +559,7 @@ function dragTile(e, p, at, k, size) {
   if (e.held) tile.classList.add("lift");
   n.setPointerCapture(e.pointerId);
   n.onpointermove = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     const dx = ev.clientX - e.clientX,
       dy = ev.clientY - e.clientY;
     if (!moved && Math.abs(dx) + Math.abs(dy) < 6) return;
@@ -589,9 +610,9 @@ function dragTile(e, p, at, k, size) {
     gh.style.gridArea = tgt.y + 1 + "/" + (tgt.x + 1) + "/span " + tgt.h + "/span " + tgt.w;
   };
   n.onpointerup = n.onpointercancel = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     n.onpointermove = n.onpointerup = n.onpointercancel = null;
-    lifted = false;
-    if (!moved) return pressEnd(e, ev, p, k, false);
+    if (!moved) return pressEnd(e, ev, p, k, null);
     if (ev.type === "pointerup" && tgt && tgt.ok) {
       pinAll(p, at);
       if (tgt.j >= 0) setPos(p.tiles[tgt.j], cell(tgt.to.x, tgt.to.y, tgt.to.w, tgt.to.h));

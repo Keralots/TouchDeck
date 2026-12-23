@@ -148,7 +148,8 @@ function bindPanel({ el }) {
   );
   el.querySelectorAll("[data-pick]").forEach(
     (b) =>
-      (b.onclick = () => {
+      (b.onclick = (e) => {
+        if (selectMode) return tapTile(pages()[cur], +b.dataset.pick, e, false);
         sel = +b.dataset.pick;
         renderPage();
       }),

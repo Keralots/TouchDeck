@@ -629,6 +629,7 @@ function suClose() {
   suStopPoll();
   suGen++;
   suOpen = false;
+  if (!dirty) undoReset(); // no undo into the middle of the guide
   $("dkSuBody").innerHTML = ""; // a typed token too
   $("dkSetup").classList.remove("show");
   document.documentElement.classList.remove("dk-su-on");

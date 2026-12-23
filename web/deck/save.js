@@ -7,15 +7,18 @@ const pagesSync = () =>
   );
 
 /* save; the Printers page saves the same deck from its save bar */
+let deckSaving = 0; /* sent, no answer yet: the device may hold either deck */
 async function saveDeck() {
   const rev = deckRev,
     body = JSON.stringify(deck);
+  deckSaving++;
   try {
     await api("/api/deck", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: body,
     });
+    deckSaving--;
     notePrnSaved(JSON.parse(body).printers);
     if (rev === deckRev) setDirty(false);
     else {
@@ -25,6 +28,8 @@ async function saveDeck() {
     pagesSync();
     return true;
   } catch (e) {
+    deckSaving--;
+    if (rev !== deckRev) showDirty(undoNow !== undoSaved);
     alert("Not saved: " + e.message);
     return false;
   }
@@ -156,6 +161,11 @@ $("dkPrnAdd").onclick = () => {
     }
   }, 3000);
   new ResizeObserver(drawRings).observe($("dkPage"));
+  /* A lifted tile moves instead of the page; no long-press menu over it. */
+  $("dkPage").addEventListener("touchmove", (e) => lifted && e.cancelable && e.preventDefault(), { passive: false });
+  $("dkPage").addEventListener("contextmenu", (e) => {
+    if (e.pointerType !== "mouse" && e.target.closest(".dk-gt")) e.preventDefault();
+  });
   /* The pages first: the deck sends one file at a time, and the icon fonts are 1-2 MB each. */
   try {
     const [r] = await Promise.all([api("/api/deck"), loadPc()]);

@@ -413,6 +413,7 @@ function renderPrinters() {
       (b.onclick = () => {
         const d = ps[+b.dataset.prx];
         if (!confirm("Remove " + (d.name || d.id) + " and its printer tiles?")) return;
+        b.blur(); // the list is not redrawn under the focus
         deck.printers = ps.filter((x) => x !== d);
         if (!deck.printers.length) delete deck.printers;
         deck.pages.forEach((p) => {

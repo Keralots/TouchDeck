@@ -136,7 +136,8 @@ bool haRenderTemplate(const String& tmpl, String& out, String& err);
 // Copy of one entity. False when the id is not in the subscribed set.
 bool haGetEntity(const String& id, HaEntity& out);
 // Every followed entity as HA last reported it, for the portal's editor:
-// {"<id>": {"s": state, "u"?: unit, "l"?: level 0..100, "t"?: setpoint, "m"?: track}}.
+// {"<id>": {"s": state, "u"?: unit, "l"?: level 0..100, "r"?: [min, max] of a number, "m"?: track,
+//           "t"?: setpoint, "tr"?: [low, high] setpoints, "c"?: room temperature}}.
 void haValuesJson(JsonObject out);
 // Bumps on any entity change or link change.
 uint32_t haStoreVersion();
