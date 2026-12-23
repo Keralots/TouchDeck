@@ -94,6 +94,9 @@ function renderPage() {
     showPicked = false;
     scrollToRow(".dk-picked .dk-tile");
   }
+  $("dkUndo").onclick = undo;
+  $("dkRedo").onclick = redo;
+  undoSync();
   bindRows(v);
   bindPageSettings(v);
   bindGrid(v);
@@ -129,6 +132,7 @@ function pageHtml(v) {
     '" title="Tap tiles to select several, then change them together">' +
     (selectMode ? "Done" : "Select") +
     "</button>" +
+    undoButtons() +
     '<button type="button" class="btn' +
     (psetOpen ? " on" : "") +
     '" id="dkPsetT" aria-expanded="' +
@@ -398,8 +402,6 @@ function bindRows(v) {
   el.querySelectorAll("[data-x]").forEach(
     (x) =>
       (x.onclick = () => {
-        const t = p.tiles[+x.dataset.x];
-        if (!confirm('Remove the tile "' + (t.label || t.id) + '"?')) return;
         p.tiles.splice(+x.dataset.x, 1);
         pruneFrames(p);
         sel = p.tiles.indexOf(picked);

@@ -36,6 +36,7 @@ DECK_PARTS = [
     "tile-options.js",
     "tile-extras.js",
     "core.js",
+    "undo.js",
     "ha.js",
     "grid.js",
     "page-tabs.js",

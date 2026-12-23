@@ -19,8 +19,15 @@ const domainOf = (e) => {
 /* deckRev counts edits: a save clears dirty only if nothing changed while it was sent. */
 let deckRev = 0;
 function setDirty(v) {
-  if (v) deckRev++;
+  if (v) {
+    deckRev++;
+    undoNote();
+  } else undoStored(JSON.stringify(deck));
+  showDirty(v);
+}
+function showDirty(v) {
   dirty = v;
+  undoSync();
   $("dkMsg").textContent = v ? "Unsaved changes" : "Saved";
   if (window.snSaveBarUpdate) window.snSaveBarUpdate();
 }

@@ -103,6 +103,25 @@
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
+.dk-sq {
+  width: 40px;
+  padding-inline: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.dk-sq:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.dk-sq svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .dk-psum {
   font: 12px var(--mono);
   color: var(--dim);

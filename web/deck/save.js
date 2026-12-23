@@ -18,6 +18,10 @@ async function saveDeck() {
     });
     notePrnSaved(JSON.parse(body).printers);
     if (rev === deckRev) setDirty(false);
+    else {
+      undoSaved = body;
+      showDirty(undoNow !== body);
+    }
     pagesSync();
     return true;
   } catch (e) {
@@ -45,7 +49,10 @@ async function storeSecrets(list) {
     q.set("code", x.c);
     await api("/api/printers/secret", { method: "POST", body: q });
     const v = prnSec.get(x.d); /* retyped while it was sent: keep the newer one */
-    if (v && (v.s || "") === x.s && (v.c || "") === x.c) prnSec.delete(x.d);
+    if (v && (v.s || "") === x.s && (v.c || "") === x.c) {
+      v.s = v.c = ""; // undo steps share this object
+      prnSec.delete(x.d);
+    }
   }
   if (list.length) {
     renderPrinters();
@@ -74,7 +81,12 @@ window.snPageSave.printers = {
   },
   async revert() {
     if (dirty) await loadDeck();
-    else (deck && deck.printers ? deck.printers : []).forEach((d) => prnSec.delete(d));
+    else
+      (deck && deck.printers ? deck.printers : []).forEach((d) => {
+        const v = prnSec.get(d);
+        if (v) v.s = v.c = "";
+        prnSec.delete(d);
+      });
     renderPrinters();
     if (window.snSaveBarUpdate) window.snSaveBarUpdate();
   },
@@ -101,6 +113,7 @@ function useDeck(r) {
   });
   headerOn = r.header !== false;
   notePrnSaved(deck.printers);
+  undoReset();
 }
 /* Revert on the Printers page: the deck as stored, so unsaved editor changes go too. */
 async function loadDeck() {
