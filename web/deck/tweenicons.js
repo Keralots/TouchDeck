@@ -165,10 +165,12 @@ function renderMotion() {
     };
 }
 let scSeen = null;
+/* "x-falling" is played by the tile of "x" itself when its reading drops. */
+const scVariant = (id) => id.endsWith("-falling") && !!scPack.icons[id.slice(0, -8)];
 function renderTween() {
   const t = pages()[cur].tiles[icFor],
     q = $("dkIcQ").value.trim().toLowerCase(),
-    ids = Object.keys(scPack.icons).filter((id) => (id + " " + scTitle(id)).toLowerCase().includes(q)),
+    ids = Object.keys(scPack.icons).filter((id) => !scVariant(id) && (id + " " + scTitle(id)).toLowerCase().includes(q)),
     on = scOn(t);
   $("dkIcInfo").textContent =
     (t.anim ? "Chosen: " + scTitle(t.anim) : "Not animated") +

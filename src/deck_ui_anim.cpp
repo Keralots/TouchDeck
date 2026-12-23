@@ -12,10 +12,13 @@ constexpr uint32_t ANIM_OFF_RGB = 0x97A4B8;  // the Tweenicons "off" grey
 constexpr uint32_t ANIM_PULSE_HOLD_MS = 700;  // a button's icon stays in its active pose this long
 constexpr uint32_t ANIM_VALUE_MS = 30000;     // a reading animates its icon at most this often
 constexpr float ANIM_VALUE_STEP = 0.095f;     // and only for a change of 0.1 or more
+constexpr const char* ANIM_FALLING = "-falling";  // the pack's variant of an icon for a dropping reading
 constexpr uint32_t ANIM_QUIET_MS = 1500;     // states applied this soon after a build do not animate
 
 struct AnimRt {
   TweenPlayer* player;
+  TweenPlayer* other;  // the variant for the other direction, at rest; null = the icon has none
+  bool falling;        // player is the falling one
   lv_obj_t* img;
   lv_image_dsc_t dsc;
   uint8_t* buf;
@@ -31,7 +34,7 @@ struct AnimRt {
   uint32_t pulseEndMs;  // 0 = the way in still plays
   uint32_t bornMs;
   bool settled;         // ANIM_QUIET_MS are over
-  float value;          // sensors: the reading last taken, NAN = none
+  float value;          // sensors: the reading changes count from, NAN = none
   uint32_t valueMs;     // when one last played, 0 = never
 };
 
@@ -125,6 +128,9 @@ void animCreate(TileRt& r) {
   pickColors(r, look, a->offRgb, a->onRgb);
   a->opa = look.opa;
   a->motion = motionOf(*r.def);
+  const String falling = r.def->anim + ANIM_FALLING;
+  if (a->motion != MOTION_OFF && !r.def->iconFixed() && tweenHas(falling))
+    a->other = tweenCreate(falling, false, r.iconPx);
   a->bornMs = millis();
   a->value = NAN;
   a->img = lv_image_create(r.chip);
@@ -154,6 +160,7 @@ void animFit(TileRt& r, int px) {
   uint8_t* buf = (uint8_t*)heap_caps_malloc((size_t)px * px * 4, MALLOC_CAP_SPIRAM);
   if (!buf) return;
   tweenFit(a->player, px);
+  if (a->other) tweenFit(a->other, px);
   if (a->buf) lv_image_cache_drop(&a->dsc);
   heap_caps_free(a->buf);
   a->buf = buf;
@@ -238,12 +245,22 @@ void animPulse(TileRt& r) {
 
 void animValue(TileRt& r, float value) {
   AnimRt* a = r.anim;
-  if (!a || fabsf(value - a->value) < ANIM_VALUE_STEP) return;
-  const bool first = isnan(a->value);
-  a->value = value;
+  if (!a) return;
+  const bool down = value < a->value;
+  // Turning around takes two steps: a reading that flickers by 0.1 has no direction.
+  const bool turn = a->other && a->valueMs && down != a->falling;
+  if (fabsf(value - a->value) < (turn ? 2 : 1) * ANIM_VALUE_STEP) return;
   const uint32_t now = millis();
-  if (first || !a->settled || !tilesShowing() || !inView(r)) return;
-  if (a->valueMs && now - a->valueMs < ANIM_VALUE_MS) return;
+  const bool unseen = isnan(a->value) || !a->settled || !tilesShowing() || !inView(r);
+  const bool early = a->valueMs && now - a->valueMs < ANIM_VALUE_MS;
+  // With two directions a reading that came too early still counts for the next one.
+  if (unseen || !early || !a->other) a->value = value;
+  if (unseen || early) return;
+  if (a->other && down != a->falling) {
+    if (a->active || tweenPlaying(a->player)) return;  // the two match only at rest
+    std::swap(a->player, a->other);
+    a->falling = down;
+  }
   a->valueMs = now | 1;
   animPulse(r);
 }
@@ -275,6 +292,7 @@ void animFree(AnimRt* a) {
   if (!a) return;
   if (a->buf) lv_image_cache_drop(&a->dsc);
   tweenFree(a->player);
+  tweenFree(a->other);
   heap_caps_free(a->buf);
   heap_caps_free(a);
 }
