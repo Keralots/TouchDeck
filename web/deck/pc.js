@@ -5,6 +5,7 @@ async function loadPc() {
     if (c.screen) scr = c.screen;
     setupNew = !!c.setup;
     devIp = c.ip || "";
+    clock24 = (c.clock || {}).use24h !== false;
     devHost = (c.network || {}).hostname || "touchdeck";
     pcm = (c.metrics || []).slice().sort((a, b) => a.id - b.id);
     pcs = c.pcs || [];

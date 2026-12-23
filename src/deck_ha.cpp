@@ -1011,6 +1011,22 @@ bool haGetEntity(const String& id, HaEntity& out) {
   return true;
 }
 
+void haValuesJson(JsonObject out) {
+  if (!s_lock) return;
+  Lock g;
+  for (const Entry& en : s_store) {
+    const HaEntity& e = en.e;
+    if (!e.known) continue;
+    JsonObject o = out[en.id].to<JsonObject>();
+    o["s"] = e.state;
+    if (e.unit.length()) o["u"] = e.unit;
+    const int level = e.brightness < 0 ? e.level : e.state == "on" ? (e.brightness * 100 + 127) / 255 : 0;
+    if (level >= 0) o["l"] = level;
+    if (isfinite(e.target)) o["t"] = e.target;
+    if (e.mediaTitle.length()) o["m"] = e.mediaTitle;
+  }
+}
+
 uint32_t haStoreVersion() {
   if (!s_lock) return 0;
   Lock g;

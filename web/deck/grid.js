@@ -220,17 +220,17 @@ function gtile(t, k, a) {
     '<div class="dk-gt' +
     (k === sel ? " sel" : "") +
     (msel.has(t) ? " msel" : "") +
-    (a && a.h < 2 ? " row" : "") +
-    (a && a.h < 2 && a.w < 2 && t.iconStyle !== "text" ? " ic" : "") +
+    (t.type === "clock" ? " clock" : "") +
     '" data-g="' +
     k +
     '"' +
     (a ? ' style="grid-area:' + garea(a) + '"' : "") +
     ">" +
-    tileMark(t) +
-    "<b>" +
+    (t.type === "clock" ? "" : tileMark(t)) +
+    '<span class="dk-gv"><b>' +
     esc(tileName(t)) +
-    "</b>" +
+    "</b><span></span></span>" +
+    (t.progress && a ? '<svg class="dk-ring" aria-hidden="true"><path/></svg>' : "") +
     (a ? '<span class="dk-rs" data-rs="' + k + '"></span>' : "") +
     "</div>"
   );

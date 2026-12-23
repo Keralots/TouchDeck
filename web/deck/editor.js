@@ -91,6 +91,7 @@ function renderPage() {
   if (window.snFoldTips) window.snFoldTips();
   el.querySelectorAll(".dk-tile:not(.dk-gbar) > .dk-more").forEach(optionTabs);
   $("dkPanel").scrollTop = top;
+  showValues();
   sheetRoom();
   $("dkUndo").onclick = undo;
   $("dkRedo").onclick = redo;
@@ -188,7 +189,9 @@ function pageHtml(v) {
       lost.map((k) => gtile(p.tiles[k], k, null)).join("") +
       "</div>";
   h += whenBar(p) + "</div>";
-  return h + '<aside class="dk-panel" id="dkPanel" data-key="' + esc(panelKey(p)) + '">' + panelHtml(v) + "</aside></div>";
+  return (
+    h + '<aside class="dk-panel" id="dkPanel" data-key="' + esc(panelKey(p)) + '">' + panelHtml(v) + "</aside></div>"
+  );
 }
 /* The main fields of the selected tile, and the order in the tile list. */
 function bindRows(v) {

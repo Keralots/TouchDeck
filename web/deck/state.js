@@ -58,7 +58,8 @@ let deck = null,
 /* A new deck whose setup guide has not run yet; the deck's address. */
 let setupNew = false,
   devIp = "",
-  devHost = "";
+  devHost = "",
+  clock24 = true;
 /* Home Assistant entities for the picker; dom is its domain filter. */
 let ents = null,
   entMap = {},

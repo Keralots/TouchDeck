@@ -66,7 +66,7 @@ function tileList({ p, c, r, at }) {
             "<b>" +
             esc(tileName(t)) +
             "</b><em>" +
-            (hidT(t) ? "hidden now" : "") +
+            (hidT(t) ? "hidden now" : esc(tileVal(t).v)) +
             '</em></button><button type="button" class="dk-up" data-u="' +
             k +
             '" title="Move up" aria-label="Move up"' +

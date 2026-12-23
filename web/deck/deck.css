@@ -321,14 +321,14 @@
 }
 .dk-gt {
   position: relative;
+  container-type: size;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 4px;
+  align-items: center;
+  gap: 7px;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 7px 8px;
+  padding: 2px 7px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--card);
@@ -340,15 +340,93 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-.dk-gt.row {
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 6px;
-  padding: 2px 8px;
+.dk-gt.lit {
+  border-color: color-mix(in srgb, var(--c) 45%, var(--card));
+  background: color-mix(in srgb, var(--c) 20%, var(--card));
 }
-.dk-gt.ic b {
+/* Name over value. */
+.dk-gv {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+.dk-gv > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dk-gv span {
+  font-size: 14px;
+  font-weight: 600;
+}
+.dk-gv span:empty {
   display: none;
+}
+.dk-gv.dim span {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--mute);
+}
+.dk-gv:has(span:not(:empty)) b {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--mute);
+}
+.dk-gt.clock b {
+  display: none;
+}
+.dk-gt.clock .dk-gv {
+  text-align: center;
+}
+@container (min-height: 70px) and (min-width: 110px) {
+  .dk-gt.clock .dk-gv span {
+    font-size: 30px;
+  }
+}
+/* Small tiles: the value alone, then the icon alone. */
+@container (max-height: 30px) {
+  .dk-gt .dk-gv:has(span:not(:empty)) b {
+    display: none;
+  }
+  .dk-gt .dk-gv span,
+  .dk-gt .dk-gv b {
+    font-size: 11px;
+  }
+  .dk-gt .dk-chip {
+    width: 18px;
+    height: 18px;
+  }
+  .dk-gt .dk-chip i {
+    font-size: 14px;
+  }
+}
+@container (max-height: 20px) {
+  .dk-gt .dk-chip,
+  .dk-gt .dk-chip.pl {
+    width: 14px;
+    height: 14px;
+  }
+  .dk-gt .dk-chip i {
+    font-size: 11px;
+  }
+}
+@container (max-width: 48px) {
+  .dk-chip + .dk-gv {
+    display: none;
+  }
+}
+.dk-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.dk-ring path {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
 }
 .dk-gt.drag {
   z-index: 5;
@@ -384,13 +462,6 @@
 }
 .dk-chip.pl i {
   font-size: 23px;
-}
-.dk-gt.row .dk-chip {
-  width: 20px;
-  height: 20px;
-}
-.dk-gt.row .dk-chip i {
-  font-size: 14px;
 }
 .dk-gt i.tx {
   font: 600 11px var(--mono);

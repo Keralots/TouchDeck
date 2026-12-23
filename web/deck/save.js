@@ -152,8 +152,10 @@ $("dkPrnAdd").onclick = () => {
     if (visible()) {
       haStatus();
       printersStatus();
+      loadValues();
     }
   }, 3000);
+  new ResizeObserver(drawRings).observe($("dkPage"));
   /* The pages first: the deck sends one file at a time, and the icon fonts are 1-2 MB each. */
   try {
     const [r] = await Promise.all([api("/api/deck"), loadPc()]);
@@ -161,6 +163,7 @@ $("dkPrnAdd").onclick = () => {
     useDeck(r);
     render();
     pagesSync();
+    loadValues();
     const at = location.hash.match(/^#setup-(\w+)$/); // the guide moved to the deck's new address
     if (at) history.replaceState(null, "", location.pathname);
     /* Not over a form someone is already filling in. */

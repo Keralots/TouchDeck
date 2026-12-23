@@ -41,6 +41,7 @@ DECK_PARTS = [
     "grid.js",
     "page-tabs.js",
     "group.js",
+    "values.js",
     "panel.js",
     "editor.js",
     "entity-picker.js",
