@@ -20,6 +20,7 @@ async function saveDeck() {
     });
     deckSaving--;
     notePrnSaved(JSON.parse(body).printers);
+    photoDailySync();
     if (rev === deckRev) setDirty(false);
     else {
       undoSaved = body;
@@ -118,7 +119,9 @@ function useDeck(r) {
   });
   headerOn = r.header !== false;
   notePrnSaved(deck.printers);
+  photos = null;
   undoReset();
+  photoDailySync();
 }
 /* Revert on the Printers page: the deck as stored, so unsaved editor changes go too. */
 async function loadDeck() {

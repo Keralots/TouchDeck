@@ -119,6 +119,7 @@ String tileLabel(const TileDef& t) {
   if (t.type == TILE_MEDIA) return tx(L_TILE_NOW_PLAYING);
   if (t.type == TILE_VIZ) return tx(L_TILE_AUDIO);
   if (t.type == TILE_WEATHER) return tx(L_TILE_WEATHER);
+  if (t.type == TILE_PHOTO) return tx(L_TILE_PHOTO);
   if (t.type == TILE_AGENT) return tx(L_TILE_AI_AGENT);
   const int dot = t.entity.indexOf('.');
   if (dot > 0) return t.entity.substring(dot + 1);
@@ -672,6 +673,20 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
     s_tiles.push_back(r);
     lv_obj_add_event_cb(r.viz, wxDrawEvent, LV_EVENT_DRAW_MAIN, (void*)(uintptr_t)idx);
     lv_obj_add_event_cb(t, wxTap, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)idx);
+    lv_obj_add_event_cb(t, fitEvent, LV_EVENT_SIZE_CHANGED, (void*)(uintptr_t)idx);
+    return;
+  }
+
+  if (def.type == TILE_PHOTO) {
+    TileRt r = {};
+    r.def = &def;
+    r.page = page;
+    r.obj = t;
+    makePhotoContent(r, t);
+    const size_t idx = s_tiles.size();
+    s_tiles.push_back(r);
+    lv_obj_add_event_cb(t, tileEvent, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)idx);
+    lv_obj_add_event_cb(t, tileEvent, LV_EVENT_LONG_PRESSED, (void*)(uintptr_t)idx);
     lv_obj_add_event_cb(t, fitEvent, LV_EVENT_SIZE_CHANGED, (void*)(uintptr_t)idx);
     return;
   }

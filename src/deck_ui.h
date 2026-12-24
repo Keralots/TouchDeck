@@ -134,6 +134,7 @@ void deckLiveSet(int fx, int everyMs, int meteorMin, int meteorMax);
 void deckClockStyleFlush();
 // Bench hooks (/api/deck/tap, /api/deck/confirm): tap or hold a tile, answer
 // its confirm card.
+void deckPhotoDeleted(const String& name);  // a tile picture's file is gone
 bool deckTestTap(const String& tileId, bool hold);
 // preset = 0-based light preset key of that tile (its tap on the tile).
 bool deckTestPreset(const String& tileId, int preset);

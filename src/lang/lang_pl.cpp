@@ -180,6 +180,7 @@ static const LangEntry kPl[] = {
   {L_TILE_NOW_PLAYING, "Teraz gra"},
   {L_TILE_AUDIO, "Dźwięk"},
   {L_TILE_WEATHER, "Pogoda"},
+  {L_TILE_PHOTO, "Zdjęcie"},
   {L_TILE_AI_AGENT, "Agent AI"},
   {L_NOTHING_PLAYING, "Nic nie gra"},
   {L_NO_AUDIO, "Brak dźwięku"},

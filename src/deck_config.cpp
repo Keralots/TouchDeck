@@ -2,6 +2,7 @@
 #include "deck_config.h"
 #include "deck_bambu.h"
 #include "deck_ha.h"
+#include "deck_wall.h"
 #include "config.h"
 #include "settings.h"
 #include "psram_json.h"
@@ -450,6 +451,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       else if (!strcmp(tt, "printer")) t.type = TILE_PRINTER;
       else if (!strcmp(tt, "cover")) t.type = TILE_COVER;
       else if (!strcmp(tt, "weather")) t.type = TILE_WEATHER;
+      else if (!strcmp(tt, "photo")) t.type = TILE_PHOTO;
       else {
         if (err) *err = where + ": unknown type '" + tt + "'";
         return false;
@@ -647,6 +649,32 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         p.tiles.push_back(t);
         continue;
       }
+      if (t.type == TILE_PHOTO) {
+        t.entity = "";
+        t.clear = true;  // the picture covers it: no glass to bake
+        const String photo = tv["photo"] | "";
+        if (wallValidName(photo)) t.photo = photo;
+        static const char* const kSource[] = {"own", "daily", "both", "builtin"};
+        const char* src = tv["source"] | "";
+        for (uint8_t k = 0; k < 4; k++)
+          if (!strcmp(src, kSource[k])) {
+            t.photoSlides = true;
+            t.photoSource = k;
+          }
+        t.photoEvery = (uint16_t)constrain(tv["every"] | 5, 1, 1440);
+        t.photoShuffle = !strcmp(tv["order"] | "", "shuffle");
+        // The focus belongs to the one picture; a gallery is cropped from the middle.
+        if (!t.photoSlides) {
+          t.focusX = (uint8_t)constrain(tv["focus"][0] | 50, 0, 100);
+          t.focusY = (uint8_t)constrain(tv["focus"][1] | 50, 0, 100);
+        }
+        static const char* const kCaption[] = {"bottom-left", "bottom", "top-left", "top", "center"};  // CaptionPos
+        const char* cap = tv["caption"] | "";
+        for (uint8_t k = 0; k < 5; k++)
+          if (!strcmp(cap, kCaption[k])) t.captionPos = (CaptionPos)k;
+        const char* cs = tv["captionSize"] | "";
+        t.captionSize = !strcmp(cs, "small") ? 0 : !strcmp(cs, "large") ? 2 : 1;
+      }
       if (t.type == TILE_PRINTER) {
         t.printer = (const char*)(tv["printer"] | "");
         if (!printerKnown(t.printer)) {
@@ -772,6 +800,12 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       if (tv["tap"].isNull() && t.type == TILE_TOGGLE)
         t.tap.kind = t.entity.startsWith("climate.") ? ACT_MORE_INFO : ACT_TOGGLE;
       if (tv["tap"].isNull() && t.type == TILE_COVER) t.tap.kind = ACT_TOGGLE;
+      // A slideshow's tap shows the next picture (ACT_NONE, see startAction).
+      if (tv["tap"].isNull() && t.type == TILE_PHOTO && !t.photoSlides) t.tap.kind = ACT_NOTHING;
+      // A picture has no state to toggle and no card.
+      if (t.type == TILE_PHOTO)
+        for (TileAction* a : {&t.tap, &t.hold})
+          if (a->kind == ACT_TOGGLE || a->kind == ACT_MORE_INFO) a->kind = ACT_NOTHING;
       if (tv["tap"].isNull() && t.type == TILE_AGENT) t.tap.kind = ACT_AGENT;
       // A read-only sensor opens its card on a tap too.
       if (tv["tap"].isNull() && t.type == TILE_SENSOR && !t.http.enabled) t.tap.kind = ACT_MORE_INFO;
@@ -794,7 +828,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
                     !t.sub.length() && !t.pcVolume && t.presets.empty() &&
                     (t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_COVER || t.type == TILE_ACTION);
       if (tv["hold"].isNull() && !t.http.enabled && !t.pcVolume && t.type != TILE_AGENT)
-        t.hold.kind = t.type == TILE_ACTION && !t.entity.length() ? ACT_NOTHING : ACT_MORE_INFO;
+        t.hold.kind = (t.type == TILE_ACTION || t.type == TILE_PHOTO) && !t.entity.length() ? ACT_NOTHING : ACT_MORE_INFO;
       p.tiles.push_back(t);
     }
     cfg.pages.push_back(p);

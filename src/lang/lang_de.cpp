@@ -180,6 +180,7 @@ static const LangEntry kDe[] = {
   {L_TILE_NOW_PLAYING, "Wiedergabe"},
   {L_TILE_AUDIO, "Audio"},
   {L_TILE_WEATHER, "Wetter"},
+  {L_TILE_PHOTO, "Foto"},
   {L_TILE_AI_AGENT, "KI-Agent"},
   {L_NOTHING_PLAYING, "Keine Wiedergabe"},
   {L_NO_AUDIO, "Kein Audio"},

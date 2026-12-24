@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <lvgl.h>
+#include <soc/soc_caps.h>
 #include "deck_sd.h"
 #include "board.h"
 #include "deck_blue_noise.h"
@@ -24,6 +25,12 @@ struct WallFile {
   String name() const;
 };
 using WallFiles = WallVector<WallFile>;
+// Worker stack for a JPEG decode: the P4's engine driver needs more.
+#if SOC_JPEG_CODEC_SUPPORTED
+constexpr uint32_t JPEG_STACK = 8192;
+#else
+constexpr uint32_t JPEG_STACK = 6144;
+#endif
 uint64_t wallId(const String& name);
 bool wallValidRef(const String& name);
 // "b/0000000N.jpg" = built-in picture N, -1 for any other name.
@@ -38,6 +45,7 @@ bool wallValidName(const String& name);
 // Galleries: own uploads or daily downloads. Built-in pictures have no files.
 const char* wallDir(bool portrait, bool daily);
 bool wallDaily();
+void wallTilesDaily(bool on);  // photo tiles show the daily gallery: keep downloading
 // Loop task only, after dispSettings.wallSource changed.
 // 0 = own, 1 = daily, 2 = both, 3 = built-in.
 uint8_t wallSource();
@@ -48,6 +56,10 @@ WallFiles wallFiles(bool portrait);
 // The photo frame's source (0..3 like wallSource) and its pictures, every name qualified.
 uint8_t wallFrameSource();
 WallFiles wallFrameFiles(bool portrait);
+// The pictures of any source (0..3 like wallSource), every name qualified; the built-in ones while it has none.
+WallFiles wallSourceFiles(bool portrait, uint8_t source);
+// The light a built-in picture is drawn in now (the wallpaper's "follow the time of day").
+ArtTime wallArtTime(const char* ref);
 WallFiles wallArtFiles();
 WallFiles wallListDir(const char* path);
 String wallCurrent(bool portrait);
@@ -59,7 +71,7 @@ bool wallValidateJpeg(const char* path, bool portrait);
 bool wallLoadPicture(const char* path, int w, int h, uint16_t* pixels);
 // Runs a picture job off the loop task. SD jobs share one long-lived worker with
 // a PSRAM stack; LittleFS jobs get a short-lived task with an internal stack.
-bool wallRunWorker(void (*job)(), bool onSd, const char* name);
+bool wallRunWorker(void (*job)(), bool onSd, const char* name, uint32_t stack = 6144);
 // Loop task only. Requests replace older jobs without touching their buffers.
 void wallRequest(bool portrait, const String& name);
 bool wallNext(bool portrait);

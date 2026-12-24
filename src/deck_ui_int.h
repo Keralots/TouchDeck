@@ -158,6 +158,11 @@ struct TileRt {
 
   uint32_t camAsked;      // when that request went out
   uint32_t camNextMs;     // next snapshot due, 0 = not scheduled yet
+  // Photo tiles
+  lv_obj_t* photo;
+  lv_obj_t* photoHint;    // the glyph shown without a picture
+  std::shared_ptr<MediaArt> photoArt;
+  String photoKey;        // its PhotoState
   bool mediaFull;
   bool mediaVol;          // the volume row is shown
   bool mediaHa;           // the HA player is the source (auto tiles switch it)
@@ -617,6 +622,13 @@ void cameraCardClose();
 void cameraMakeRoom();  // closes the card and frees its memory; a notification comes back later
 void cameraTick();  // live frames to the card, snapshot schedule for the tiles
 void cameraArtTake(const String& id, const std::shared_ptr<MediaArt>& art);  // a snapshot result, via mediaArtTick
+
+// deck_ui_photo.cpp
+void makePhotoContent(TileRt& r, lv_obj_t* t);
+void fitPhoto(TileRt& r, int cw, int ch);
+void photoNext(TileRt& r);  // slideshow: another picture now
+void photoTick();
+void photoConfig();  // a new deck: whether tiles need the daily pictures
 
 // deck_ui_agent.cpp
 String agentTileSub();

@@ -1240,6 +1240,10 @@ static void startAction(TileRt& r, bool hold) {
   }
   const TileAction& a = hold ? r.def->hold : r.def->tap;
   if ((r.def->http.enabled && a.kind == ACT_NONE) || a.kind == ACT_NOTHING) return;
+  if (r.def->type == TILE_PHOTO && a.kind == ACT_NONE) {
+    if (!hold && r.def->photoSlides) photoNext(r);
+    return;
+  }
   // A tap on a moving cover stops it, which never asks; decided once, so it cannot turn into a close.
   HaEntity e;
   if (a.kind == ACT_TOGGLE && entityDomain(r.def->entity) == "cover" && haGetEntity(r.def->entity, e) && coverMoving(e)) {

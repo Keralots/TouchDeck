@@ -248,9 +248,11 @@
   $("glassEdge").addEventListener("change", updateGlassEdge);
   for (let h = 0; h < 24; h++) $("dailyHour").add(new Option(String(h).padStart(2, "0") + ":00", h));
   function updateDailyFields() {
-    $("dailyFields").classList.toggle("hidden", !["1", "2"].includes($("wallSource").value));
+    /* Slideshow tiles (deck.js) can need the downloads too. */
+    $("dailyFields").classList.toggle("hidden", !["1", "2"].includes($("wallSource").value) && !window.snTilesDaily);
     $("wallFollowField").classList.toggle("hidden", $("wallSource").value !== "3");
   }
+  window.snDailySync = updateDailyFields;
   $("wallSource").addEventListener("change", updateDailyFields);
   function updateNightWallFields() {
     const on = $("nightWall").value !== "0";

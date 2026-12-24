@@ -145,7 +145,7 @@ function optionTabs(box) {
   };
   show();
 }
-const canOn = (t) => !["metric", "sensor", "clock", "media", "viz", "cover", "weather", "printer"].includes(t.type);
+const canOn = (t) => !["metric", "sensor", "clock", "media", "viz", "cover", "weather", "printer", "photo"].includes(t.type);
 /* Colours, then the on state; icon colours sit with them, the icon's style in iconFields. */
 function colorField(t, i) {
   const tx = TXT.concat(SW),

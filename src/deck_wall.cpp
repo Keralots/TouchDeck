@@ -614,6 +614,7 @@ void wallJob() {
 }
 
 QueueHandle_t s_sdJobs = nullptr;
+bool s_tilesDaily = false;
 
 void sdWorker(void*) {
   void (*job)();
@@ -628,12 +629,12 @@ void flashWorker(void* job) {
 
 }  // namespace
 
-bool wallRunWorker(void (*job)(), bool onSd, const char* name) {
-  if (!onSd) return xTaskCreatePinnedToCore(flashWorker, name, 6144, (void*)job, 1, nullptr, 0) == pdPASS;
+bool wallRunWorker(void (*job)(), bool onSd, const char* name, uint32_t stack) {
+  if (!onSd) return xTaskCreatePinnedToCore(flashWorker, name, stack, (void*)job, 1, nullptr, 0) == pdPASS;
   if (!s_sdJobs) {
     s_sdJobs = xQueueCreate(4, sizeof(job));
     if (!s_sdJobs) return false;
-    if (xTaskCreatePinnedToCoreWithCaps(sdWorker, "deck_pics", 6144, nullptr, 1, nullptr, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+    if (xTaskCreatePinnedToCoreWithCaps(sdWorker, "deck_pics", JPEG_STACK, nullptr, 1, nullptr, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
       vQueueDelete(s_sdJobs);
       s_sdJobs = nullptr;
       return false;
@@ -798,8 +799,10 @@ String WallFile::name() const {
 uint8_t wallSource() { loadSource(); return s_source; }
 uint8_t wallFrameSource() { return presenceSettings.frameSource ? presenceSettings.frameSource - 1 : wallSource(); }
 // Downloads run while the wallpaper or the photo frame shows daily pictures.
+void wallTilesDaily(bool on) { s_tilesDaily = on; }
+
 bool wallDaily() {
-  return wallSource() == 1 || wallSource() == 2 ||
+  return s_tilesDaily || wallSource() == 1 || wallSource() == 2 ||
          (presenceSettings.frame && (wallFrameSource() == 1 || wallFrameSource() == 2));
 }
 
@@ -852,7 +855,10 @@ WallFiles wallFiles(bool portrait) {
 
 WallFiles wallFrameFiles(bool portrait) {
   if (!presenceSettings.frameSource) return wallFiles(portrait);  // as the wallpaper, legacy picture rule included
-  const uint8_t source = wallFrameSource();
+  return wallSourceFiles(portrait, wallFrameSource());
+}
+
+WallFiles wallSourceFiles(bool portrait, uint8_t source) {
   if (source == 3) return wallArtFiles();
   WallFiles files;
   for (int daily = 0; daily < 2; daily++) {
@@ -869,6 +875,8 @@ WallFiles wallFrameFiles(bool portrait) {
   });
   return files.empty() ? wallArtFiles() : files;
 }
+
+ArtTime wallArtTime(const char* ref) { return artTime(ref); }
 
 String wallCurrent(bool portrait) { initGallery(portrait); return s_current[portrait]; }
 String wallPinned(bool portrait) { initGallery(portrait); return s_pin[portrait]; }

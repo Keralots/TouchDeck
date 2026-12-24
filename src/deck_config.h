@@ -122,6 +122,14 @@
 // on a second line; a sensor tile shows it as both) or "none"; "modes": ["heat",
 // "off"] limits and orders the HVAC mode chips on the card (absent = all).
 //
+// "type": "photo": one picture, or a slideshow when "source" is set.
+// { "type": "photo", "photo": "0000001a.jpg" (uploaded in the portal),
+//   "focus": [50, 30] (the part a crop keeps, %), "label": "Office" (the caption, none without it),
+//   "caption": "bottom-left" | "bottom" | "top-left" | "top" | "center",
+//   "captionSize": "small" | "medium" | "large" }
+// { "type": "photo", "source": "own" | "daily" | "both" | "builtin" (the wallpaper galleries),
+//   "every": 5 (minutes, 1..1440), "order": "name" | "shuffle" }: a tap shows the next picture unless "tap" is set.
+//
 // "type": "slider": the tile is a level control (light brightness, cover
 // position, fan speed, media volume, input_number / number); drag sideways to
 // set it, tap toggles (numbers: opens the card).
@@ -213,7 +221,8 @@ constexpr int MAX_PAGE_TILES = BOARD_MAX_PAGE_TILES;
 constexpr int GRID_MAX = BOARD_GRID_MAX;
 
 enum ClockStyle : uint8_t { CLOCK_CLASSIC = 0, CLOCK_ROLL, CLOCK_ORBIT, CLOCK_BLOCKS, CLOCK_BREAKOUT, CLOCK_ROCKS };
-enum TileType : uint8_t { TILE_ACTION = 0, TILE_TOGGLE, TILE_SENSOR, TILE_METRIC, TILE_SLIDER, TILE_CLOCK, TILE_PRINTER, TILE_MEDIA, TILE_VIZ, TILE_COVER, TILE_WEATHER, TILE_AGENT };
+enum TileType : uint8_t { TILE_ACTION = 0, TILE_TOGGLE, TILE_SENSOR, TILE_METRIC, TILE_SLIDER, TILE_CLOCK, TILE_PRINTER, TILE_MEDIA, TILE_VIZ, TILE_COVER, TILE_WEATHER, TILE_AGENT, TILE_PHOTO };
+enum CaptionPos : uint8_t { CAP_BOTTOM_LEFT = 0, CAP_BOTTOM, CAP_TOP_LEFT, CAP_TOP, CAP_CENTER };
 enum PrinterShow : uint8_t { PS_HERO = 0, PS_NOZZLE, PS_BED, PS_CHAMBER, PS_FILAMENT, PS_LAYER, PS_LIGHT, PS_AMS, PS_SLOTS, PS_SUMMARY, PS_FAN, PS_AMS_CLIMATE, PS_RING };
 enum AmsView : uint8_t { AMS_VIEW_HUMIDITY = 0, AMS_VIEW_TEMP, AMS_VIEW_DRYING };
 constexpr int MAX_PRINTERS = 2;
@@ -388,6 +397,14 @@ struct TileDef {
   uint8_t wxExtras = WX_FEELS | WX_HUMIDITY | WX_WIND;  // TILE_WEATHER: WX_* shown where there is room
   bool sun = false;        // TILE_CLOCK, TILE_WEATHER: "sun": true, sunrise and sunset where there is room
   bool moon = false;       // TILE_CLOCK, TILE_WEATHER: "moon": true, the moon's phase where there is room
+  bool photoSlides = false;   // TILE_PHOTO: "source" set: a slideshow, else the one picture
+  String photo;               // TILE_PHOTO: "photo": a file of the tile pictures
+  uint8_t photoSource = 0;    // TILE_PHOTO slideshow: 0 own, 1 daily, 2 both, 3 built-in
+  uint16_t photoEvery = 5;    // TILE_PHOTO slideshow: minutes
+  bool photoShuffle = false;  // TILE_PHOTO slideshow: "order": "shuffle"
+  uint8_t focusX = 50, focusY = 50;  // TILE_PHOTO: "focus", %
+  CaptionPos captionPos = CAP_BOTTOM_LEFT;  // TILE_PHOTO: "caption"
+  uint8_t captionSize = 1;    // TILE_PHOTO: "captionSize": 0 small, 1 medium, 2 large
   std::vector<LightPreset> presets;  // toggle / slider light tiles
   uint8_t climateTemps = 0;          // climate: CLIMATE_TEMPS_*
   std::vector<String> hvacModes;     // climate: "modes", empty = what the entity offers
