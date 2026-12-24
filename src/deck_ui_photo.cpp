@@ -33,7 +33,7 @@ struct PhotoState {
   String failed;               // the path that did not load
   uint8_t fails = 0;           // in a row
   bool noMemory = false;       // why the last one did
-  bool roomMade = false;       // page images were freed for the picture wanted now
+  bool roomMade = false;       // page images were freed since the page came up or a picture loaded
   bool live = false;           // a tile uses it (prune mark)
   bool visible = false;        // on the page shown, as of the last tick
 
@@ -166,11 +166,11 @@ void takeLoaded(uint32_t now) {
     freePageImages();
     return;
   }
-  p->roomMade = false;
   if (!pixels) {
     p->fail(now, s_loading.path);  // a slideshow moves on: the file may be gone from the gallery
     return;
   }
+  p->roomMade = false;
   auto art = std::make_shared<MediaArt>();
   art->px = s_loading.look.w;
   art->pixels = (uint8_t*)pixels;
@@ -317,7 +317,9 @@ void photoTick() {
       p->slides = d.photoSlides;
     }
     p->live = true;
-    const bool visible = p->visible = r.page == sh.active && !r.off;
+    const bool visible = r.page == sh.active && !r.off;
+    if (visible && !p->visible) p->roomMade = false;
+    p->visible = visible;
     if (p->slides != d.photoSlides) {
       p->name = "";
       p->seen.clear();
@@ -341,7 +343,9 @@ void photoTick() {
         p->onMs = 0;
       }
     }
-    p->want = wantedPath(*p, d);
+    const String want = wantedPath(*p, d);
+    if (!d.photoSlides && want != p->want) p->roomMade = false;
+    p->want = want;
     // Another room's picture must not stand under this caption; a slideshow keeps the last one until the next is ready.
     if (p->art && p->artPath != p->want && (!d.photoSlides || !p->want.length())) p->drop();
     if (low && !visible) p->drop();
