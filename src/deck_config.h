@@ -183,8 +183,8 @@
 // in the state ("!Run" = not in it), whatever the tile's own entity says. At rest while
 // it is unavailable or unknown. Without an entity or a state it counts as not set.
 //
-// A metric tile takes "icon" or "anim" (small, before the name), "iconStyle": "large" (style
-// number: a big one left of the name and the number), "iconColor", "warn" / "crit" in the
+// A metric tile takes "icon" or "anim" (small, before the name), "iconStyle": "large" (not
+// rows: a big one left of the name, the number and a chart or bar), "iconColor", "warn" / "crit" in the
 // metric's unit as sent (crit below warn = low is bad; without them the display's warning
 // share counts, a battery warns when low) and "iconState": { "above": 60 } or { "below": 20 }.
 // Without an icon state the icon plays larger changes, is active while the tile warns, and

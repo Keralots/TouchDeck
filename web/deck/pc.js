@@ -156,7 +156,7 @@ function metricFields(t, i) {
         '<div class="field">' +
         lbl(
           "Icon size",
-          "The round button left of the tile's name picks the icon. Large puts it left of the name and the number where the tile has room, above the number on a tall tile. Icons > Large icon size sets how big.",
+          "The round button left of the tile's name picks the icon. Large puts it left of the name and the number where the tile has room, above the number on a tall tile. A chart or bar gets a little shorter; a narrow one keeps the small icon. Icons > Large icon size sets how big.",
         ) +
         '<select data-is="' +
         i +

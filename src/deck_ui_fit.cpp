@@ -819,7 +819,7 @@ static int digitsH(const lv_font_t* f) { return lineH(f) * 3 / 4; }
 // "iconStyle": "large" on a number metric, as fitSensorLarge: the icon left of the name
 // and the number; on a tall tile above the number, which then has the whole width.
 static bool fitMetricLarge(TileRt& r, int cw, int ch) {
-  if (!r.chip || r.viz) return false;
+  if (!r.chip || (r.viz && cw >= WIDE_W)) return false;  // a narrow tile shows no chart or bar
   const int px = largeRoom(r, cw, ch);
   if (!px || !sizeMetricIcon(r, px)) return false;
   const int x = px + LARGE_GAP, tw = cw - x;
@@ -863,6 +863,7 @@ static bool fitMetricLarge(TileRt& r, int cw, int ch) {
     lv_obj_align(row, LV_ALIGN_BOTTOM_LEFT, x, y + lineH(nf) + digitsH(vf) + vf->base_line - ch);
   }
   showObj(r.name, true);
+  showObj(r.viz, false);
   r.besideName = false;
   r.row = 0;
   r.unitFont = vf == &lv_font_montserrat_40 ? &deck_font_20 : &deck_font_14;
@@ -925,33 +926,48 @@ void fitMetric(TileRt& r, int cw, int ch) {
   const TileDef& d = *r.def;
   lv_obj_t* row = lv_obj_get_parent(r.sub);
   // Bar: name, number and the 8 px bar stacked; chart: the line under the number.
+  // A large icon takes the left side where the chart or bar stays wide enough; a low bar
+  // then lies under the name and the number, as a chart does.
   const lv_font_t* nf = ch >= 64 ? &deck_font_20 : &deck_font_14;
   const bool wideViz = r.viz && cw >= WIDE_W;
-  const bool viz = wideViz &&
-                   (d.style == METRIC_BAR ? ch >= lineH(nf) + lineH(&deck_font_28) * 3 / 4 + 10 : ch >= 44);
+  const bool stacked = d.style == METRIC_BAR && ch >= lineH(nf) + digitsH(&deck_font_28) + 10;
+  int icon = wideViz && r.chip && ch >= 44 ? largeRoom(r, cw, ch, WIDE_W) : 0;
+  if (icon && !sizeMetricIcon(r, icon)) icon = 0;
+  const bool viz = wideViz && (icon || (d.style == METRIC_BAR ? stacked : ch >= 44));
   showObj(r.viz, viz);
-  r.besideName = viz && d.style != METRIC_BAR;
+  r.besideName = viz && !stacked;
   r.row = 0;
   if (viz) {
+    // On a tall tile the icon sits beside the name only, the rest keeps the whole width.
+    const bool tall = icon && ch >= icon + LARGE_GAP + 64;
+    const int x = icon ? icon + LARGE_GAP : 0, tw = cw - x, vx = tall ? 0 : x;
+    if (icon) {
+      const lv_font_t* asked = s_cfg.nameSize == NAME_AUTO ? nullptr : sizedName(r, &deck_font_20);
+      if (asked && lineH(asked) < lineH(&deck_font_20)) nf = asked;  // as on the tiles around it
+      if (lv_obj_get_parent(r.chip) != r.obj) lv_obj_set_parent(r.chip, r.obj);
+      lv_obj_align(r.chip, tall ? LV_ALIGN_TOP_LEFT : LV_ALIGN_LEFT_MID, 0, 0);
+      showObj(r.chip, true);
+      lv_obj_set_style_pad_left(r.name, 0, 0);
+    } else {
+      fitMetricIcon(r, nf);
+    }
     setFont(r.name, nf);
-    fitMetricIcon(r, nf);
-    lv_obj_set_size(r.name, d.style == METRIC_BAR ? lv_pct(100) : lv_pct(55), lineH(nf));
-    lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, 0, -2);
+    lv_obj_set_size(r.name, stacked ? tw : tw * 55 / 100, lineH(nf));
+    lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, x, tall ? (icon - lineH(nf)) / 2 : -2);
     const bool big = ch >= 100;
     r.unitFont = big ? &deck_font_20 : &deck_font_14;
     r.valFont = big ? &lv_font_montserrat_40 : &deck_font_28;
-    lv_obj_set_width(r.viz, lv_pct(100));
-    lv_obj_align(r.viz, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_width(r.viz, cw - vx);
+    lv_obj_align(r.viz, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+    r.valW = stacked ? cw - vx : tw;
+    if (stacked) lv_obj_align(row, LV_ALIGN_BOTTOM_LEFT, vx, -10);
+    else lv_obj_align(row, LV_ALIGN_TOP_RIGHT, 0, -6);
     if (d.style == METRIC_BAR) {
       lv_obj_set_height(r.viz, 8);
-      r.valW = cw;
-      lv_obj_align(row, LV_ALIGN_BOTTOM_LEFT, 0, -10);
     } else {
-      r.valW = cw;
-      lv_obj_align(row, LV_ALIGN_TOP_RIGHT, 0, -6);
       const int top = lineH(nf) - 2 + lineH(&deck_font_12);
       const bool detail = r.detail && ch - top >= 24;
-      lv_obj_set_height(r.viz, LV_MIN(ch * 62 / 100, detail ? ch - top : ch - 22));
+      lv_obj_set_height(r.viz, LV_MIN(ch * 62 / 100, detail ? ch - top : tall ? ch - icon - 4 : ch - 22));
       fitDetail(r, &deck_font_12, cw * 55 / 100, LV_ALIGN_TOP_LEFT, lineH(nf) - 2, detail);
     }
     showObj(r.name, true);

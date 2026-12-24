@@ -58,7 +58,7 @@ const iconOptional = (t) =>
 const chartSensor = (t) => t.type === "sensor" && t.style === "chart" && !(t.rows || []).length;
 /* A metric tile that shows an icon, and one that can show it large. */
 const metricIcon = (t) => t.type === "metric" && t.icon !== "none" && !!(iconCp(t.icon) || scTile(t));
-const metricLarge = (t) => t.type === "metric" && (t.style || "number") === "number";
+const metricLarge = (t) => t.type === "metric" && t.style !== "rows";
 /* The round button of a tile's row: shows the icon the deck draws, opens the picker. */
 function icBtn(t, i, cp, bg, text, title) {
   const sc = t.icon === "none" ? "" : scTile(t);
@@ -714,8 +714,8 @@ function setIcon(v) {
   const t = pages()[cur].tiles[icFor];
   // An animated icon hides the tile's own, so the last pick of either kind wins.
   const key = icKey === "anim" && (!v || v === "none") ? "icon" : icKey;
-  // A first animated icon on a metric starts large: before the name it is too small to see much.
-  if (key === "anim" && metricLarge(t) && !t.anim && !t.icon) t.iconStyle = "large";
+  // A first animated icon on a number starts large: before the name it is too small to see much.
+  if (key === "anim" && t.type === "metric" && (t.style || "number") === "number" && !t.anim && !t.icon) t.iconStyle = "large";
   if (key === "icon") {
     delete t.anim;
     delete t.motion;
