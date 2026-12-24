@@ -2402,8 +2402,8 @@ String deckPrintersJson() {
     o["source"] = d.ha ? "ha" : "lan";
     o["powered"] = printerPowered(d.id);
     if (!s || !printerRead(d.id, *s)) continue;
-    static const char* const kLink[] = {"off", "connecting", "online", "failed"};
-    o["link"] = kLink[s->link < 4 ? s->link : 0];
+    static const char* const kLink[] = {"off", "connecting", "online", "failed", "absent"};
+    o["link"] = kLink[s->link < 5 ? s->link : 0];
     o["err"] = s->err;
     o["state"] = s->gcodeState;
     o["progress"] = s->progress;

@@ -139,6 +139,7 @@ function prnLine(d, s) {
   if (d.source === "ha" && !d.serial) return "Pick the printer in Home Assistant";
   if (!s.secret) return "Serial and access code not saved";
   if (!s.powered) return d.plug ? "Off (plug off)" : "Off";
+  if (s.link === "absent") return "Off, or not on this network";
   return (
     (s.link || "") +
     (s.err ? " - " + s.err : "") +
@@ -172,6 +173,8 @@ function prnGuide(d, s) {
     n = 2;
     t = !s.powered
       ? "The printer is off: it connects once " + (d.plug ? "its plug is on." : "it is powered.")
+      : s.link === "absent"
+        ? "Nothing answers at its IP address: switch the printer on, or check the address."
       : s.link === "failed"
         ? "No connection" +
           (s.err ? " (" + s.err + ")" : "") +
@@ -302,7 +305,7 @@ function renderPrinters() {
           '">Create printer page</button><button type="button" class="btn btn-danger" data-prx="' +
           i +
           '">Remove</button></div><div class="dk-status"><span class="dk-dot ' +
-          (s.link === "online" ? "ok" : s.link === "failed" ? "err" : s.powered ? "busy" : "") +
+          (s.link === "online" ? "ok" : s.link === "failed" ? "err" : s.powered && s.link !== "absent" ? "busy" : "") +
           '"></span><span>' +
           esc(prnLine(d, s)) +
           "</span></div></div></div>"

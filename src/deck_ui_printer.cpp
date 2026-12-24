@@ -1117,7 +1117,7 @@ struct PrnStatus {
 
 static PrnStatus prnStatus(const TileDef& d, const PrinterState* s, bool online) {
   PrnStatus q = {};
-  q.powered = printerPowered(d.printer);
+  q.powered = printerPowered(d.printer) && !(s && s->link == PRN_ABSENT);
   const bool live = q.powered && online;
   const String st = live ? String(s->gcodeState) : "";
   const PrinterAlert alert = live ? printerAlert(*s) : PrinterAlert{};
@@ -1327,7 +1327,7 @@ void applyPrinterToTile(TileRt& r) {
       const bool running = st == "RUNNING" || st == "PREPARE" || st == "SLICING";
       const bool paused = st == "PAUSE";
       if (!online) {
-        prnBadge(r, tx(s && s->link == PRN_FAILED ? L_PRN_B_OFFLINE : L_PRN_B_CONNECTING), 0x9AA3B2);
+        prnBadge(r, tx(s && s->link == PRN_ABSENT ? L_PRN_B_OFF : s && s->link == PRN_FAILED ? L_PRN_B_OFFLINE : L_PRN_B_CONNECTING), 0x9AA3B2);
         showObj(r.px[3], false);
         lv_obj_remove_flag(r.obj, LV_OBJ_FLAG_CLICKABLE);
         lv_label_set_text(r.sub, s && s->link == PRN_FAILED ? s->err : "");

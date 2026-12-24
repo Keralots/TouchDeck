@@ -304,6 +304,7 @@ static const LangEntry kEn[] = {
   {L_PRN_FINISHED, "Finished"},
   {L_PRN_STOPPED, "Stopped"},
   // The badge on the big printer tile, in capitals
+  {L_PRN_B_OFF, "OFF"},
   {L_PRN_B_OFFLINE, "OFFLINE"},
   {L_PRN_B_CONNECTING, "CONNECTING"},
   {L_PRN_B_PREPARING, "PREPARING"},

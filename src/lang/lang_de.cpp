@@ -301,6 +301,7 @@ static const LangEntry kDe[] = {
   {L_PRN_STARTING, "Startet"},
   {L_PRN_FINISHED, "Fertig"},
   {L_PRN_STOPPED, "Gestoppt"},
+  {L_PRN_B_OFF, "AUS"},
   {L_PRN_B_OFFLINE, "OFFLINE"},
   {L_PRN_B_CONNECTING, "VERBINDE"},
   {L_PRN_B_PREPARING, "VORBEREITUNG"},

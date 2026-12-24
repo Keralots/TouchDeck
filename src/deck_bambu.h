@@ -30,6 +30,7 @@ enum PrinterLink : uint8_t {
   PRN_CONNECTING,  // TLS + MQTT handshake or waiting to retry
   PRN_ONLINE,      // subscribed, reports arriving
   PRN_FAILED,      // last attempt failed (err says why); retrying with backoff
+  PRN_ABSENT,      // nothing answers at its address: switched off, or not on this network; retrying
 };
 
 // Fans by PrinterState::fan index. Aux is the left one where the printer has two.

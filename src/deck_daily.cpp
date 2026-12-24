@@ -104,6 +104,9 @@ time_t s_clockSeen = 0;
 uint32_t s_scheduledDay = 0;
 int s_tries = 0;
 bool s_holding = false;  // printer sessions closed for this run
+bool s_asked = false;    // "Download now" waits for them to close
+uint32_t s_askedMs = 0;
+constexpr uint32_t ASKED_MS = 20000;
 volatile bool s_skip = false;
 // The run's task. On the card its stack is in PSRAM (no flash access there),
 // and such a task is deleted by the loop task once it has parked itself.
@@ -570,7 +573,7 @@ void pauseClients(bool pause) {
 
 static void fitLimit();
 
-bool dailyStart() {
+static bool startRun() {
   if (!s_status) s_status = (Status*)heap_caps_calloc(1, sizeof(Status), MALLOC_CAP_SPIRAM);
   // A printer session leaves too little internal RAM for a second TLS session.
   if (!s_status || (!wallOnSd() && !deckFsReady()) || !WiFi.isConnected() || printersBusy() ||
@@ -613,6 +616,18 @@ bool dailyStart() {
     return false;
   }
   s_replan = false;
+  return true;
+}
+
+bool dailyStart() {
+  if (s_asked) return false;
+  if (!printersBusy()) return startRun();
+  // As the nightly run: their sessions close first, unless one has a job.
+  if (!s_status) s_status = (Status*)heap_caps_calloc(1, sizeof(Status), MALLOC_CAP_SPIRAM);
+  if (!s_status || dailyRunning() || !WiFi.isConnected() || printersLanJob()) return false;
+  holdPrinters(true);
+  s_asked = true;
+  s_askedMs = millis();
   return true;
 }
 
@@ -688,8 +703,8 @@ void dailyStatus(JsonObject out) {
   *s = *s_status;
   portEXIT_CRITICAL(&s_mux);
   // char arrays would be stored by pointer (as literals); s is freed below.
-  out["running"] = s->running;
-  out["step"] = (const char*)s->step;
+  out["running"] = s->running || s_asked;
+  out["step"] = s_asked ? "Closing printer connections" : (const char*)s->step;
   out["error"] = (const char*)s->error;
   out["want"][0] = s->want[0];
   out["want"][1] = s->want[1];
@@ -737,6 +752,16 @@ void dailyPoll() {
     else if (s_skip) s_tries = MAX_TRIES;
     else s_retryAtMs = millis() + RETRY_MS;
   }
+  if (s_asked) {
+    const bool busy = printersBusy();
+    if (busy && millis() - s_askedMs < ASKED_MS) return;
+    s_asked = false;
+    if (busy || !startRun()) {
+      holdPrinters(false);
+      update([](Status& s) { strlcpy(s.error, "Could not start, try again", sizeof(s.error)); });
+    }
+    return;
+  }
   if (dailyRunning() || millis() - s_checkMs < 10000) return;
   s_checkMs = millis();
   if (!dailyDue()) {
@@ -749,7 +774,7 @@ void dailyPoll() {
     if (!printersLanJob()) holdPrinters(true);
     return;
   }
-  if (dailyStart()) {
+  if (startRun()) {
     s_tries++;
     s_retryAtMs = 0;
   } else {

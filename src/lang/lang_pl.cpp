@@ -301,6 +301,7 @@ static const LangEntry kPl[] = {
   {L_PRN_STARTING, "Start"},
   {L_PRN_FINISHED, "Zakończono"},
   {L_PRN_STOPPED, "Zatrzymano"},
+  {L_PRN_B_OFF, "WYŁĄCZONA"},
   {L_PRN_B_OFFLINE, "OFFLINE"},
   {L_PRN_B_CONNECTING, "ŁĄCZENIE"},
   {L_PRN_B_PREPARING, "PRZYGOTOWANIE"},
