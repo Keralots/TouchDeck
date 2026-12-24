@@ -10,8 +10,6 @@ using namespace deck;
 
 constexpr uint32_t ANIM_OFF_RGB = 0x97A4B8;  // the Tweenicons "off" grey
 constexpr uint32_t ANIM_PULSE_HOLD_MS = 700;  // a button's icon stays in its active pose this long
-constexpr uint32_t ANIM_VALUE_MS = 30000;     // a reading animates its icon at most this often
-constexpr float ANIM_VALUE_STEP = 0.095f;     // and only for a change of 0.1 or more
 constexpr const char* ANIM_FALLING = "-falling";  // the pack's variant of an icon for a dropping reading
 constexpr uint32_t ANIM_QUIET_MS = 1500;     // states applied this soon after a build do not animate
 
@@ -117,7 +115,7 @@ static void pickColors(const TileRt& r, const IconLook& look, uint32_t& off, uin
 }
 
 void animCreate(TileRt& r) {
-  if (!r.def->anim.length() || !r.chip || !tweenHas(r.def->anim)) return;
+  if (!r.def->anim.length() || r.def->icon == "none" || !r.chip || !tweenHas(r.def->anim)) return;
   AnimRt* a = (AnimRt*)heap_caps_calloc(1, sizeof(AnimRt), MALLOC_CAP_SPIRAM);
   if (!a) return;
   a->player = tweenCreate(r.def->anim, false, LV_MIN(r.iconPx, ANIM_MAX_PX));
@@ -244,7 +242,7 @@ void animPulse(TileRt& r) {
   animSetActive(r, true);
 }
 
-void animValue(TileRt& r, float value) {
+void animValue(TileRt& r, float value, float step, uint32_t everyMs) {
   AnimRt* a = r.anim;
   if (!a) return;
   // The two variants match only at rest: the next reading counts this change too.
@@ -252,12 +250,12 @@ void animValue(TileRt& r, float value) {
   const bool first = isnan(a->value), down = value < a->value;
   // Turning around takes two steps: a reading that flickers by 0.1 has no direction.
   const bool turn = a->other && a->trend && down != (a->trend < 0);
-  if (fabsf(value - a->value) < (turn ? 2 : 1) * ANIM_VALUE_STEP) return;
+  if (fabsf(value - a->value) < (turn ? 2 : 1) * step) return;
   a->value = value;
   if (!first) a->trend = down ? -1 : 1;
   const uint32_t now = millis();
   if (first || !a->settled || !tilesShowing() || !inView(r)) return;
-  if (a->valueMs && now - a->valueMs < ANIM_VALUE_MS) return;
+  if (a->valueMs && now - a->valueMs < everyMs) return;
   if (a->other && down != a->falling) {
     std::swap(a->player, a->other);
     a->falling = down;

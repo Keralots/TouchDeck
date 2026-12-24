@@ -137,10 +137,50 @@ function metricRow(t, i) {
     "</div>" +
     (t.style === "rows" ? rowsField(t, i, ml) : "") +
     '<div class="dk-more">' +
+    metricFields(t, i) +
     colorField(t, i) +
     whenField(t, i) +
     "</div>" +
     "</div>"
+  );
+}
+/* The unit a metric's value is sent in (the deck may show 1500 KB/s as 1.5 MB/s). */
+const metricUnit = (t) => (mlist(t).find((x) => x.id === t.metric) || {}).unit || "";
+/* Icon size and the animated icon's motion, and the levels the value warns at. */
+function metricFields(t, i) {
+  const u = metricUnit(t);
+  let h = "";
+  if (metricIcon(t)) {
+    if (metricLarge(t))
+      h +=
+        '<div class="field">' +
+        lbl(
+          "Icon size",
+          "The round button left of the tile's name picks the icon. Large puts it left of the name and the number where the tile has room, above the number on a tall tile. Icons > Large icon size sets how big.",
+        ) +
+        '<select data-is="' +
+        i +
+        '">' +
+        opt("", "Small, before the name", t.iconStyle !== "large") +
+        opt("large", "Large", t.iconStyle === "large") +
+        "</select></div>";
+    h += motionField(t, i);
+  }
+  return (
+    (h ? grp("Icon", h) : "") +
+    (t.style === "rows"
+      ? ""
+      : grp(
+          "Warning",
+          levelFields(
+            t,
+            i,
+            "In the unit the PC sends" +
+              (u ? ": " + u : "") +
+              ". Critical lower than Warn = low is bad. Both unset: the warning threshold on the PC page decides, and a battery warns at 20 %.",
+          ),
+          true,
+        ))
   );
 }
 /* Rows style: up to four metrics with bars, up to three more in the line under them. */

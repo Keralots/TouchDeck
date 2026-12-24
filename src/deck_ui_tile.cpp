@@ -154,6 +154,7 @@ void markPageStale(int page) {
 }
 
 uint32_t tileAccent(const TileDef& def) {
+  if (def.type == TILE_METRIC) return metricAccent(def);
   return def.hasColor ? def.color : def.type == TILE_PRINTER ? C_PRN_HEAT : domainColor(entityDomain(def.entity));
 }
 
@@ -170,6 +171,7 @@ int tileOnOpa(const TileDef& d) { return d.onOpacity >= 0 ? d.onOpacity : dispSe
 // e: the tile's entity if the caller has it, else looked up when needed.
 IconLook tileIconLook(const TileRt& r, const HaEntity* e) {
   const TileDef& d = *r.def;
+  if (d.type == TILE_METRIC && r.threshold) return {ICON_LIGHT, sensorColour(r), LV_OPA_COVER};
   if (d.type == TILE_SENSOR && (r.iconLevel || r.haIcon))  // "iconLevel" wins
     return {ICON_SENSOR, r.iconLevel ? sensorColour(r, true) : r.haIconRgb, LV_OPA_COVER};
   const bool on = lv_obj_has_state(r.obj, LV_STATE_CHECKED);
@@ -507,8 +509,10 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
       lv_obj_add_event_cb(r.viz, sparkDrawEvent, LV_EVENT_DRAW_MAIN, r.spark);
       lv_obj_add_event_cb(r.viz, sparkSizeEvent, LV_EVENT_SIZE_CHANGED, (void*)(uintptr_t)idx);
     }
-    if (def.type == TILE_METRIC) applyPcToTile(s_tiles.back());
-    else {
+    if (def.type == TILE_METRIC) {
+      animCreate(s_tiles.back());
+      applyPcToTile(s_tiles.back());
+    } else {
       applyHaToTile(s_tiles.back(), true);
       applySensorHistory(s_tiles.back());
       lv_obj_add_event_cb(t, tileEvent, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)idx);

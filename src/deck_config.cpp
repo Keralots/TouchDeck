@@ -200,6 +200,13 @@ void parsePos(JsonVariantConst v, TilePos& p) {
   p.h = halves(v["h"], 2, 1, 2 * GRID_MAX);
 }
 
+void parseLevels(JsonVariantConst v, TileDef& t) {
+  t.warn = v["warn"] | 0.0f;
+  t.crit = v["crit"] | 0.0f;
+  t.hasWarn = v["warn"].is<float>() && isfinite(t.warn);
+  t.hasCrit = v["crit"].is<float>() && isfinite(t.crit);
+}
+
 bool parseEntityState(JsonVariantConst v, WhenDef& w) {
   const char* entity = v["entity"] | "";
   const char* state = v["state"] | "";
@@ -475,8 +482,9 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.onIcon = (const char*)(tv["onIcon"] | "");
         t.lightIcon = tv["lightIcon"] | false;
       }
+      if (t.type == TILE_METRIC) t.iconLarge = t.iconPlain = !strcmp(tv["iconStyle"] | "", "large");
       if (t.type == TILE_ACTION || t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_SENSOR ||
-          t.type == TILE_COVER || t.type == TILE_AGENT)
+          t.type == TILE_COVER || t.type == TILE_AGENT || t.type == TILE_METRIC)
         t.anim = (const char*)(tv["anim"] | "");
       t.motion = parseMotion(tv["motion"]);
       t.iconAlwaysOn = !strcmp(tv["iconState"] | "", "on");
@@ -548,6 +556,10 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.pc = (const char*)(tv["pc"] | "");
         t.style = !strcmp(st, "chart") ? METRIC_CHART : !strcmp(st, "bar") ? METRIC_BAR : METRIC_NUMBER;
         t.scaleMax = (uint16_t)constrain((int)(tv["scaleMax"] | 0), 0, 65535);
+        parseLevels(tv, t);
+        const JsonVariantConst at = tv["iconState"];
+        for (const char* key : {"above", "below"})
+          if (at[key].is<float>()) t.iconCmp = key[0] == 'a' ? 1 : -1, t.iconAt = at[key];
         p.tiles.push_back(t);
         continue;  // read-only: no tap or hold actions
       }
@@ -590,10 +602,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.duration = !strcmp(tv["format"] | "", "duration");
         if (tv["decimals"].is<int>()) t.decimals = (int8_t)constrain(tv["decimals"].as<int>(), 0, 3);
         t.hours = (uint8_t)constrain((int)(tv["hours"] | 24), 1, 168);
-        t.warn = tv["warn"] | 0.0f;
-        t.crit = tv["crit"] | 0.0f;
-        t.hasWarn = tv["warn"].is<float>() && isfinite(t.warn);
-        t.hasCrit = tv["crit"].is<float>() && isfinite(t.crit);
+        parseLevels(tv, t);
         t.iconLevel = tv["iconLevel"] | false;
         t.iconFromHa = tv["iconFromHa"] | false;
         t.hasOkColor = parseColor(tv["okColor"] | (const char*)nullptr, t.okColor);

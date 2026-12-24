@@ -183,6 +183,13 @@
 // in the state ("!Run" = not in it), whatever the tile's own entity says. At rest while
 // it is unavailable or unknown. Without an entity or a state it counts as not set.
 //
+// A metric tile takes "icon" or "anim" (small, before the name), "iconStyle": "large" (style
+// number: a big one left of the name and the number), "iconColor", "warn" / "crit" in the
+// metric's unit as sent (crit below warn = low is bad; without them the display's warning
+// share counts, a battery warns when low) and "iconState": { "above": 60 } or { "below": 20 }.
+// Without an icon state the icon plays larger changes, is active while the tile warns, and
+// for a speed in RPM while it turns. On rows it follows the first one.
+//
 // "stateText": "hide" (optional; toggle, slider, cover, and action with an entity): no "On" or
 // "62%" on the tile, the name takes the room; a tile about as wide as tall centres icon
 // and name. "Unavailable" and a "sub" still show.
@@ -343,7 +350,9 @@ struct TileDef {
   IconMotion motion = MOTION_DEFAULT;  // "motion": of the animated icon
   bool iconAlwaysOn = false;  // "iconState": "on"
   WhenDef iconWhen;           // "iconState": { entity, state }, else WHEN_ALWAYS
-  bool iconFixed() const { return iconAlwaysOn || iconWhen.kind == WHEN_ENTITY; }
+  int8_t iconCmp = 0;         // metric "iconState": 1 = "above", -1 = "below" iconAt
+  float iconAt = 0;
+  bool iconFixed() const { return iconAlwaysOn || iconCmp || iconWhen.kind == WHEN_ENTITY; }
   bool hideState = false;   // "stateText": "hide"
   bool lightIcon = false;   // "lightIcon": a light's icon takes its colour and brightness
   HttpSensorDef http;

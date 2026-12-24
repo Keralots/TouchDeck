@@ -99,8 +99,7 @@ struct TileRt {
   lv_obj_t* viz;          // chart or bar
   lv_chart_series_t* ser;
   int32_t* pts;           // chart points, LVGL heap
-  bool warn;
-  uint8_t threshold;
+  uint8_t threshold;      // 0 = fine, 1 = warn, 2 = crit
   bool levelOk;           // sensor: a number inside its thresholds, shown in "okColor"
   uint8_t iconLevel;      // sensor "iconLevel": 0 = own icon colour, 1..2 = threshold, 3 = ok
   bool haIcon;            // sensor "iconFromHa": haIconRgb shown, from the entity's icon_color
@@ -381,6 +380,7 @@ extern std::vector<std::pair<String, String>> s_whenStates;
 uint32_t tileTextRt(const TileRt& r);
 uint32_t sensorColour(const TileRt& r, bool onTile = false);
 uint32_t sensorLine(const TileRt& r);
+uint8_t thresholdLevel(const TileDef& d, float value, uint8_t prev);
 bool copyHistoryChart(const TileDef& d, uint8_t hours, uint32_t& version, lv_obj_t* chart, int32_t* points, float& lo, float& hi);
 void applySensorHistory(TileRt& r);
 String prettyState(const String& domain, const HaEntity& e, int8_t decimals = -1);
@@ -703,7 +703,8 @@ void animFit(TileRt& r, int px);
 void animSetActive(TileRt& r, bool active, bool seen = true);
 void animWhen(TileRt& r);  // "iconState" with an entity: active while that one is in the state
 void animPulse(TileRt& r);  // there and back once, for a button without a state
-void animValue(TileRt& r, float value);  // a sensor's new reading: a pulse now and then
+// A new reading: a pulse for a change of step or more, at most every everyMs.
+void animValue(TileRt& r, float value, float step = 0.095f, uint32_t everyMs = 30000);
 // Scenes, buttons and tags: their state is the time of the last use, a new one plays the icon.
 bool animMomentary(const String& domain);
 void animStamp(TileRt& r, const HaEntity& e);

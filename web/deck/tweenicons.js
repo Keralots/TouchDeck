@@ -107,8 +107,8 @@ const scImg = (id, state, on, off) => {
 };
 /* A tile's animated icon in its on colours, "" without one (or without the pack). */
 const scOn = (t) => t.onIconColor || t.color || (t.type === "agent" ? "#B388FF" : autoCol(t));
-/* Charts and metrics draw their icon beside the name: no room for an animated one. */
-const scTile = (t) => (t.anim && !iconOptional(t) ? scImg(t.anim, 1, scOn(t), t.iconColor) : "");
+/* Chart sensors draw their icon beside the name and have no animated one. */
+const scTile = (t) => (t.anim && !chartSensor(t) ? scImg(t.anim, 1, scOn(t), t.iconColor) : "");
 /* How much animated icons move: the deck's setting, a tile may have its own. */
 const SC_MOTION = [
   ["continuous", "Continuous"],
@@ -124,7 +124,9 @@ function motionField(t, i) {
   if (t.icon === "none" || !scTile(t)) return "";
   const own = SC_MOTION.some((m) => m[0] === t.motion) ? t.motion : "",
     st = t.iconState,
-    ent = !!st && typeof st === "object";
+    lim = st && typeof st === "object" ? ["above", "below"].find((k) => k in st) || "" : "",
+    ent = !!st && typeof st === "object" && !lim,
+    metric = t.type === "metric";
   return (
     '<div class="field">' +
     lbl("Motion", SC_MOTION_HINT + " Default follows the setting on the Icons card.") +
@@ -136,15 +138,31 @@ function motionField(t, i) {
     '</select></div><div class="field">' +
     lbl(
       "Icon state",
-      "Auto: the icon follows the tile's own entity. Always on: it shows its active state, and moves, all the time; for a tile whose value says nothing about it, such as the time a dishwasher ends. By another entity: active while that entity is in the state you give. While the entity is unavailable the icon rests.",
+      (metric
+        ? "Auto: the icon plays larger changes of the value, stays active while the value warns, and for a fan or pump speed in RPM while it turns. Above and Below: active past a value of your own; icons such as a fan or a disk keep moving then."
+        : "Auto: the icon follows the tile's own entity.") +
+        " Always on: it shows its active state, and moves, all the time; for a tile whose value says nothing about it, such as the time a dishwasher ends. By another entity: active while that entity is in the state you give. While the entity is unavailable the icon rests.",
     ) +
     '<select data-scs="' +
     i +
     '">' +
     opt("", "Auto", !ent && st !== "on") +
     opt("on", "Always on", st === "on") +
+    (metric ? opt("above", "Above a value", lim === "above") + opt("below", "Below a value", lim === "below") : "") +
     opt("ent", "By another entity", ent) +
     "</select></div>" +
+    (lim
+      ? '<div class="field">' +
+        lbl(
+          lim === "above" ? "Active from" : "Active down from",
+          "In the unit the PC sends, as in the metric list" + (metricUnit(t) ? ": " + metricUnit(t) : "") + ".",
+        ) +
+        '<input type="number" step="any" data-scl="' +
+        i +
+        '" value="' +
+        esc(st[lim]) +
+        '"></div>'
+      : "") +
     (ent ? entWhenHtml(st, "s" + i, i) : "")
   );
 }

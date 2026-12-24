@@ -753,8 +753,14 @@ void fitValue(TileRt& r) {
     if (!chip) room += r.chipRoom;
   }
   const lv_font_t* uf = r.unitFont;
-  const int unitW = r.unit && uf ? 4 + textW(lv_label_get_text(r.unit), uf) : 0;
+  int unitW = r.unit && uf ? 4 + textW(lv_label_get_text(r.unit), uf) : 0;
   const lv_font_t* f = valueFont(r.valFont, text, room - unitW);
+  // A large unit shrinks before the number does.
+  if (unitW && uf == &deck_font_20 && f != r.valFont) {
+    uf = &deck_font_14;
+    unitW = 4 + textW(lv_label_get_text(r.unit), uf);
+    f = valueFont(r.valFont, text, room - unitW);
+  }
   bool unit = unitW > 0;
   if (!f && unit) {
     unit = false;
@@ -782,18 +788,88 @@ void fitValue(TileRt& r) {
   if (r.row) layoutRow(r, f, unit ? unitW : 0);
 }
 
+// Sizes a metric's or chart sensor's icon to px; false = nothing to show.
+static bool sizeMetricIcon(TileRt& r, int px) {
+  if (px != r.iconPx) {
+    r.iconPx = px;
+    if (r.anim) animFit(r, px);
+    else if (r.def->icon.length()) r.iconCp = showIcon(r.icon, *r.def, nullptr, false, px, 0);
+  }
+  if (r.chip) lv_obj_set_size(r.chip, px, px);
+  return r.anim || r.iconCp;
+}
+
 // Metric or chart sensor icon before the name, sized to the name's line.
 static void fitMetricIcon(TileRt& r, const lv_font_t* nf) {
   if (!r.icon) return;
   const int px = lineH(nf) >= 24 ? 20 : 16;
-  if (px != r.iconPx) {
-    r.iconPx = px;
-    r.iconCp = showIcon(r.icon, *r.def, nullptr, false, px, 0);
-  }
-  showObj(r.icon, r.iconCp != 0);
-  const int pad = r.iconCp ? px + 4 : 0;
+  const bool shown = sizeMetricIcon(r, px);
+  lv_obj_t* o = r.chip ? r.chip : r.icon;
+  if (lv_obj_get_parent(o) != r.name) lv_obj_set_parent(o, r.name);
+  showObj(o, shown);
+  const int pad = shown ? px + 4 : 0;
   if (lv_obj_get_style_pad_left(r.name, LV_PART_MAIN) != pad) lv_obj_set_style_pad_left(r.name, pad, 0);
-  lv_obj_align(r.icon, LV_ALIGN_LEFT_MID, -pad, 0);  // children sit in the padded area
+  lv_obj_align(o, LV_ALIGN_LEFT_MID, -pad, 0);  // children sit in the padded area
+}
+
+// Digits have no accents or descenders: a quarter of the value's line box is air.
+constexpr int METRIC_BIG_W = 120;  // content width that earns the 40 px number
+static int digitsH(const lv_font_t* f) { return lineH(f) * 3 / 4; }
+
+// "iconStyle": "large" on a number metric, as fitSensorLarge: the icon left of the name
+// and the number; on a tall tile above the number, which then has the whole width.
+static bool fitMetricLarge(TileRt& r, int cw, int ch) {
+  if (!r.chip || r.viz) return false;
+  const int px = largeRoom(r, cw, ch);
+  if (!px || !sizeMetricIcon(r, px)) return false;
+  const int x = px + LARGE_GAP, tw = cw - x;
+  const bool tall = ch >= px + LARGE_GAP + lineH(&lv_font_montserrat_40);
+  struct Opt {
+    const lv_font_t* val;
+    const lv_font_t* name;
+  };
+  static const Opt kOpts[] = {{&lv_font_montserrat_40, &deck_font_20}, {&deck_font_28, &deck_font_20},
+                              {&deck_font_28, &deck_font_14}, {&deck_font_20, &deck_font_14},
+                              {&deck_font_20, &deck_font_12}};
+  const char* text = tileNameText(r);
+  const Opt* o = nullptr;
+  const lv_font_t* nf = nullptr;
+  for (const Opt& k : kOpts) {
+    const bool last = &k == &kOpts[LV_ARRAYLEN(kOpts) - 1];
+    const lv_font_t* f = sizedName(r, k.name);
+    if (!f || (!tall && digitsH(k.val) + lineH(f) > ch)) continue;
+    o = &k;
+    nf = f;
+    if (last || nameFits(text, f, tw, 1)) break;
+  }
+  if (!o) return false;
+  // On a tall tile only the name's width counts, so its size does not hold the number back.
+  const lv_font_t* vf = tall ? &lv_font_montserrat_40 : o->val;
+  if (lv_obj_get_parent(r.chip) != r.obj) lv_obj_set_parent(r.chip, r.obj);
+  showObj(r.chip, true);
+  setText(r.name, text);
+  setFont(r.name, nf);
+  lv_obj_set_style_pad_left(r.name, 0, 0);
+  lv_obj_set_size(r.name, tw, lineH(nf));
+  lv_obj_t* row = lv_obj_get_parent(r.sub);
+  if (tall) {
+    lv_obj_align(r.chip, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, x, (px - lineH(nf)) / 2);
+    lv_obj_align(row, LV_ALIGN_BOTTOM_LEFT, 0, 2);
+  } else {
+    const int y = LV_MAX(0, (ch - lineH(nf) - digitsH(vf)) / 2);
+    lv_obj_align(r.chip, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, x, y);
+    lv_obj_align(row, LV_ALIGN_BOTTOM_LEFT, x, y + lineH(nf) + digitsH(vf) + vf->base_line - ch);
+  }
+  showObj(r.name, true);
+  r.besideName = false;
+  r.row = 0;
+  r.unitFont = vf == &lv_font_montserrat_40 ? &deck_font_20 : &deck_font_14;
+  r.valFont = vf;
+  r.valW = tall ? cw : tw;
+  fitValue(r);
+  return true;
 }
 
 // Metric rows: the name on top, the rows under it, the detail line at the
@@ -845,6 +921,7 @@ void fitMetric(TileRt& r, int cw, int ch) {
     fitMetricRows(r, cw, ch);
     return;
   }
+  if (fitMetricLarge(r, cw, ch)) return;
   const TileDef& d = *r.def;
   lv_obj_t* row = lv_obj_get_parent(r.sub);
   // Bar: name, number and the 8 px bar stacked; chart: the line under the number.
@@ -860,8 +937,9 @@ void fitMetric(TileRt& r, int cw, int ch) {
     fitMetricIcon(r, nf);
     lv_obj_set_size(r.name, d.style == METRIC_BAR ? lv_pct(100) : lv_pct(55), lineH(nf));
     lv_obj_align(r.name, LV_ALIGN_TOP_LEFT, 0, -2);
-    r.unitFont = &deck_font_14;
-    r.valFont = &deck_font_28;
+    const bool big = ch >= 100;
+    r.unitFont = big ? &deck_font_20 : &deck_font_14;
+    r.valFont = big ? &lv_font_montserrat_40 : &deck_font_28;
     lv_obj_set_width(r.viz, lv_pct(100));
     lv_obj_align(r.viz, LV_ALIGN_BOTTOM_MID, 0, 0);
     if (d.style == METRIC_BAR) {
@@ -880,7 +958,6 @@ void fitMetric(TileRt& r, int cw, int ch) {
     fitValue(r);
     return;
   }
-  // Digits have no accents or descenders: a quarter of the value's line box is air.
   struct Opt {
     const lv_font_t* name;
     const lv_font_t* val;
@@ -895,7 +972,7 @@ void fitMetric(TileRt& r, int cw, int ch) {
   for (int pass = r.detail ? 0 : 1; pass < 2 && !wideViz; pass++)
   for (const Opt& o : kOpts) {
     const int dh = pass ? 0 : lineH(&deck_font_12);
-    if ((o.wideOnly && cw < WIDE_W) || lineH(o.name) + dh + lineH(o.val) * 3 / 4 > ch) continue;
+    if ((o.wideOnly && cw < METRIC_BIG_W) || lineH(o.name) + dh + digitsH(o.val) > ch) continue;
     setFont(r.name, o.name);
     fitMetricIcon(r, o.name);
     lv_obj_set_size(r.name, lv_pct(100), lineH(o.name));
@@ -917,6 +994,7 @@ void fitMetric(TileRt& r, int cw, int ch) {
   lv_obj_set_height(r.name, lineH(rf));
   lv_obj_align(r.name, LV_ALIGN_LEFT_MID, 0, 0);
   showObj(r.name, name);
+  if (!name) showObj(r.chip, false);  // its loop must not run unseen
   r.unitFont = name ? &deck_font_14 : &deck_font_12;
   r.valFont = lineH(&deck_font_28) * 3 / 4 <= ch ? &deck_font_28
               : lineH(&deck_font_20) * 3 / 4 <= ch ? &deck_font_20 : &deck_font_14;
