@@ -609,6 +609,7 @@ void buildPages() {
   if (s_theme == THEME_GLASS) wallLoad(w, logicalH(), dispSettings.glassBlur, dispSettings.glassDim);
   else wallFree();
   s_count = 0;
+  photoConfig();
   climateTileFlush();  // the tiles are about to be rebuilt under the pending slot's index
   s_tiles.clear();
   s_frames.clear();
@@ -730,6 +731,7 @@ void destroyPages(bool keepGlass = false) {
   climateTileFlush();  // a pending tile setpoint has no tile to show on now
   for (TileRt& r : s_tiles) {
     r.art.reset();
+    r.photoArt.reset();
     if (r.pts) lv_free(r.pts);
     sparkFree(r.spark);
     vizFree(r.vz);
@@ -1927,6 +1929,7 @@ void deckTick() {
   mediaArtTick();
   playerTick();
   cameraTick();
+  photoTick();
   pcVolumeTick();
   static bool frameWx = false;
   if (frameWx != wxFrameWanted()) {

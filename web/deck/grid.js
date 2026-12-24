@@ -190,6 +190,7 @@ function tileKind(t) {
   if (t.type === "printer") return ["3D", "#F5B83D", prnTileName(t)];
   if (t.type === "viz") return ["?", "", t.style === "scope" ? "Oscilloscope" : "Visualizer"];
   if (t.type === "weather") return ["?", "#4FA3FF", "Weather"];
+  if (t.type === "photo") return ["", "", t.label || (t.source ? "Slideshow" : "Photo")];
   return null;
 }
 function tileName(t) {
@@ -221,12 +222,15 @@ function gtile(t, k, a) {
     (k === sel ? " sel" : "") +
     (msel.has(t) ? " msel" : "") +
     (t.type === "clock" ? " clock" : "") +
+    (t.type === "photo" ? " photo" : "") +
     '" data-g="' +
     k +
+    '" style="' +
+    (a ? "grid-area:" + garea(a) + ";" : "") +
+    photoBg(t) +
     '"' +
-    (a ? ' style="grid-area:' + garea(a) + '"' : "") +
     ">" +
-    (t.type === "clock" ? "" : tileMark(t)) +
+    (t.type === "clock" || t.type === "photo" ? "" : tileMark(t)) +
     '<span class="dk-gv"><b>' +
     esc(tileName(t)) +
     "</b><span></span></span>" +

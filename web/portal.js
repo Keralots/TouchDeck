@@ -248,9 +248,11 @@
   $("glassEdge").addEventListener("change", updateGlassEdge);
   for (let h = 0; h < 24; h++) $("dailyHour").add(new Option(String(h).padStart(2, "0") + ":00", h));
   function updateDailyFields() {
-    $("dailyFields").classList.toggle("hidden", !["1", "2"].includes($("wallSource").value));
+    /* Slideshow tiles (deck.js) can need the downloads too. */
+    $("dailyFields").classList.toggle("hidden", !["1", "2"].includes($("wallSource").value) && !window.snTilesDaily);
     $("wallFollowField").classList.toggle("hidden", $("wallSource").value !== "3");
   }
+  window.snDailySync = updateDailyFields;
   $("wallSource").addEventListener("change", updateDailyFields);
   function updateNightWallFields() {
     const on = $("nightWall").value !== "0";
@@ -1768,7 +1770,10 @@
     wallButtons();
     try {
       await wallApi(path + "&gallery=" + wallGallery(), "POST");
-      if (bust) wallCache = Date.now();
+      if (bust) {
+        wallCache = Date.now();
+        if (window.snOwnChanged) window.snOwnChanged();
+      }
       await wallStatus();
     } catch (e) {
       showToast(e.message, true);
@@ -1948,6 +1953,7 @@
       $("pfxSave").disabled = !pfxPick || pfxLoaded !== pfxPick;
     }
   };
+  window.snWallJpeg = wallJpeg; /* deck.js: a slideshow's upload */
   async function wallBatch(o, files) {
     if (wallBusy || !files.length) return;
     wallBusy = true;
@@ -1973,6 +1979,7 @@
         }
       }
     } finally {
+      if (window.snOwnChanged) window.snOwnChanged();
       $("wallProgress_" + o).textContent = attempted + " / " + files.length + " - " + stored + " stored";
       wallCache = Date.now();
       // Uploads land in My pictures: show them when Both was browsing Daily.

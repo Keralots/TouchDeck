@@ -17,6 +17,7 @@ function tilePicker() {
       ? group("Media", entry("dkAddMedia", "Now playing") + (window.snPc ? entry("dkAddViz", "Visualizer") : ""))
       : "") +
     group("Clock &amp; weather", entry("dkAddClock", "Clock") + entry("dkAddWeather", "Weather")) +
+    group("Pictures", entry("dkAddPhoto", "Photo") + entry("dkAddSlides", "Slideshow")) +
     group(
       "Other",
       entry("dkAddHttp", "Button") +
@@ -109,6 +110,7 @@ function renderPage() {
   bindHttpSensor(v);
   bindRowFields(v);
   bindPcTiles(v);
+  bindPhoto(v);
 }
 /* The page's HTML: the toolbar, the grid preview and the panel beside it. */
 function pageHtml(v) {
@@ -440,6 +442,14 @@ function bindAddTile(v) {
     /* A deck without a place: go to the place fields. */
     if (!deck.weather || (!deck.weather.lat && !deck.weather.lon && !deck.weather.entity)) showWeatherCard();
   };
+  const addPhoto = (o) => () => {
+    const t = Object.assign({ id: "ph" + Date.now().toString(36), type: "photo" }, o);
+    setSize(t, "2x2");
+    addTile(p, t);
+    edited();
+  };
+  $("dkAddPhoto").onclick = addPhoto({});
+  $("dkAddSlides").onclick = addPhoto({ source: "daily", every: 5, order: "shuffle" });
   $("dkAddClock").onclick = () => {
     const t = { id: "k" + Date.now().toString(36), type: "clock" };
     setSize(t, "2x1");

@@ -57,7 +57,7 @@ const autoLabel = (t) =>
 const autoIcon = (t) =>
   !t.icon || t.icon === "mdi:web" || t.icon === PAGE_ICON || PCCMD.some((c) => "mdi:" + c[2] === t.icon);
 function pageAuto(t) {
-  if (t.entity || !t.tap || t.tap.action !== "page") return;
+  if (t.type === "photo" || t.entity || !t.tap || t.tap.action !== "page") return;
   if (autoLabel(t)) t.label = pageName(t.tap.page);
   if (autoIcon(t)) t.icon = PAGE_ICON;
 }

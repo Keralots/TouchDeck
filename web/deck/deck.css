@@ -1146,3 +1146,72 @@
 #dkSuPrnHost [data-prp] {
   display: none;
 }
+/* Photo tiles: the picture in the grid, the picture strip and the focus picker. */
+.dk-gt.photo {
+  background-size: cover;
+  align-items: flex-end;
+}
+.dk-gt.photo b,
+.dk-gt.photo .dk-gv span {
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+}
+.dk-phs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dk-ph {
+  position: relative;
+  width: 84px;
+  height: 60px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card) center/cover;
+  cursor: pointer;
+}
+.dk-ph.own {
+  cursor: default;
+}
+.dk-ph.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.dk-phx {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  line-height: 22px;
+  cursor: pointer;
+}
+.dk-phf {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+.dk-phf img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: 8px;
+}
+.dk-phf i {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000;
+  pointer-events: none;
+}

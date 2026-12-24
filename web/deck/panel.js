@@ -184,6 +184,7 @@ function tileRow(t, i) {
   if (t.type === "viz") return vizRow(t, i);
   if (t.type === "weather") return weatherRow(t, i);
   if (t.type === "agent") return agentRow(t, i);
+  if (t.type === "photo") return photoRow(t, i);
   if (isPcVol(t)) return pcVolRow(t, i);
   if (t.type === "printer") return printerRow(t, i);
   const d = domainOf(t.entity);

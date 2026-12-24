@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <vector>
 #include "deck_jpeg.h"
+#include "deck_scale.h"
 #include "deck_panel.h"
 
 namespace deck {
@@ -178,11 +179,8 @@ bool fetchApi(std::vector<Pick>& picks) {
 
 struct Decode {
   NetworkClient* stream;
-  uint8_t* band;
   uint8_t* out;
-  float* acc;
-  int w, h, tw, th, bandW, left, bottom, y, sy;
-  float cx, cy, fx, fy;
+  AreaScaler scale;
   uint32_t bytes, blocks;
 };
 
@@ -209,85 +207,25 @@ size_t readInput(void* ctx, uint8_t* buf, size_t n) {
   return got;
 }
 
-// Filter the cropped part of one source row without changing its pixel weights.
-void areaRow(const Decode& d, const uint8_t* row, float* out) {
-  for (int x = 0; x < d.tw; x++) {
-    const float a = d.cx + x * d.fx, b = a + d.fx;
-    float r = 0, g = 0, bl = 0;
-    for (int sx = (int)a; sx < (int)ceilf(b) && sx < d.w; sx++) {
-      const float w = fminf(b, sx + 1) - fmaxf(a, sx);
-      const uint8_t* p = row + (sx - d.left) * 3;
-      r += w * p[0];
-      g += w * p[1];
-      bl += w * p[2];
-    }
-    out[x * 3] = r / d.fx;
-    out[x * 3 + 1] = g / d.fx;
-    out[x * 3 + 2] = bl / d.fx;
+// A finished row. Decoded as R, G, B; the encoder takes B, G, R.
+void writeRow(void* ctx, int y, const float* rgb) {
+  Decode& d = *(Decode*)ctx;
+  uint8_t* out = d.out + (size_t)y * d.scale.tw * 3;
+  for (int i = 0; i < d.scale.tw * 3; i++) {
+    const float v = rgb[i - i % 3 + 2 - i % 3];
+    out[i] = v <= 0 ? 0 : v >= 255 ? 255 : (uint8_t)(v + 0.5f);
   }
 }
 
-// Fold each completed band into the current filter window before reusing it.
-// A fractional boundary row also contributes to the next target row here.
-void foldBand(Decode& d, int top, int bottom) {
-  float* row = d.acc + d.tw * 3;
-  while (d.y < d.th) {
-    const float a = d.cy + d.y * d.fy, b = a + d.fy;
-    const int end = std::min((int)ceilf(b), d.h);
-    for (; d.sy < end && d.sy <= bottom; d.sy++) {
-      const float w = fminf(b, d.sy + 1) - fmaxf(a, d.sy);
-      areaRow(d, d.band + (size_t)(d.sy - top) * d.bandW * 3, row);
-      for (int i = 0; i < d.tw * 3; i++) d.acc[i] += w * row[i];
-    }
-    if (d.sy < end) break;
-    // Decoded as R, G, B; the encoder takes B, G, R.
-    uint8_t* out = d.out + (size_t)d.y * d.tw * 3;
-    for (int i = 0; i < d.tw * 3; i++) {
-      const float v = d.acc[i - i % 3 + 2 - i % 3] / d.fy;
-      out[i] = v <= 0 ? 0 : v >= 255 ? 255 : (uint8_t)(v + 0.5f);
-    }
-    if ((d.y & 15) == 15) vTaskDelay(1);
-    d.y++;
-    d.sy = (int)(d.cy + d.y * d.fy);
-    memset(d.acc, 0, d.tw * 3 * sizeof(float));
-  }
-}
-
-// Decoded size known: centre crop to the target aspect and the buffers.
 bool beginDecode(void* ctx, int w, int h, int bandH) {
   Decode& d = *(Decode*)ctx;
-  const int tw = d.tw, th = d.th;
-  d.w = w;
-  d.h = h;
-  float cw = w, ch = h;
-  if ((float)w / h > (float)tw / th) cw = h * (float)tw / th;
-  else ch = w * (float)th / tw;
-  d.cx = (w - cw) / 2;
-  d.cy = (h - ch) / 2;
-  d.fx = cw / tw;
-  d.fy = ch / th;
-  d.left = (int)d.cx;
-  d.sy = (int)d.cy;
-  d.bandW = std::min((int)ceilf(d.cx + (tw - 1) * d.fx + d.fx), w) - d.left;
-  d.bottom = std::min((int)ceilf(d.cy + (th - 1) * d.fy + d.fy), h);
-  if (!d.out) d.out = (uint8_t*)heap_caps_malloc(tw * th * 3, MALLOC_CAP_SPIRAM);
-  d.band = (uint8_t*)heap_caps_malloc((size_t)d.bandW * bandH * 3, MALLOC_CAP_SPIRAM);
-  d.acc = (float*)heap_caps_calloc(tw * 3 * 2, sizeof(float), MALLOC_CAP_SPIRAM);
-  return d.out && d.band && d.acc;
+  if (!d.out) d.out = (uint8_t*)heap_caps_malloc(d.scale.tw * d.scale.th * 3, MALLOC_CAP_SPIRAM);
+  return d.out && d.scale.begin(w, h, bandH);
 }
 
 void writeOutput(void* ctx, int x0, int y0, int x1, int y1, const uint8_t* src) {
   Decode& d = *(Decode*)ctx;
-  const int rw = x1 - x0 + 1;
-  const int left = std::max(x0, d.left);
-  const int right = std::min(x1 + 1, d.left + d.bandW);
-  if (left < right && d.y < d.th) {
-    for (int y = std::max(y0, d.sy); y <= y1 && y < d.bottom; y++) {
-      memcpy(d.band + ((size_t)(y - y0) * d.bandW + left - d.left) * 3,
-             src + ((size_t)(y - y0) * rw + left - x0) * 3, (right - left) * 3);
-    }
-  }
-  if (x1 + 1 >= d.w) foldBand(d, y0, y1);
+  d.scale.block(x0, y0, x1, y1, src);
   // Let the core 0 idle task feed its watchdog during long decodes.
   if ((++d.blocks & 255) == 0) {
     sampleRam();
@@ -432,14 +370,15 @@ bool fetchImage(const Pick& pick, const String& name, LogEntry& log, bool* offli
     return false;
   }
   d.stream = http.getStreamPtr();
-  d.tw = tw;
-  d.th = th;
+  d.scale.tw = tw;
+  d.scale.th = th;
+  d.scale.row = writeRow;
+  d.scale.ctx = &d;
   const JpegSink sink = {beginDecode, writeOutput, &d};
   JpegResult r = jpegDecode(readInput, &d, tw, th, sink);
-  if (r == JPEG_OK && d.y != th) r = JPEG_BAD;
+  if (r == JPEG_OK && d.scale.y != th) r = JPEG_BAD;
   http.end();
-  free(d.band);
-  free(d.acc);
+  d.scale.release();
   log.bytesIn = d.bytes;
   if (r != JPEG_OK) {
     free(d.out);

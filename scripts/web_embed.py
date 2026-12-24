@@ -35,6 +35,7 @@ DECK_PARTS = [
     "weather.js",
     "tile-options.js",
     "tile-extras.js",
+    "photo.js",
     "core.js",
     "undo.js",
     "ha.js",

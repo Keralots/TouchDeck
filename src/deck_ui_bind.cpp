@@ -596,6 +596,7 @@ void setSliderFill(TileRt& r, float frac) {
 void applyHaToTile(TileRt& r, bool force) {
   const TileDef& d = *r.def;
   animWhen(r);  // before the returns: any tile can have it
+  if (r.photoVals) photoReadings(r);
   if (d.http.enabled || !d.entity.length()) return;
   progressState(r);  // may follow another entity than the tile
   HaEntity e;
@@ -1052,6 +1053,8 @@ std::vector<String> entityIds() {
   for (const TileRt& r : s_tiles)
     if (r.def->iconWhen.kind == WHEN_ENTITY) ids.push_back(r.def->iconWhen.entity);
   for (const TileRt& r : s_tiles)
+    ids.insert(ids.end(), r.def->readings.begin(), r.def->readings.end());
+  for (const TileRt& r : s_tiles)
     if (r.def->entity.length()) {
       ids.push_back(r.def->entity);
       if (r.def->progress.entity.length()) ids.push_back(r.def->progress.entity);
@@ -1240,6 +1243,10 @@ static void startAction(TileRt& r, bool hold) {
   }
   const TileAction& a = hold ? r.def->hold : r.def->tap;
   if ((r.def->http.enabled && a.kind == ACT_NONE) || a.kind == ACT_NOTHING) return;
+  if (r.def->type == TILE_PHOTO && a.kind == ACT_NONE) {
+    if (!hold && r.def->photoSlides) photoNext(r);
+    return;
+  }
   // A tap on a moving cover stops it, which never asks; decided once, so it cannot turn into a close.
   HaEntity e;
   if (a.kind == ACT_TOGGLE && entityDomain(r.def->entity) == "cover" && haGetEntity(r.def->entity, e) && coverMoving(e)) {

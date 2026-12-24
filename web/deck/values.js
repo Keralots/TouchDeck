@@ -111,6 +111,14 @@ function tileVal(t) {
     if (s.link !== "online") return { v: "Offline", dim: true };
     return { v: ["hero", "ring", "summary"].includes(t.show || "hero") && s.progress > 0 ? s.progress + " %" : "" };
   }
+  if (t.type === "photo")
+    return {
+      v: photoVals(t)
+        .map((id) => [domainOf(id), haVal(id)])
+        .filter((x) => x[1] && !gone(x[1]))
+        .map(([d, e]) => (d === "climate" ? climateText(e) : stateText(d, e)))
+        .join(" \u2022 "),
+    };
   const e = haVal(t.entity),
     d = domainOf(t.entity);
   if (t.sub || !e || t.http) return { v: t.sub || "", dim: true };

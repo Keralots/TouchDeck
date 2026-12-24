@@ -35,6 +35,7 @@
 #include "deck_tweenicons.h"
 #include "deck_art.h"
 #include "deck_wall.h"
+#include "deck_photo.h"
 #include "deck_panel.h"
 #include "deck_daily.h"
 #include "deck_sys.h"
@@ -3197,11 +3198,15 @@ static void wallUploadCleanup() {
   deck::wallFs().remove(wallUploadPath());
 }
 
+// The single picture of old firmware goes with the first own one, unless the wallpaper shows
+// another gallery: a slideshow tile's upload must not take the wallpaper away.
+static bool wallReplacesLegacy() { return !deck::wallOnSd() && (deck::wallSource() == 0 || deck::wallSource() == 2); }
+
 // Free space plus the legacy picture a stored JPEG replaces. usedBytes() walks
 // the whole file system, so uploads measure once, not per chunk.
 static uint64_t wallRoom(bool portrait) {
   uint64_t room = deck::wallFreeBytes();
-  if (deck::wallOnSd()) return room;
+  if (!wallReplacesLegacy()) return room;
   File f = LittleFS.open(wallFile(portrait), "r");
   if (f) room += f.size();
   return room;
@@ -3220,8 +3225,6 @@ static void handleWallUpload() {
       if (!deck::wallOnSd() && !deck::deckFsReady()) wallError = "file system not available";
       else if (daily && !deck::wallValidName(server.arg("n"))) wallError = "daily uploads need n=<8 hex>.jpg";
       else if (daily && deck::dailyRunning()) wallError = "the deck is downloading daily pictures";
-      else if (!daily && deck::wallSource() == 1)
-        wallError = "daily pictures are downloaded, switch to My pictures to add your own";
       else {
         wallUploadCleanup();
         wallUploadRoom = wallRoom(server.arg("o") == "p");
@@ -3292,12 +3295,17 @@ static void handleWallFinish() {
     deck::wallCurrent(p);  // Capture the empty gallery before adding its first file.
     deck::wallFs().mkdir(deck::wallRoot());
     deck::wallFs().mkdir(deck::wallDir(p, false));
-    if (!deck::wallOnSd()) LittleFS.remove(wallFile(p));
     const String path = String(deck::wallDir(p, false)) + "/" + name;
     if (!deck::wallFs().rename(wallUploadPath(), path)) err = "could not store the picture";
-    else if (deck::wallFreeBytes() < deck::WALL_RESERVE) {
+    else if (wallRoom(p) < deck::WALL_RESERVE) {
       deck::wallFs().remove(path);
       err = "flash full";
+    } else if (wallReplacesLegacy()) {
+      LittleFS.remove(wallFile(p));
+      if (deck::wallFreeBytes() < deck::WALL_RESERVE) {  // it did not go
+        deck::wallFs().remove(path);
+        err = "flash full";
+      }
     }
   }
   if (err.length()) {
@@ -3307,7 +3315,8 @@ static void handleWallFinish() {
   }
   deck::wallIndexChanged(p, false, name);
   deck::wallGalleryChanged(p);
-  if (files.empty() && deck::wallSource() != 3)
+  // The first own picture goes up at once, unless the wallpaper shows another gallery.
+  if (files.empty() && (deck::wallSource() == 0 || deck::wallSource() == 2))
     deck::wallRequest(p, deck::wallSource() == 2 ? "m/" + String(name) : String(name));
   const int index = server.arg("i").toInt(), count = server.arg("c").toInt();
   if (index > 0 && count >= index) {
@@ -3316,6 +3325,114 @@ static void handleWallFinish() {
     deckToast(toast);
   }
   handleWallsStatus();
+}
+
+// Pictures of photo tiles: GET lists them, ?n= sends one. The upload's answer carries the new name.
+static File photoUpload;
+static String photoError;
+static size_t photoBytes;
+static int photoParts;
+static bool photoComplete;
+
+static void handlePhotos() {
+  const String name = server.arg("n");
+  if (name.length()) {
+    File f;
+    if (deck::wallValidName(name)) f = deck::wallFs().open(String(deck::photoDir()) + "/" + name, "r");
+    if (!f) {
+      sendJsonMessage(404, false, "picture not found");
+      return;
+    }
+    server.sendHeader("Cache-Control", "public, max-age=3600");
+    sendFile(f, "image/jpeg");
+    return;
+  }
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["max"] = deck::photoMax();
+  doc["maxJpeg"] = (uint32_t)deck::photoMaxBytes();
+  doc["sd"] = deck::wallOnSd();
+  JsonArray files = doc["files"].to<JsonArray>();
+  for (const auto& f : deck::photoFiles()) files.add(f.name());
+  sendJson(doc);
+}
+
+static void photoUploadCleanup() {
+  if (photoUpload) photoUpload.close();
+  deck::wallFs().remove(deck::photoTemp());
+  photoParts = 0;
+  photoBytes = 0;
+  photoComplete = false;
+  photoError = "";
+}
+
+static void handlePhotoUpload() {
+  if (!multipartRequest()) return;
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    if (photoParts == 0) {
+      photoUploadCleanup();
+      if (!deck::wallOnSd() && !deck::deckFsReady()) photoError = "file system not available";
+      else if ((int)deck::photoFiles().size() >= deck::photoMax())
+        photoError = "the deck holds " + String(deck::photoMax()) + " tile pictures, delete one first";
+      else if (deck::wallFreeBytes() < deck::WALL_RESERVE + deck::photoMaxBytes()) photoError = "storage full";
+      else {
+        deck::wallFs().mkdir(deck::photoDir());
+        photoUpload = deck::wallFs().open(deck::photoTemp(), "w");
+        if (!photoUpload) photoError = "cannot create the file";
+      }
+    } else {
+      photoError = "expected one picture";
+    }
+    photoParts++;
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    esp_task_wdt_reset();
+    if (photoError.length() || !photoUpload) return;
+    photoBytes += up.currentSize;
+    if (photoBytes > deck::photoMaxBytes()) photoError = "picture too large";
+    else if (photoUpload.write(up.buf, up.currentSize) != up.currentSize) photoError = "storage full";
+  } else {
+    if (photoUpload) photoUpload.close();
+    photoComplete = up.status == UPLOAD_FILE_END && photoBytes && photoBytes == up.totalSize;
+    if (up.status == UPLOAD_FILE_ABORTED) photoUploadCleanup();
+  }
+}
+
+static void handlePhotoFinish() {
+  String err = photoError;
+  if (!err.length() && (photoParts != 1 || !photoComplete || !multipartRequest())) err = "expected one JPEG file";
+  if (!err.length() && !deck::photoValidate(deck::photoTemp())) err = "expected a baseline JPEG";
+  String name;
+  if (!err.length()) {
+    const auto files = deck::photoFiles();
+    char next[13];
+    // By time, so a deleted picture's name does not come back while browsers still cache it.
+    const uint32_t last = files.empty() ? 0 : (uint32_t)files.back().id;
+    const uint32_t now = (uint32_t)time(nullptr);
+    snprintf(next, sizeof(next), "%08lx.jpg", (unsigned long)(now > 1700000000 ? std::max(last + 1, now) : esp_random() >> 2));
+    name = next;
+    const String path = String(deck::photoDir()) + "/" + name;
+    if (deck::wallFs().exists(path) || !deck::wallFs().rename(deck::photoTemp(), path)) err = "could not store the picture";
+  }
+  photoUploadCleanup();
+  if (err.length()) {
+    sendJsonMessage(400, false, err.c_str());
+    return;
+  }
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["name"] = name;
+  sendJson(doc);
+}
+
+static void handlePhotoDelete() {
+  const String name = server.arg("n");
+  if (!deck::wallValidName(name) || !deck::wallFs().remove(String(deck::photoDir()) + "/" + name)) {
+    sendJsonMessage(404, false, "picture not found");
+    return;
+  }
+  deckPhotoDeleted(String(deck::photoDir()) + "/" + name);
+  sendJsonMessage(200, true, "deleted");
 }
 
 // Keep this separate from the multipart route so POST query arguments survive.
@@ -3361,7 +3478,10 @@ static void handleWallsDelete() {
     const bool listed = std::any_of(list.begin(), list.end(), [id](const deck::WallFile& f) {
       return (uint32_t)f.id == (uint32_t)id;
     });
-    if (listed) ok &= deck::wallRemoveFile(p, daily, name);
+    if (listed) {
+      ok &= deck::wallRemoveFile(p, daily, name);
+      deckPhotoDeleted(String(deck::wallDir(p, daily)) + "/" + name);
+    }
     esp_task_wdt_reset();
   }
   deck::wallGalleryChanged(p);
@@ -3975,6 +4095,9 @@ void initWebServer() {
   server.on("/api/deck/walls/fx", HTTP_POST, handleWallsFx);
   server.on("/api/deck/walls", HTTP_POST, handleWallFinish, portalAuthUpload(handleWallUpload));
   server.on("/api/deck/walls/delete", HTTP_POST, handleWallsDelete);
+  server.on("/api/deck/photos", HTTP_GET, handlePhotos);
+  server.on("/api/deck/photos", HTTP_POST, handlePhotoFinish, portalAuthUpload(handlePhotoUpload));
+  server.on("/api/deck/photos/delete", HTTP_POST, handlePhotoDelete);
   server.on("/api/deck/walls/show", HTTP_POST, handleWallsShow);
   server.on("/api/deck/walls/next", HTTP_POST, handleWallsNext);
   server.on("/api/deck/daily", HTTP_GET, handleDailyStatus);
@@ -4026,6 +4149,7 @@ void handleWebServer() {
     wallComplete = false;
     wallError = "";
   }
+  if (photoParts) photoUploadCleanup();
   if (brandParts) brandUploadCleanup();
   if (tweenParts) tweenUploadCleanup();
   // A failed update shows its error for a moment, then the previous screen.

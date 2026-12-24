@@ -52,8 +52,10 @@ const secH = (name) => '<div class="dk-sec">' + name + "</div>";
 const GREY = "opacity:.4;pointer-events:none",
   clearOn = (t) => !!t.clear && (document.getElementById("theme") || {}).value === "2";
 function colRow(t, i, k, label, auto, hint, o = {}) {
-  const c = (t[k] || auto).toLowerCase(),
-    on = (t[k] || "").toLowerCase();
+  /* An imported deck can hold anything here: the deck ignores what is no colour. */
+  const hex = (v) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : ""),
+    on = hex(t[k]),
+    c = on || hex(auto) || "#7db5ff";
   return (
     '<div class="field wide">' +
     lbl(label, hint, o.warn) +
@@ -145,7 +147,7 @@ function optionTabs(box) {
   };
   show();
 }
-const canOn = (t) => !["metric", "sensor", "clock", "media", "viz", "cover", "weather", "printer"].includes(t.type);
+const canOn = (t) => !["metric", "sensor", "clock", "media", "viz", "cover", "weather", "printer", "photo"].includes(t.type);
 /* Colours, then the on state; icon colours sit with them, the icon's style in iconFields. */
 function colorField(t, i) {
   const tx = TXT.concat(SW),
