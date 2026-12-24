@@ -188,6 +188,7 @@ static const LangEntry kEn[] = {
   {L_NO_AUDIO, "No audio"},
   {L_PHOTO_NONE, "No picture"},
   {L_PHOTO_EMPTY, "Gallery is empty"},
+  {L_PHOTO_MEMORY, "Not enough memory"},
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},  // a PC's name
   {L_MEDIA_NEXT, "Next: %s"},       // the next track

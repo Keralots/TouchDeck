@@ -24,6 +24,7 @@ struct LoadJob {
   char path[48];
   PhotoLook look;
   uint16_t* pixels;
+  bool noMemory;
 };
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 LoadState s_state = LOAD_IDLE;
@@ -97,7 +98,7 @@ void artRow(void* ctx, int y, const uint8_t* rgb) {
     d[x] = wallDither565(rgb[0] * keep >> 8, rgb[1] * keep >> 8, rgb[2] * keep >> 8, x, y);
 }
 
-bool loadPicture(const char* path, const PhotoLook& look, uint16_t* px) {
+bool loadPicture(const char* path, const PhotoLook& look, uint16_t* px, bool& noMemory) {
   Output out = {px, look};
   const int art = wallArtIndex(path);
   if (art >= 0) return artDraw(art, look.w, look.h, wallArtTime(path), artRow, &out);
@@ -119,6 +120,7 @@ bool loadPicture(const char* path, const PhotoLook& look, uint16_t* px) {
       &scale};
   // A picture smaller than the tile is scaled up, so it asks for no more than its own size.
   const JpegResult r = jpegDecode(readFile, &f, std::min<int>(look.w, sw), std::min<int>(look.h, sh), sink, PSRAM_RESERVE);
+  noMemory = r == JPEG_NO_MEMORY;
   if (r != JPEG_OK) Serial.printf("Deck: photo %s: decode error %d\n", path, (int)r);
   return r == JPEG_OK && scale.y == look.h;
 }
@@ -131,12 +133,12 @@ void loadJob() {
   const size_t bytes = (size_t)job.look.w * job.look.h * 2;
   if (photoRoom(job.look.w, job.look.h, false))
     job.pixels = (uint16_t*)heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM);
-  if (!job.pixels) Serial.println("Deck: photo: not enough memory");
-  else if (!loadPicture(job.path, job.look, job.pixels)) {
+  job.noMemory = !job.pixels;
+  if (job.pixels && !loadPicture(job.path, job.look, job.pixels, job.noMemory)) {
     heap_caps_free(job.pixels);
     job.pixels = nullptr;
   }
-  Serial.printf("Deck: photo %s %dx%d %s %lu ms\n", job.path, job.look.w, job.look.h, job.pixels ? "ok" : "failed",
+  Serial.printf("Deck: photo %s %dx%d %s %lu ms\n", job.path, job.look.w, job.look.h, job.pixels ? "ok" : job.noMemory ? "no memory" : "failed",
                 (unsigned long)(millis() - start));
   portENTER_CRITICAL(&s_mux);
   s_job = job;
@@ -200,10 +202,11 @@ bool photoLoadStart(const String& path, const PhotoLook& look) {
   return false;
 }
 
-bool photoLoadTake(uint16_t*& pixels) {
+bool photoLoadTake(uint16_t*& pixels, bool& noMemory) {
   if (loadState() != LOAD_READY) return false;
   portENTER_CRITICAL(&s_mux);
   pixels = s_job.pixels;
+  noMemory = s_job.noMemory;
   s_job.pixels = nullptr;
   s_state = LOAD_IDLE;
   portEXIT_CRITICAL(&s_mux);

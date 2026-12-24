@@ -186,6 +186,7 @@ static const LangEntry kPl[] = {
   {L_NO_AUDIO, "Brak dźwięku"},
   {L_PHOTO_NONE, "Brak zdjęcia"},
   {L_PHOTO_EMPTY, "Galeria jest pusta"},
+  {L_PHOTO_MEMORY, "Za mało pamięci"},
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},
   {L_MEDIA_NEXT, "Następnie: %s"},

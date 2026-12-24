@@ -32,7 +32,10 @@ struct PhotoState {
   uint32_t retryMs = 0;        // no load before this, 0 = any time
   String failed;               // the path that did not load
   uint8_t fails = 0;           // in a row
+  bool noMemory = false;       // why the last one did
+  bool roomMade = false;       // page images were freed for the picture wanted now
   bool live = false;           // a tile uses it (prune mark)
+  bool visible = false;        // on the page shown, as of the last tick
 
   void fail(uint32_t now, const String& path) {
     failed = path;
@@ -104,7 +107,7 @@ void showArt(TileRt& r, const PhotoState& p) {
 // Why there is no picture; nothing while one loads.
 void showNote(TileRt& r, const PhotoState& p) {
   const bool none = !p.art && (!p.want.length() || p.fails);
-  const bool changed = setText(r.photoNote, none ? tx(p.slides && !p.fails ? L_PHOTO_EMPTY : L_PHOTO_NONE) : "");
+  const bool changed = setText(r.photoNote, none ? tx(p.slides && !p.fails ? L_PHOTO_EMPTY : p.noMemory ? L_PHOTO_MEMORY : L_PHOTO_NONE) : "");
   if (changed) markPageStale(r.page);
 }
 
@@ -148,12 +151,22 @@ String wantedPath(PhotoState& p, const TileDef& d) {
 
 void takeLoaded(uint32_t now) {
   uint16_t* pixels = nullptr;
-  if (!photoLoadTake(pixels)) return;
+  bool noMemory = false;
+  if (!photoLoadTake(pixels, noMemory)) return;
   PhotoState* p = findPhoto(s_loading.key);
   if (!p || !s_loading.path.length() || p->want != s_loading.path) {  // the tile is gone or shows another picture by now
     heap_caps_free(pixels);
     return;
   }
+  p->noMemory = noMemory;
+  if (!pixels && noMemory && p->visible && !p->roomMade && !frameActive()) {
+    // The other pages' images are only there for smooth swipes; this tick loads again.
+    p->roomMade = true;
+    stopGestures();
+    freePageImages();
+    return;
+  }
+  p->roomMade = false;
   if (!pixels) {
     p->fail(now, s_loading.path);  // a slideshow moves on: the file may be gone from the gallery
     return;
@@ -304,7 +317,7 @@ void photoTick() {
       p->slides = d.photoSlides;
     }
     p->live = true;
-    const bool visible = r.page == sh.active && !r.off;
+    const bool visible = p->visible = r.page == sh.active && !r.off;
     if (p->slides != d.photoSlides) {
       p->name = "";
       p->seen.clear();

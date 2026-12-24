@@ -186,6 +186,7 @@ static const LangEntry kDe[] = {
   {L_NO_AUDIO, "Kein Audio"},
   {L_PHOTO_NONE, "Kein Bild"},
   {L_PHOTO_EMPTY, "Galerie ist leer"},
+  {L_PHOTO_MEMORY, "Zu wenig Speicher"},
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},
   {L_MEDIA_NEXT, "Danach: %s"},

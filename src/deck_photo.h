@@ -39,7 +39,7 @@ bool photoMemoryLow();
 bool photoLoadStart(const String& path, const PhotoLook& look);
 bool photoLoadBusy();
 // True once per started load. pixels: RGB565, the caller's to free; nullptr = failed.
-bool photoLoadTake(uint16_t*& pixels);
+bool photoLoadTake(uint16_t*& pixels, bool& noMemory);
 
 }  // namespace deck
 
