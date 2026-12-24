@@ -206,14 +206,20 @@ function colorField(t, i) {
       t.color || autoCol(t),
       "The chart or bar line. Auto follows Colour.",
     );
-  if (iconTile(t))
+  if (iconTile(t) || metricIcon(t))
     h += colRow(
       t,
       i,
       "iconColor",
       tg ? "Off icon colour" : "Icon colour",
       t.color || autoCol(t),
-      "The icon" + (tg ? " while the tile is off" : "") + ". Auto follows Accent colour." + (tg ? "" : LIGHT_HINT(t)),
+      m && scTile(t)
+        ? "The animated icon at rest. Auto is grey; its active parts take Colour, or the warning colour."
+        : "The icon" +
+            (tg ? " while the tile is off" : "") +
+            ". Auto follows " +
+            (m ? "Colour." : "Accent colour.") +
+            (tg ? "" : LIGHT_HINT(t)),
       { extra: tg ? "" : lightBtn(t, i) },
     );
   h +=

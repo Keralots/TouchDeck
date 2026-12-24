@@ -160,7 +160,7 @@ const rgba = (h, a) => "rgba(" + [1, 3, 5].map((n) => parseInt(h.substr(n, 2), 1
 /* A button or sensor's icon in the grid: in a circle or plain, in its icon colour. */
 function gchip(t, col, cp) {
   if (t.icon === "none") return "";
-  const plain = t.iconStyle === "plain" || t.iconStyle === "large",
+  const plain = t.iconStyle === "plain" || t.iconStyle === "large" || t.type === "metric",
     ic = t.iconColor || col,
     sc = scTile(t);
   return (
@@ -204,8 +204,8 @@ function tileMark(t) {
   const k = tileKind(t),
     d = domainOf(t.entity),
     col = t.color || (k && k[1]) || COL[d] || "#7DB5FF",
-    cp = k ? 0 : tileCp(t);
-  if (iconTile(t)) return gchip(t, col, cp);
+    cp = t.type === "metric" ? iconCp(t.icon) : k ? 0 : tileCp(t);
+  if (iconTile(t) || metricIcon(t)) return gchip(t, col, cp);
   return (
     '<i style="color:' +
     col +

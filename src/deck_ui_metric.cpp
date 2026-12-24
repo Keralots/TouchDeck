@@ -296,10 +296,22 @@ static String withUnit(const MetricText& mt) {
   return String(mt.value) + (mt.unit[0] == '%' || !strncmp(mt.unit, "\xC2\xB0", 2) ? "" : " ") + mt.unit;
 }
 
+// A battery by its name, which may be the owner's own: a word that starts with "bat".
+static bool isBattery(const PcMetric& m) {
+  if (m.unit[0] != '%') return false;
+  for (const char* c = m.name; *c; c++)
+    if ((c == m.name || !isalpha((unsigned char)c[-1])) && !strncasecmp(c, "bat", 3)) return true;
+  return false;
+}
+
+// Nothing to judge: no number, or a battery at 0 %, which a running PC cannot have.
+static bool noReading(const PcMetric& m) { return !isfinite(m.value) || (m.value <= 0 && isBattery(m)); }
+
 // Where a reading sits on its bar, and whether it may warn.
 struct MetricScale {
   float pct, scale;
   bool autoRate, canWarn;
+  bool low;  // a battery: warns when it runs out
   int n;  // history samples
 };
 static MetricScale metricScale(const PcSource& pc, const PcMetric& m, uint16_t scaleMax) {
@@ -317,13 +329,17 @@ static MetricScale metricScale(const PcSource& pc, const PcMetric& m, uint16_t s
           : dbm               ? (m.value + 90) * 100.0f / 60
           : s.scale > 0       ? m.value * 100.0f / s.scale
                               : 0;
-  s.canWarn = !s.autoRate && !dbm;
+  s.low = isBattery(m);
+  s.canWarn = !s.autoRate && !dbm && !noReading(m);
   return s;
 }
 
-// Enter the warning colour at warnThresholdPct, leave it 5 points below.
+constexpr float BATTERY_LOW_PCT = 20;
+
+// Enter the warning colour at warnThresholdPct, leave it 5 points below; a battery the other way round.
 static bool metricWarn(const MetricScale& s, bool was) {
   const float enter = (float)dispSettings.warnThresholdPct;
+  if (s.low) return s.canWarn && enter > 0 && s.pct <= BATTERY_LOW_PCT + (was ? 5 : 0);
   return s.canWarn && enter > 0 && (was ? s.pct >= enter - 5 : s.pct >= enter);
 }
 
@@ -351,13 +367,65 @@ String metricRowText(const TileDef& d, size_t i) {
   return withUnit(mt);
 }
 
+constexpr float ICON_STEP_PCT = 5;        // a metric's icon plays a change of this share of its scale
+constexpr uint32_t ICON_EVERY_MS = 10000;  // and at most this often
+
+// What the icon's steps count: the share of the scale. A rate's scale follows its own peak,
+// so there the size itself: a step is about half as much again, a few KB/s are none.
+static float iconMeasure(const PcMetric& m, const MetricScale& s) {
+  if (!s.autoRate) return s.pct;
+  const float kb = m.unit[0] == 'K' ? 1 : m.unit[0] == 'M' ? 1024 : m.unit[0] == 'B' ? 1 / 1024.0f : 1048576;
+  return 10 * log2f(1 + max(0.0f, m.value) * kb / 32);
+}
+
+// The animated icon after a packet; m null = the PC is offline. r.on holds its active state.
+static void metricAnim(TileRt& r, const PcMetric* m, const MetricScale& s) {
+  const TileDef& d = *r.def;
+  if (!r.anim || d.iconWhen.kind == WHEN_ENTITY) return;
+  const bool was = r.on, reading = m && !noReading(*m), speed = m && !strcmp(m->unit, "RPM");
+  if (d.iconAlwaysOn) {
+    r.on = m != nullptr;
+  } else if (!reading) {
+    r.on = false;
+  } else if (d.iconCmp) {
+    // Leaves 3 % past the limit, so a reading that sits on it does not flicker. Above 0 means more than 0.
+    const float past = (m->value - d.iconAt) * d.iconCmp;
+    r.on = past > (was ? -fabsf(d.iconAt) * 0.03f : 0.0f) || (past == 0 && d.iconAt != 0);
+  } else {
+    r.on = r.threshold || (speed && m->value > 0);
+  }
+  if (r.on || was || d.iconFixed()) animSetActive(r, r.on);
+  // The packet that ends the active state must not start it again as a change.
+  if (reading && !speed && !d.iconFixed() && (r.on || !was)) animValue(r, iconMeasure(*m, s), ICON_STEP_PCT, ICON_EVERY_MS);
+}
+
+static bool setMetricLevel(TileRt& r, uint8_t level) {
+  if (level == r.threshold) return false;
+  r.threshold = level;
+  lv_obj_set_style_text_color(r.sub, lv_color_hex(sensorColour(r, true)), 0);
+  if (r.anim) animColors(r, tileIconLook(r));
+  return true;
+}
+
+// The name against the last one set: LVGL writes its dots into the label's own text.
+static bool setMetricName(TileRt& r, const char* text) {
+  if (r.nameText == text) return false;
+  r.nameText = text;
+  lv_label_set_text(r.name, text);
+  if (r.chip && r.def->iconLarge) {  // its length picks the font there
+    r.fitW = 0;
+    fitTile(r);
+  }
+  return true;
+}
+
 // Rows: name, bar and value per metric (the box user data is its warn state),
 // the detail metrics' values in the line under them.
 static bool applyMetricRows(TileRt& r) {
   const TileDef& d = *r.def;
   const PcSource* pc = metricSource(d);
   bool changed = false, text = false, any = false;
-  if (!d.label.length()) text |= setText(r.name, pc ? pc->name : tx(L_PC_OFFLINE));
+  if (!d.label.length()) text |= setMetricName(r, pc ? pc->name : tx(L_PC_OFFLINE));
   const int n = LV_MIN((int)lv_obj_get_child_count(r.rows), (int)d.rows.size());
   for (int i = 0; i < n; i++) {
     lv_obj_t* box = lv_obj_get_child(r.rows, i);
@@ -377,6 +445,10 @@ static bool applyMetricRows(TileRt& r) {
       changed = true;
     }
     changed |= setBar(lv_obj_get_child(box, 1), s.pct, warn ? C_WARN : metricChart(d));
+    if (!i) {  // the icon follows the first row
+      changed |= setMetricLevel(r, warn);
+      metricAnim(r, m, s);
+    }
   }
   if (r.detail) {
     String line;
@@ -402,18 +474,20 @@ bool applyPcToTile(TileRt& r) {
   const PcMetric* m = pcMetricFind(pc, d.metric);
   bool changed = false;
   if (!m) {
+    changed |= setMetricLevel(r, 0);
+    metricAnim(r, nullptr, {});
     changed |= setText(r.sub, "--");
     changed |= setText(r.unit, "");
     if (!d.label.length()) {
       char off[64];
       snprintf(off, sizeof(off), tx(L_NAME_OFFLINE), pc ? pc->name : "");
-      changed |= setText(r.name, pc ? off : tx(L_PC_OFFLINE));
+      changed |= setMetricName(r, pc ? off : tx(L_PC_OFFLINE));
     }
     return setOpa(r.obj, LV_OPA_50) || changed;
   }
   changed |= setOpa(r.obj, LV_OPA_COVER);
   bool text = false;
-  if (!d.label.length()) text |= setText(r.name, m->name);
+  if (!d.label.length()) text |= setMetricName(r, m->name);
   MetricText mt;
   metricText(pc, *m, mt);
   text |= setText(r.sub, mt.value);
@@ -422,13 +496,11 @@ bool applyPcToTile(TileRt& r) {
   changed |= text;
 
   const MetricScale s = metricScale(*pc, *m, d.scaleMax);
-  const bool warn = metricWarn(s, r.warn);
-  if (warn != r.warn) {
-    r.warn = warn;
-    lv_obj_set_style_text_color(r.sub, lv_color_hex(warn ? C_WARN : tileTextRt(r)), 0);
-    changed = true;
-  }
-  const uint32_t accent = warn ? C_WARN : metricChart(d);
+  const uint8_t level = d.hasWarn || d.hasCrit ? (noReading(*m) ? 0 : thresholdLevel(d, m->value, r.threshold))
+                                               : metricWarn(s, r.threshold != 0);
+  changed |= setMetricLevel(r, level);
+  metricAnim(r, m, s);
+  const uint32_t accent = level ? sensorColour(r) : metricChart(d);
   if (r.viz && d.style == METRIC_BAR) {
     changed |= setBar(r.viz, s.pct, accent);
   } else if (r.spark) {
@@ -493,13 +565,22 @@ void makeMetricContent(TileRt& r, lv_obj_t* t) {
   lv_obj_set_style_text_color(r.name, s_theme == THEME_GLASS ? lv_color_mix(lv_color_white(), nameCol, 110) : nameCol, 0);
   lv_label_set_long_mode(r.name, LV_LABEL_LONG_MODE_DOTS);
   // A chosen icon sits before the name, as a child of its label (fitMetricIcon pads the name).
-  if (d.icon.length() && d.icon != "none") {
-    r.icon = lv_label_create(r.name);
+  // A metric's sits in a box, which the large layout moves beside the text.
+  const bool glyph = d.icon.length() && d.icon != "none";
+  if (glyph || (!sensor && d.anim.length() && d.icon != "none" && tweenHas(d.anim))) {
+    if (!sensor) {
+      r.chip = lv_obj_create(r.name);
+      lv_obj_remove_style_all(r.chip);
+      lv_obj_remove_flag(r.chip, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+      lv_obj_set_style_text_color(r.chip, lv_obj_get_style_text_color(r.name, LV_PART_MAIN), 0);
+    }
+    r.icon = lv_label_create(r.chip ? r.chip : r.name);
+    if (r.chip) lv_obj_center(r.icon);
     lv_obj_remove_flag(r.icon, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
     lv_obj_add_flag(r.name, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     if (d.hasIconColor) lv_obj_set_style_text_color(r.icon, lv_color_hex(d.iconColor), 0);
     r.iconPx = 16;
-    r.iconCp = showIcon(r.icon, d, nullptr, false, r.iconPx, 0);
+    r.iconCp = glyph ? showIcon(r.icon, d, nullptr, false, r.iconPx, 0) : 0;
   }
 
   // Value and unit side by side, bottoms aligned.

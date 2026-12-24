@@ -1,4 +1,23 @@
 // A tile's options: PC commands, tap and hold actions and the options panel of entity tiles.
+/* "Warn at" and "Critical at" of a sensor or metric. */
+const levelFields = (t, i, hint) =>
+  [
+    ["warn", "Warn at"],
+    ["crit", "Critical at"],
+  ]
+    .map(
+      ([k, label]) =>
+        '<div class="field">' +
+        lbl(label, hint) +
+        '<input type="number" step="any" data-th="' +
+        i +
+        '" data-tk="' +
+        k +
+        '" value="' +
+        esc(t[k] == null ? "" : t[k]) +
+        '" placeholder="Unset"></div>',
+    )
+    .join("");
 const opt = (v, l, on) => '<option value="' + esc(v) + '"' + (on ? " selected" : "") + ">" + esc(l) + "</option>";
 const isHttpSensor = (t) => t.type === "sensor" && !!t.http;
 const isHttp = (t) => !!(t.tap && t.tap.action === "http");
@@ -172,21 +191,11 @@ function moreRow(t, i) {
         '" value="' +
         esc(t.hours == null ? 24 : t.hours) +
         '"></div>';
-    [
-      ["warn", "Warn at"],
-      ["crit", "Critical at"],
-    ].forEach(([k, label]) => {
-      h +=
-        '<div class="field">' +
-        lbl(label, isHttpSensor(t) ? "" : "Thresholds use the sensor unit; Critical lower than Warn = low is bad.") +
-        '<input type="number" step="any" data-th="' +
-        i +
-        '" data-tk="' +
-        k +
-        '" value="' +
-        esc(t[k] == null ? "" : t[k]) +
-        '" placeholder="Unset"></div>';
-    });
+    h += levelFields(
+      t,
+      i,
+      isHttpSensor(t) ? "" : "Thresholds use the sensor unit; Critical lower than Warn = low is bad.",
+    );
     if (!(t.rows && t.rows.length))
       h +=
         '<div class="field">' +
@@ -529,9 +538,22 @@ function bindTileOptions(v) {
         if (e.target.value === "ent")
           t.iconState =
             t.when && t.when.entity ? { entity: t.when.entity, state: t.when.state } : { entity: "", state: "on" };
-        else if (e.target.value) t.iconState = e.target.value;
+        else if (["above", "below"].includes(e.target.value)) {
+          const m = mlist(t).find((y) => y.id === t.metric);
+          t.iconState = { [e.target.value]: (m && Math.round(m.value)) || 0 };
+        } else if (e.target.value) t.iconState = e.target.value;
         else delete t.iconState;
         edited();
+      }),
+  );
+  el.querySelectorAll("[data-scl]").forEach(
+    (x) =>
+      (x.oninput = (e) => {
+        const st = p.tiles[+x.dataset.scl].iconState,
+          v = e.target.value.trim();
+        if (!v || !Number.isFinite(+v)) return;
+        st["above" in st ? "above" : "below"] = +v;
+        setDirty(true);
       }),
   );
   el.querySelectorAll("[data-stx]").forEach(
