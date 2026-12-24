@@ -573,11 +573,16 @@ void pauseClients(bool pause) {
 
 static void fitLimit();
 
-static bool startRun() {
+// All a run needs except closed printer sessions.
+static bool canRun() {
   if (!s_status) s_status = (Status*)heap_caps_calloc(1, sizeof(Status), MALLOC_CAP_SPIRAM);
+  return s_status && (wallOnSd() ? time(nullptr) >= 1700000000 : deckFsReady()) && WiFi.isConnected() &&
+         !dailyRunning() && !s_finished;
+}
+
+static bool startRun() {
   // A printer session leaves too little internal RAM for a second TLS session.
-  if (!s_status || (!wallOnSd() && !deckFsReady()) || !WiFi.isConnected() || printersBusy() ||
-      (wallOnSd() && time(nullptr) < 1700000000)) return false;
+  if (!canRun() || printersBusy()) return false;
   fitLimit();
   bool busy;
   portENTER_CRITICAL(&s_mux);
@@ -623,8 +628,8 @@ bool dailyStart() {
   if (s_asked) return false;
   if (!printersBusy()) return startRun();
   // As the nightly run: their sessions close first, unless one has a job.
-  if (!s_status) s_status = (Status*)heap_caps_calloc(1, sizeof(Status), MALLOC_CAP_SPIRAM);
-  if (!s_status || dailyRunning() || !WiFi.isConnected() || printersLanJob()) return false;
+  if (!canRun() || printersLanJob()) return false;
+  update([](Status& s) { s.error[0] = 0; });
   holdPrinters(true);
   s_asked = true;
   s_askedMs = millis();
@@ -758,7 +763,8 @@ void dailyPoll() {
     s_asked = false;
     if (busy || !startRun()) {
       holdPrinters(false);
-      update([](Status& s) { strlcpy(s.error, "Could not start, try again", sizeof(s.error)); });
+      // startRun may have said why.
+      update([](Status& s) { if (!s.error[0]) strlcpy(s.error, "Could not start, try again", sizeof(s.error)); });
     }
     return;
   }
