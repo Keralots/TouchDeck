@@ -3198,11 +3198,15 @@ static void wallUploadCleanup() {
   deck::wallFs().remove(wallUploadPath());
 }
 
+// The single picture of old firmware goes with the first own one, unless the wallpaper shows
+// another gallery: a slideshow tile's upload must not take the wallpaper away.
+static bool wallReplacesLegacy() { return !deck::wallOnSd() && (deck::wallSource() == 0 || deck::wallSource() == 2); }
+
 // Free space plus the legacy picture a stored JPEG replaces. usedBytes() walks
 // the whole file system, so uploads measure once, not per chunk.
 static uint64_t wallRoom(bool portrait) {
   uint64_t room = deck::wallFreeBytes();
-  if (deck::wallOnSd()) return room;
+  if (!wallReplacesLegacy()) return room;
   File f = LittleFS.open(wallFile(portrait), "r");
   if (f) room += f.size();
   return room;
@@ -3221,8 +3225,6 @@ static void handleWallUpload() {
       if (!deck::wallOnSd() && !deck::deckFsReady()) wallError = "file system not available";
       else if (daily && !deck::wallValidName(server.arg("n"))) wallError = "daily uploads need n=<8 hex>.jpg";
       else if (daily && deck::dailyRunning()) wallError = "the deck is downloading daily pictures";
-      else if (!daily && deck::wallSource() == 1)
-        wallError = "daily pictures are downloaded, switch to My pictures to add your own";
       else {
         wallUploadCleanup();
         wallUploadRoom = wallRoom(server.arg("o") == "p");
@@ -3293,12 +3295,17 @@ static void handleWallFinish() {
     deck::wallCurrent(p);  // Capture the empty gallery before adding its first file.
     deck::wallFs().mkdir(deck::wallRoot());
     deck::wallFs().mkdir(deck::wallDir(p, false));
-    if (!deck::wallOnSd()) LittleFS.remove(wallFile(p));
     const String path = String(deck::wallDir(p, false)) + "/" + name;
     if (!deck::wallFs().rename(wallUploadPath(), path)) err = "could not store the picture";
-    else if (deck::wallFreeBytes() < deck::WALL_RESERVE) {
+    else if (wallRoom(p) < deck::WALL_RESERVE) {
       deck::wallFs().remove(path);
       err = "flash full";
+    } else if (wallReplacesLegacy()) {
+      LittleFS.remove(wallFile(p));
+      if (deck::wallFreeBytes() < deck::WALL_RESERVE) {  // it did not go
+        deck::wallFs().remove(path);
+        err = "flash full";
+      }
     }
   }
   if (err.length()) {
@@ -3308,7 +3315,8 @@ static void handleWallFinish() {
   }
   deck::wallIndexChanged(p, false, name);
   deck::wallGalleryChanged(p);
-  if (files.empty() && deck::wallSource() != 3)
+  // The first own picture goes up at once, unless the wallpaper shows another gallery.
+  if (files.empty() && (deck::wallSource() == 0 || deck::wallSource() == 2))
     deck::wallRequest(p, deck::wallSource() == 2 ? "m/" + String(name) : String(name));
   const int index = server.arg("i").toInt(), count = server.arg("c").toInt();
   if (index > 0 && count >= index) {
@@ -3423,7 +3431,7 @@ static void handlePhotoDelete() {
     sendJsonMessage(404, false, "picture not found");
     return;
   }
-  deckPhotoDeleted(name);
+  deckPhotoDeleted(String(deck::photoDir()) + "/" + name);
   sendJsonMessage(200, true, "deleted");
 }
 
@@ -3470,7 +3478,10 @@ static void handleWallsDelete() {
     const bool listed = std::any_of(list.begin(), list.end(), [id](const deck::WallFile& f) {
       return (uint32_t)f.id == (uint32_t)id;
     });
-    if (listed) ok &= deck::wallRemoveFile(p, daily, name);
+    if (listed) {
+      ok &= deck::wallRemoveFile(p, daily, name);
+      deckPhotoDeleted(String(deck::wallDir(p, daily)) + "/" + name);
+    }
     esp_task_wdt_reset();
   }
   deck::wallGalleryChanged(p);

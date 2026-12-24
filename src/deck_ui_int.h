@@ -161,6 +161,8 @@ struct TileRt {
   // Photo tiles
   lv_obj_t* photo;
   lv_obj_t* photoHint;    // the glyph shown without a picture
+  lv_obj_t* photoNote;    // and why there is none
+  lv_obj_t* photoVals;    // "values" line, null without them
   std::shared_ptr<MediaArt> photoArt;
   String photoKey;        // its PhotoState
   bool mediaFull;
@@ -626,6 +628,7 @@ void cameraArtTake(const String& id, const std::shared_ptr<MediaArt>& art);  // 
 // deck_ui_photo.cpp
 void makePhotoContent(TileRt& r, lv_obj_t* t);
 void fitPhoto(TileRt& r, int cw, int ch);
+void photoReadings(TileRt& r);  // the states under the caption
 void photoNext(TileRt& r);  // slideshow: another picture now
 void photoTick();
 void photoConfig();  // a new deck: whether tiles need the daily pictures

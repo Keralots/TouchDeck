@@ -1770,7 +1770,10 @@
     wallButtons();
     try {
       await wallApi(path + "&gallery=" + wallGallery(), "POST");
-      if (bust) wallCache = Date.now();
+      if (bust) {
+        wallCache = Date.now();
+        if (window.snOwnChanged) window.snOwnChanged();
+      }
       await wallStatus();
     } catch (e) {
       showToast(e.message, true);
@@ -1950,6 +1953,7 @@
       $("pfxSave").disabled = !pfxPick || pfxLoaded !== pfxPick;
     }
   };
+  window.snWallJpeg = wallJpeg; /* deck.js: a slideshow's upload */
   async function wallBatch(o, files) {
     if (wallBusy || !files.length) return;
     wallBusy = true;
@@ -1975,6 +1979,7 @@
         }
       }
     } finally {
+      if (window.snOwnChanged) window.snOwnChanged();
       $("wallProgress_" + o).textContent = attempted + " / " + files.length + " - " + stored + " stored";
       wallCache = Date.now();
       // Uploads land in My pictures: show them when Both was browsing Daily.

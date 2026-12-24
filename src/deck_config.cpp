@@ -674,6 +674,11 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           if (!strcmp(cap, kCaption[k])) t.captionPos = (CaptionPos)k;
         const char* cs = tv["captionSize"] | "";
         t.captionSize = !strcmp(cs, "small") ? 0 : !strcmp(cs, "large") ? 2 : 1;
+        for (JsonVariantConst v : tv["values"].as<JsonArrayConst>()) {
+          String id = v | "";
+          id.trim();
+          if (id.indexOf('.') > 0 && t.readings.size() < MAX_PHOTO_READINGS) t.readings.push_back(id);
+        }
       }
       if (t.type == TILE_PRINTER) {
         t.printer = (const char*)(tv["printer"] | "");

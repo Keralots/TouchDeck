@@ -184,6 +184,8 @@ static const LangEntry kDe[] = {
   {L_TILE_AI_AGENT, "KI-Agent"},
   {L_NOTHING_PLAYING, "Keine Wiedergabe"},
   {L_NO_AUDIO, "Kein Audio"},
+  {L_PHOTO_NONE, "Kein Bild"},
+  {L_PHOTO_EMPTY, "Galerie ist leer"},
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},
   {L_MEDIA_NEXT, "Danach: %s"},

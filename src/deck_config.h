@@ -126,7 +126,8 @@
 // { "type": "photo", "photo": "0000001a.jpg" (uploaded in the portal),
 //   "focus": [50, 30] (the part a crop keeps, %), "label": "Office" (the caption, none without it),
 //   "caption": "bottom-left" | "bottom" | "top-left" | "top" | "center",
-//   "captionSize": "small" | "medium" | "large" }
+//   "captionSize": "small" | "medium" | "large",
+//   "values": ["sensor.office_temperature"] (1..2 entities, their state in a line under the caption) }
 // { "type": "photo", "source": "own" | "daily" | "both" | "builtin" (the wallpaper galleries),
 //   "every": 5 (minutes, 1..1440), "order": "name" | "shuffle" }: a tap shows the next picture unless "tap" is set.
 //
@@ -319,6 +320,7 @@ struct ProgressDef {
 };
 
 constexpr int MAX_LIGHT_PRESETS = 4;
+constexpr size_t MAX_PHOTO_READINGS = 2;
 struct LightPreset {
   uint32_t rgb = 0;     // 0xRRGGBB, used when kelvin is 0
   uint16_t kelvin = 0;  // a white shade
@@ -405,6 +407,7 @@ struct TileDef {
   uint8_t focusX = 50, focusY = 50;  // TILE_PHOTO: "focus", %
   CaptionPos captionPos = CAP_BOTTOM_LEFT;  // TILE_PHOTO: "caption"
   uint8_t captionSize = 1;    // TILE_PHOTO: "captionSize": 0 small, 1 medium, 2 large
+  std::vector<String> readings;  // TILE_PHOTO: "values": entities whose state stands under the caption
   std::vector<LightPreset> presets;  // toggle / slider light tiles
   uint8_t climateTemps = 0;          // climate: CLIMATE_TEMPS_*
   std::vector<String> hvacModes;     // climate: "modes", empty = what the entity offers

@@ -120,6 +120,7 @@ function useDeck(r) {
   headerOn = r.header !== false;
   notePrnSaved(deck.printers);
   photos = null;
+  ownPics = null;
   undoReset();
   photoDailySync();
 }

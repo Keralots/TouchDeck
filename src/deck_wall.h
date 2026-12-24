@@ -56,8 +56,8 @@ WallFiles wallFiles(bool portrait);
 // The photo frame's source (0..3 like wallSource) and its pictures, every name qualified.
 uint8_t wallFrameSource();
 WallFiles wallFrameFiles(bool portrait);
-// The pictures of any source (0..3 like wallSource), every name qualified; the built-in ones while it has none.
-WallFiles wallSourceFiles(bool portrait, uint8_t source);
+// The pictures of any source (0..3 like wallSource), every name qualified. fallback: the built-in ones while it has none.
+WallFiles wallSourceFiles(bool portrait, uint8_t source, bool fallback = true);
 // The light a built-in picture is drawn in now (the wallpaper's "follow the time of day").
 ArtTime wallArtTime(const char* ref);
 WallFiles wallArtFiles();

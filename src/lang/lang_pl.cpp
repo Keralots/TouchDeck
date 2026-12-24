@@ -184,6 +184,8 @@ static const LangEntry kPl[] = {
   {L_TILE_AI_AGENT, "Agent AI"},
   {L_NOTHING_PLAYING, "Nic nie gra"},
   {L_NO_AUDIO, "Brak dźwięku"},
+  {L_PHOTO_NONE, "Brak zdjęcia"},
+  {L_PHOTO_EMPTY, "Galeria jest pusta"},
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},
   {L_MEDIA_NEXT, "Następnie: %s"},

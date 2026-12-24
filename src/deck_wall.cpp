@@ -858,7 +858,7 @@ WallFiles wallFrameFiles(bool portrait) {
   return wallSourceFiles(portrait, wallFrameSource());
 }
 
-WallFiles wallSourceFiles(bool portrait, uint8_t source) {
+WallFiles wallSourceFiles(bool portrait, uint8_t source, bool fallback) {
   if (source == 3) return wallArtFiles();
   WallFiles files;
   for (int daily = 0; daily < 2; daily++) {
@@ -873,7 +873,7 @@ WallFiles wallSourceFiles(bool portrait, uint8_t source) {
   std::sort(files.begin(), files.end(), [](const WallFile& a, const WallFile& b) {
     return (a.id >> 32) != (b.id >> 32) ? (a.id >> 32) > (b.id >> 32) : a.id < b.id;
   });
-  return files.empty() ? wallArtFiles() : files;
+  return files.empty() && fallback ? wallArtFiles() : files;
 }
 
 ArtTime wallArtTime(const char* ref) { return artTime(ref); }

@@ -1,7 +1,8 @@
 // Photo tiles: one uploaded picture with a caption, or a slideshow of the wallpaper galleries.
 /* The deck's tile pictures: null until asked for, then { files, max }. */
 let photos = null,
-  photosBusy = false;
+  photosBusy = false,
+  photoSending = false; /* one upload at a time, whatever is drawn again meanwhile */
 const photoUrl = (n) => "/api/deck/photos?n=" + encodeURIComponent(n);
 /* The Wallpapers page shows the download settings while a slideshow needs them. */
 function photoDailySync() {
@@ -93,8 +94,10 @@ function photoPicture(t, i) {
       )
       .join("") +
     '</div><div class="dk-row" style="margin-top:8px"><button type="button" class="btn" id="dkPhUp"' +
-    (full ? ' disabled title="Delete a picture first"' : "") +
-    '>Upload a picture</button><input type="file" id="dkPhFile" accept="image/*" class="hidden"></div></div>' +
+    (photoSending ? " disabled" : full ? ' disabled title="Delete a picture first"' : "") +
+    ">" +
+    (photoSending ? "Uploading..." : "Upload a picture") +
+    '</button><input type="file" id="dkPhFile" accept="image/*" class="hidden"></div></div>' +
     (t.photo && photos.files.includes(t.photo)
       ? '<div class="field wide">' +
         lbl("Keep in view", "The tile's shape crops the picture. Click the part that should stay visible.") +
@@ -108,6 +111,126 @@ function photoPicture(t, i) {
       : "")
   );
 }
+/* The newest of My pictures for the deck's orientation, for a slideshow of them: null until asked for. */
+let ownPics = null,
+  ownBusy = false,
+  ownAgain = false,
+  ownVer = Date.now() /* names come back after a delete: part of the thumbnails' address */,
+  ownText = "";
+const OWN_SHOWN = 12;
+const ownOri = () => (ori === "landscape" ? "l" : "p");
+/* My pictures changed, on the Wallpapers page (portal.js) or here. */
+window.snOwnChanged = () => {
+  ownVer++;
+  ownPics = null;
+  if (ownBusy) ownAgain = true;
+  else if ($("dkOwnUp")) loadOwn();
+};
+async function loadOwn() {
+  if (ownBusy) return void (ownAgain = true);
+  ownBusy = true;
+  const o = ownOri(),
+    get = (offset, limit) => api("/api/deck/walls?gallery=m&o=" + o + "&offset=" + offset + "&limit=" + limit);
+  try {
+    let r = await get(0, OWN_SHOWN);
+    if (r.count > OWN_SHOWN) r = await get(r.count - OWN_SHOWN, OWN_SHOWN);
+    ownPics = { o, count: r.count, files: r.files.map((f) => f.n.replace(/^m\//, "")).reverse() };
+  } catch (e) {
+    ownPics = { o, count: 0, files: [], error: e.message };
+  }
+  ownBusy = false;
+  if (ownAgain) {
+    ownAgain = false;
+    return loadOwn();
+  }
+  renderPage();
+}
+function photoOwn(t) {
+  if (t.source !== "own" && t.source !== "both") return "";
+  const g = ownPics && ownPics.o === ownOri() ? ownPics : null;
+  return (
+    '<div class="field wide">' +
+    lbl(
+      "My pictures",
+      "Shared with the wallpaper and the photo frame, for the deck's orientation. Delete them on the Wallpapers page.",
+      g && g.error,
+    ) +
+    (g
+      ? '<div class="dk-phs">' +
+        g.files
+          .map(
+            (n) =>
+              '<div class="dk-ph own" style="background-image:url(/api/deck/walls/file?gallery=m&amp;o=' +
+              g.o +
+              "&amp;n=" +
+              encodeURIComponent(n) +
+              "&amp;v=" +
+              ownVer +
+              ')"></div>',
+          )
+          .join("") +
+        '</div><p class="dk-tsub">' +
+        (g.count > g.files.length ? "The newest " + g.files.length + " of " + g.count : g.count ? "" : "None yet: the tile stays empty.") +
+        "</p>"
+      : '<p class="dk-tsub">Loading...</p>') +
+    '<div class="dk-row" style="margin-top:8px"><button type="button" class="btn" id="dkOwnUp"' +
+    (ownText ? " disabled" : "") +
+    ">" +
+    (ownText || "Upload pictures") +
+    '</button><input type="file" id="dkOwnFile" accept="image/*" multiple class="hidden"></div></div>'
+  );
+}
+async function uploadOwn(files) {
+  const o = ownOri(),
+    failed = [];
+  for (let i = 0; i < files.length; i++) {
+    ownText = "Uploading " + (i + 1) + " / " + files.length;
+    if ($("dkOwnUp")) {
+      $("dkOwnUp").disabled = true;
+      $("dkOwnUp").textContent = ownText;
+    }
+    try {
+      const fd = new FormData();
+      fd.append("wall", await window.snWallJpeg(files[i], o), "wall.jpg");
+      await api("/api/deck/walls?gallery=m&o=" + o, { method: "POST", body: fd });
+    } catch (e) {
+      failed.push(files[i].name + ": " + e.message);
+      if (e.message === "flash full") break;
+    }
+  }
+  ownText = "";
+  window.snOwnChanged();
+  if (failed.length) alert("Not uploaded:\n" + failed.join("\n"));
+}
+/* Entities whose state stands under the caption. */
+const PHOTO_VALS = 2;
+const photoVals = (t) => (Array.isArray(t.values) ? t.values : []).filter((x) => typeof x === "string").slice(0, PHOTO_VALS);
+function photoValField(t, i) {
+  if (!window.snHa) return "";
+  const v = photoVals(t);
+  let h = "";
+  for (let k = 0; k < PHOTO_VALS; k++)
+    h +=
+      '<div class="field">' +
+      lbl(
+        k ? "Second value" : "Value",
+        k ? "" : "A Home Assistant state in a small line under the caption, for example the temperature of the room.",
+      ) +
+      '<div class="dk-row" style="flex-wrap:nowrap"><input type="text" data-phv="' +
+      k +
+      '" value="' +
+      esc(v[k] || "") +
+      '" placeholder="none" style="min-width:0" spellcheck="false"><button type="button" class="btn" data-phvp="' +
+      k +
+      '">Pick</button></div></div>';
+  return h;
+}
+function setPhotoVal(t, k, id) {
+  const v = photoVals(t);
+  v[k] = id.trim();
+  t.values = v.filter(Boolean);
+  if (!t.values.length) delete t.values;
+}
 const PHOTO_MIN = [1, 2, 5, 10, 15, 30, 60];
 function photoSlides(t, i) {
   const every = photoEvery(t);
@@ -115,7 +238,7 @@ function photoSlides(t, i) {
     '<div class="field">' +
     lbl(
       "Pictures",
-      "The galleries of the Wallpapers page: add your own there, and set when the deck downloads the daily ones. An empty gallery shows the built-in pictures.",
+      "The galleries of the Wallpapers page: add your own there, and set when the deck downloads the daily ones. The tile stays empty while the gallery is.",
     ) +
     '<select id="dkPhSrc">' +
     [
@@ -138,7 +261,8 @@ function photoSlides(t, i) {
     '<select id="dkPhOrder">' +
     opt("", "In order", t.order !== "shuffle") +
     opt("shuffle", "Shuffle", t.order === "shuffle") +
-    "</select></div>"
+    "</select></div>" +
+    photoOwn(t)
   );
 }
 function photoRow(t, i) {
@@ -179,7 +303,8 @@ function photoRow(t, i) {
         opt("small", "Small", t.captionSize === "small") +
         opt("", "Medium", !t.captionSize || t.captionSize === "medium") +
         opt("large", "Large", t.captionSize === "large") +
-        "</select></div>",
+        "</select></div>" +
+        photoValField(t, i),
     ) +
     grp("Tap", actField(t, i, "tap", slides ? "Next picture" : "Nothing") + actField(t, i, "hold", "Nothing")) +
     grp("Colours", colRow(t, i, "textColor", "Caption colour", "#FFFFFF", "Auto is white.", { sw: TXT.concat(SW) }), true) +
@@ -208,6 +333,24 @@ function bindPhoto(v) {
   set("dkPhOrder", "order");
   set("dkPhCap", "caption");
   set("dkPhCs", "captionSize");
+  v.el.querySelectorAll("[data-phv]").forEach(
+    (x) =>
+      (x.onchange = () => {
+        setPhotoVal(t, +x.dataset.phv, x.value);
+        edited();
+      }),
+  );
+  v.el
+    .querySelectorAll("[data-phvp]")
+    .forEach((x) => (x.onclick = () => openPicker(sel, false, false, (q, id) => setPhotoVal(q, +x.dataset.phvp, id))));
+  if ($("dkOwnUp")) {
+    if (!ownPics || ownPics.o !== ownOri()) loadOwn();
+    $("dkOwnUp").onclick = () => $("dkOwnFile").click();
+    $("dkOwnFile").onchange = (e) => {
+      e.stopPropagation();
+      if (e.target.files.length) uploadOwn([...e.target.files]);
+    };
+  }
   if (t.source) return;
   if (!photos) return void loadPhotos();
   if ($("dkPhRetry")) return void ($("dkPhRetry").onclick = loadPhotos);
@@ -243,7 +386,8 @@ function bindPhoto(v) {
   $("dkPhFile").onchange = async (e) => {
     e.stopPropagation();
     const file = e.target.files[0];
-    if (!file) return;
+    if (!file || photoSending) return;
+    photoSending = true;
     const b = $("dkPhUp"),
       was = t.photo;
     b.disabled = true;
@@ -252,11 +396,13 @@ function bindPhoto(v) {
       const fd = new FormData();
       fd.append("photo", await photoJpeg(file), "photo.jpg");
       const r = await photoApi("", "POST", fd);
+      photoSending = false;
       if (photos && !photos.files.includes(r.name)) photos.files.push(r.name);
       /* The editor may show another tile or a later state by now (undo makes a new deck object). */
       if (!t.source && t.photo === was && pages().some((p) => p.tiles.includes(t))) use(r.name);
       else renderPage();
     } catch (err) {
+      photoSending = false;
       alert(err.message || "The picture could not be read");
       renderPage();
     }

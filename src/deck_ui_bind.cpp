@@ -596,6 +596,7 @@ void setSliderFill(TileRt& r, float frac) {
 void applyHaToTile(TileRt& r, bool force) {
   const TileDef& d = *r.def;
   animWhen(r);  // before the returns: any tile can have it
+  if (r.photoVals) photoReadings(r);
   if (d.http.enabled || !d.entity.length()) return;
   progressState(r);  // may follow another entity than the tile
   HaEntity e;
@@ -1051,6 +1052,8 @@ std::vector<String> entityIds() {
   std::vector<String> ids;
   for (const TileRt& r : s_tiles)
     if (r.def->iconWhen.kind == WHEN_ENTITY) ids.push_back(r.def->iconWhen.entity);
+  for (const TileRt& r : s_tiles)
+    ids.insert(ids.end(), r.def->readings.begin(), r.def->readings.end());
   for (const TileRt& r : s_tiles)
     if (r.def->entity.length()) {
       ids.push_back(r.def->entity);

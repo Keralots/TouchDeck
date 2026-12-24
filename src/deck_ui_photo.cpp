@@ -11,6 +11,7 @@ namespace {
 constexpr uint32_t PHOTO_TICK_MS = 200;
 constexpr uint32_t PHOTO_RETRY_MS = 30000;  // a picture that did not load
 constexpr uint32_t PHOTO_SKIP_MS = 3000;    // a slideshow moves on instead
+constexpr uint32_t PHOTO_EMPTY_MS = 5000;   // an empty gallery is looked at again
 constexpr uint32_t PHOTO_REST_MS = 300000;  // after PHOTO_FAILS in a row
 constexpr uint8_t PHOTO_FAILS = 4;
 
@@ -68,17 +69,25 @@ const lv_font_t* captionFont(const TileDef& d, int w) {
   return kFonts[i];
 }
 
+int fontH(lv_obj_t* label) { return lineH(lv_obj_get_style_text_font(label, LV_PART_MAIN)); }
+
+// The caption with the values under it.
+int textBlockH(const TileRt& r) {
+  return (r.def->label.length() ? fontH(r.name) : 0) +
+         (r.photoVals && !lv_obj_has_flag(r.photoVals, LV_OBJ_FLAG_HIDDEN) ? fontH(r.photoVals) : 0);
+}
+
 PhotoLook lookOf(const TileRt& r) {
   PhotoLook k;
   k.w = lv_obj_get_width(r.obj);
   k.h = lv_obj_get_height(r.obj);
   k.focusX = r.def->focusX;
   k.focusY = r.def->focusY;
-  if (r.def->label.length()) {
+  if (r.def->label.length() || r.photoVals) {
     const CaptionPos at = r.def->captionPos;
     k.shade = at == CAP_CENTER ? SHADE_ALL : at == CAP_TOP_LEFT || at == CAP_TOP ? SHADE_TOP : SHADE_BOTTOM;
     if (k.shade != SHADE_ALL)
-      k.shadeH = min((int)k.h, lineH(lv_obj_get_style_text_font(r.name, LV_PART_MAIN)) * 2 + 18);
+      k.shadeH = min((int)k.h, textBlockH(r) * 2 + 18);
   }
   return k;
 }
@@ -92,14 +101,23 @@ void showArt(TileRt& r, const PhotoState& p) {
   markPageStale(r.page);
 }
 
+// Why there is no picture; nothing while one loads.
+void showNote(TileRt& r, const PhotoState& p) {
+  const bool none = !p.art && (!p.want.length() || p.fails);
+  const bool changed = setText(r.photoNote, none ? tx(p.slides && !p.fails ? L_PHOTO_EMPTY : L_PHOTO_NONE) : "");
+  if (changed) markPageStale(r.page);
+}
+
 // Slideshow: the picture after p.name, or a random one not shown in this round.
 void pickNext(PhotoState& p, const TileDef& d, bool portrait) {
-  const WallFiles files = wallSourceFiles(portrait, d.photoSource);
+  const WallFiles files = wallSourceFiles(portrait, d.photoSource, false);
   p.next = false;
   p.portrait = portrait;
   p.source = d.photoSource;
   if (files.empty()) {
     p.name = "";
+    p.fails = 0;
+    p.retryMs = (millis() + PHOTO_EMPTY_MS) | 1;
     return;
   }
   size_t index = 0;
@@ -132,7 +150,7 @@ void takeLoaded(uint32_t now) {
   uint16_t* pixels = nullptr;
   if (!photoLoadTake(pixels)) return;
   PhotoState* p = findPhoto(s_loading.key);
-  if (!p || p->want != s_loading.path) {  // the tile is gone or shows another picture by now
+  if (!p || !s_loading.path.length() || p->want != s_loading.path) {  // the tile is gone or shows another picture by now
     heap_caps_free(pixels);
     return;
   }
@@ -171,22 +189,75 @@ void makePhotoContent(TileRt& r, lv_obj_t* t) {
   mediaGlyph(r.photoHint, "image", LV_SYMBOL_IMAGE, 32);
   lv_obj_set_style_text_opa(r.photoHint, LV_OPA_60, 0);
   lv_obj_center(r.photoHint);
+  r.photoNote = lv_label_create(t);
+  setFont(r.photoNote, &deck_font_14);
+  lv_label_set_text(r.photoNote, "");
+  lv_label_set_long_mode(r.photoNote, LV_LABEL_LONG_MODE_DOTS);
+  lv_obj_set_style_text_align(r.photoNote, LV_TEXT_ALIGN_CENTER, 0);
   r.name = lv_label_create(t);
   lv_label_set_long_mode(r.name, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_set_style_text_color(r.name, r.def->hasTextColor ? lv_color_hex(r.def->textColor) : lv_color_white(), 0);
+  const lv_color_t text = r.def->hasTextColor ? lv_color_hex(r.def->textColor) : lv_color_white();
+  lv_obj_set_style_text_color(r.name, text, 0);
+  if (!r.def->readings.empty()) {
+    r.photoVals = lv_label_create(t);
+    lv_label_set_long_mode(r.photoVals, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_style_text_color(r.photoVals, text, 0);
+    lv_label_set_text(r.photoVals, "");
+  }
   lv_label_set_text(r.name, r.def->label.c_str());
   showObj(r.name, r.def->label.length() > 0);
 }
 
 void fitPhoto(TileRt& r, int cw, int ch) {
   const lv_font_t* f = captionFont(*r.def, cw);
-  setFont(r.name, f);
-  lv_obj_set_size(r.name, cw, lineH(f));
-  static const lv_align_t kAlign[] = {LV_ALIGN_BOTTOM_LEFT, LV_ALIGN_BOTTOM_MID, LV_ALIGN_TOP_LEFT, LV_ALIGN_TOP_MID,
-                                      LV_ALIGN_CENTER};
   const CaptionPos at = r.def->captionPos;
-  lv_obj_set_style_text_align(r.name, at == CAP_BOTTOM_LEFT || at == CAP_TOP_LEFT ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(r.name, kAlign[at], 0, 0);
+  const lv_text_align_t side = at == CAP_BOTTOM_LEFT || at == CAP_TOP_LEFT ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER;
+  static const lv_font_t* const kSmaller[] = {&deck_font_28, &deck_font_20, &deck_font_14, &deck_font_12};
+  size_t i = 0;
+  while (kSmaller[i] != f) i++;
+  if (r.photoVals) setFont(r.photoVals, r.def->captionSize == 2 && f != &deck_font_14 ? &deck_font_20 : &deck_font_14);
+  setFont(r.name, f);
+  if (r.photoVals) showObj(r.photoVals, true);
+  // A low tile: smaller letters first, then no values.
+  while (textBlockH(r) > ch && i + 1 < LV_ARRAYLEN(kSmaller)) {
+    setFont(r.name, kSmaller[++i]);
+    if (r.photoVals && i >= 2) setFont(r.photoVals, &deck_font_12);
+  }
+  const bool named = r.def->label.length() > 0;
+  const bool vals = r.photoVals && (!named || textBlockH(r) <= ch);
+  const int block = (named ? fontH(r.name) : 0) + (vals ? fontH(r.photoVals) : 0);
+  const bool top = at == CAP_TOP_LEFT || at == CAP_TOP, mid = at == CAP_CENTER;
+  // Lower than one line: centred, so it runs into the tile's padding on both sides.
+  int y = mid || block > ch ? (ch - block) / 2 : top ? 0 : ch - block;
+  if (r.photoVals) showObj(r.photoVals, vals);
+  for (lv_obj_t* l : {r.name, r.photoVals}) {
+    if (!l || (l == r.name ? !named : !vals)) continue;
+    lv_obj_set_size(l, cw, fontH(l));
+    lv_obj_set_style_text_align(l, side, 0);
+    lv_obj_align(l, LV_ALIGN_TOP_LEFT, 0, y);
+    y += fontH(l);
+  }
+  // Without a picture: the glyph and the note in the room the caption leaves.
+  const int from = mid || !top ? 0 : block, room = mid ? (ch - block) / 2 : ch - block;
+  const int glyphH = 32, noteH = lineH(&deck_font_14);
+  const bool note = room >= glyphH + noteH && cw >= 80;
+  const int gy = from + (room - glyphH - (note ? noteH : 0)) / 2;
+  lv_obj_set_style_text_opa(r.photoHint, room >= glyphH ? LV_OPA_60 : LV_OPA_TRANSP, 0);
+  lv_obj_align(r.photoHint, LV_ALIGN_TOP_MID, 0, gy);
+  showObj(r.photoNote, note);
+  lv_obj_set_size(r.photoNote, cw, noteH);
+  lv_obj_align(r.photoNote, LV_ALIGN_TOP_LEFT, 0, gy + glyphH);
+}
+
+void photoReadings(TileRt& r) {
+  String text;
+  for (const String& id : r.def->readings) {
+    HaEntity e;
+    if (!haGetEntity(id, e) || !e.known || e.state == "unavailable" || e.state == "unknown") continue;
+    if (text.length()) text += " \xE2\x80\xA2 ";
+    text += prettyState(entityDomain(id), e);
+  }
+  if (setText(r.photoVals, text.c_str())) markPageStale(r.page);
 }
 
 void photoNext(TileRt& r) {
@@ -215,7 +286,7 @@ void photoTick() {
   last = now;
   takeLoaded(now);
   for (auto& p : s_photos) p->live = false;
-  const bool portrait = logicalW() < logicalH(), awake = cameraAwake(), low = photoMemoryLow();
+  const bool portrait = logicalW() < logicalH(), awake = getScreenState() == SCREEN_DECK && tilesShowing(), low = photoMemoryLow();
   TileRt* load = nullptr;
   PhotoState* due = nullptr;
   bool dueVisible = false;
@@ -247,10 +318,12 @@ void photoTick() {
       if (changed) {
         p->seen.clear();
         p->drop();
+        p->name = "";
+        p->retryMs = p->fails = 0;
       }
       // Not again while the last pick still waits to load.
       const bool timeUp = p->onMs >= d.photoEvery * 60000UL && p->artPath == p->want;
-      if (changed || !p->name.length() || (!waiting && (p->next || timeUp))) {
+      if (changed || (!waiting && (!p->name.length() || p->next || timeUp))) {
         pickNext(*p, d, portrait);
         p->onMs = 0;
       }
@@ -260,6 +333,7 @@ void photoTick() {
     if (p->art && p->artPath != p->want && (!d.photoSlides || !p->want.length())) p->drop();
     if (low && !visible) p->drop();
     showArt(r, *p);
+    showNote(r, *p);
     if (r.off || r.fitW <= 0 || !p->want.length()) continue;
     if (p->retryMs && (int32_t)(now - p->retryMs) < 0 && (d.photoSlides || p->want == p->failed)) continue;
     const PhotoLook look = lookOf(r);
@@ -299,8 +373,8 @@ void photoTick() {
 
 }  // namespace deckui
 
-void deckPhotoDeleted(const String& name) {
-  const String path = String(deck::photoDir()) + "/" + name;
+void deckPhotoDeleted(const String& path) {
+  if (deckui::s_loading.path == path) deckui::s_loading.path = "";  // its result matches no tile now
   for (auto& p : deckui::s_photos)
     if (p->artPath == path) p->drop();
 }

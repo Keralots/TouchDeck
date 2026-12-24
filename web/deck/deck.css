@@ -1151,7 +1151,8 @@
   background-size: cover;
   align-items: flex-end;
 }
-.dk-gt.photo b {
+.dk-gt.photo b,
+.dk-gt.photo .dk-gv span {
   color: #fff;
   text-shadow: 0 1px 3px #000;
 }
@@ -1169,6 +1170,9 @@
   border-radius: 8px;
   background: var(--card) center/cover;
   cursor: pointer;
+}
+.dk-ph.own {
+  cursor: default;
 }
 .dk-ph.on {
   outline: 2px solid var(--accent);
