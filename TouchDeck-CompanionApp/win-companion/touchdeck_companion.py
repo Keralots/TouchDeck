@@ -1757,12 +1757,12 @@ def _parse_rest_value(value_str, is_throughput):
     Parse a LibreHardwareMonitor REST value string (e.g. "45.0 C", "12.3 MB/s")
     into the int the ESP32 expects. Throughput is normalized to KB/s and scaled
     by 10 to preserve one decimal place (the ESP32 divides by 10 when showing).
-    Returns 0 if the string holds no number.
+    Returns None if the string holds no number.
     """
     try:
         match = re.search(r'[-+]?\d*[.,]?\d+', value_str)
         if not match:
-            return 0
+            return None
         # LHM formats through the .NET current culture, so a de/pl/fr machine
         # emits "12,3 MB/s". It never groups thousands (en-US gives "2044 RPM",
         # not "2,044"), so a comma here is always the decimal point -- without
@@ -1781,7 +1781,7 @@ def _parse_rest_value(value_str, is_throughput):
             value = value * 10
         return int(value)
     except Exception:
-        return 0
+        return None
 
 
 def build_rest_snapshot(host, port):
@@ -1805,7 +1805,7 @@ def build_rest_snapshot(host, port):
             for sensor in sensors:
                 sid = sensor.get("SensorId", "")
                 if sid:
-                    snapshot[sid] = str(sensor.get("Value", "0"))
+                    snapshot[sid] = str(sensor.get("Value", ""))
             lhm_health_monitor.record_success()
             return Snapshot(snapshot, is_rest=True)
     except Exception:
@@ -1938,8 +1938,7 @@ def get_metric_value(metric_config, snapshot=None):
             if sensor_id and sensor_id in snapshot:
                 is_throughput = metric_config.get("unit", "") == "KB/s"
                 return _parse_rest_value(snapshot[sensor_id], is_throughput)
-            # API responded but this sensor wasn't present
-            return 0
+            return None  # Sensor not present
 
         # WMI snapshot: {Identifier: float}
         identifier = metric_config.get("wmi_identifier", "")

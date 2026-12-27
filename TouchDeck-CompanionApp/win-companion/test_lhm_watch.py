@@ -168,6 +168,15 @@ class LostReadings(unittest.TestCase):
         sent, _values, _good = self.collect(100, None, {})
         self.assertEqual(list(sent), [1])
 
+    def test_a_sensor_missing_from_rest_is_dropped_too(self):
+        good = {}
+        for snap, value in (({"/gpu/0": "43,0 °C"}, 43), ({"/gpu/0": "0 °C"}, 0)):
+            sent, _values, good = self.collect(100, core.Snapshot(snap, is_rest=True), good)
+            self.assertEqual(sent[5], value)
+        for snap in ({}, {"/gpu/0": ""}, {"/gpu/0": "-"}):
+            sent, _values, good = self.collect(100 + core.LOST_AFTER_S, core.Snapshot(snap, is_rest=True), good)
+            self.assertEqual(list(sent), [1])
+
 
 if __name__ == "__main__":
     unittest.main()

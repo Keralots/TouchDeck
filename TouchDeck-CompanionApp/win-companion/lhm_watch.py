@@ -87,7 +87,7 @@ def run_task_for(path):
         while folders:
             folder = folders.pop()
             folders += [f for f in folder.GetFolders(0) if f.Path.lower() != "\\microsoft"]
-            for task in folder.GetTasks(0):
+            for task in folder.GetTasks(1):  # hidden ones too
                 definition = task.Definition
                 if not task.Enabled or not definition.Settings.AllowDemandStart:
                     continue
