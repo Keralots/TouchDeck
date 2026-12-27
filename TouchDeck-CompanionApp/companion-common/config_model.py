@@ -11,7 +11,7 @@ import uuid
 from constants import MAX_METRICS
 
 
-APP_VERSION = "1.8.0"  # shown to the user, the same as the firmware release
+APP_VERSION = "1.9.0"  # shown to the user, the same as the firmware release
 CONFIG_VERSION = "4.1"  # format of the saved configuration
 MAX_METRIC_ID = 32  # MAX_METRICS in the firmware: the deck rejects higher ids
 MAX_STREAM_LABEL = 15
