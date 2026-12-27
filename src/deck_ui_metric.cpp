@@ -481,7 +481,9 @@ bool applyPcToTile(TileRt& r) {
     if (!d.label.length()) {
       char off[64];
       snprintf(off, sizeof(off), tx(L_NAME_OFFLINE), pc ? pc->name : "");
-      changed |= setMetricName(r, pc ? off : tx(L_PC_OFFLINE));
+      if (!pc || !pc->data.online) changed |= setMetricName(r, pc ? off : tx(L_PC_OFFLINE));
+      // Only this reading is missing: the metric's name stays, the PC's stands in when it is not known.
+      else if (!r.nameText.length() || r.nameText == off || r.nameText == tx(L_PC_OFFLINE)) changed |= setMetricName(r, pc->name);
     }
     return setOpa(r.obj, LV_OPA_50) || changed;
   }
