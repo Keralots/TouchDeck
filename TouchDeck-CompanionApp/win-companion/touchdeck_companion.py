@@ -57,6 +57,9 @@ if os.path.isdir(_COMMON_DIR) and _COMMON_DIR not in sys.path:
     sys.path.insert(0, _COMMON_DIR)
 
 
+import lhm_watch
+
+
 def get_data_dir():
     """
     Per-user writable directory for the config file and log.
@@ -2017,16 +2020,23 @@ def build_snapshot(config, force=False):
                                if m.get("source") == "wmi" and m.get("wmi_identifier")])
 
 
+LOST_AFTER_S = 30  # a value older than this is no longer sent
+_last_lhm_reading = -1e9
+
+
 def collect_metrics(config, snapshot, last_good_values=None, status_code=STATUS_OK):
-    """Collect values and assemble the UDP payload. PURE (no socket).
+    """Collect values and assemble the UDP payload (no socket).
 
     Shared by the UDP sender and local live-value status. Carries the single
-    status, timestamp, and last-good policy.
+    status, timestamp, and last-good policy: a short gap repeats the last value,
+    after LOST_AFTER_S the metric is left out and its tile shows "--".
 
     Returns: (payload, values_by_id, has_fresh_data, last_good_values, stale_count)
     """
+    global _last_lhm_reading
     if last_good_values is None:
         last_good_values = {}
+    now = time.monotonic()
 
     has_fresh_data = False
     stale_count = 0
@@ -2043,12 +2053,18 @@ def collect_metrics(config, snapshot, last_good_values=None, status_code=STATUS_
         metric_id = metric_config["id"]
 
         if value is not None:
-            last_good_values[metric_id] = value  # fresh data -> update cache
+            last_good_values[metric_id] = (value, now)  # fresh data -> update cache
             has_fresh_data = True
+            if metric_config.get("source") == "wmi":
+                _last_lhm_reading = now
         else:
-            value = last_good_values.get(metric_id, 0)  # stale -> use cached
+            value, read_at = last_good_values.get(metric_id, (None, now))
+            if now - read_at >= LOST_AFTER_S:
+                value = None
             stale_count += 1
         values_by_id[metric_id] = value
+        if value is None:
+            continue
 
         # Use custom label if set, otherwise the generated name
         display_name = metric_config.get("custom_label", "")
@@ -2298,6 +2314,24 @@ def detect_source(state):
                 pythoncom.CoUninitialize()
             except Exception:
                 pass
+
+
+# ---------------------------------------------------------------------------
+# LHM crash watch, hooked into the shared app window and tray
+# ---------------------------------------------------------------------------
+LHM_WATCH = lhm_watch.LhmWatch()
+
+
+def start_sensor_watch(state, stop, notify, on_change):
+    LHM_WATCH.notify, LHM_WATCH.on_change = notify, on_change
+    has_readings = lambda: time.monotonic() - _last_lhm_reading < LOST_AFTER_S
+    threading.Thread(target=LHM_WATCH.run, args=(state, stop, has_readings), daemon=True,
+                     name="lhm-watch").start()
+
+
+def tray_items():
+    return [pystray.MenuItem("Start LibreHardwareMonitor", lambda icon, item: LHM_WATCH.start_now(),
+                             visible=lambda item: LHM_WATCH.can_start())]
 
 
 REST_REPROBE_S = 10
