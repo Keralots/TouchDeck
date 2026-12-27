@@ -3,6 +3,7 @@
   const $ = (id) => document.getElementById(id),
     qa = (s, r = document) => Array.from(r.querySelectorAll(s));
   let config = null,
+    pageVersion = "", // the firmware this page came from
     dirty = false,
     saving = false /* a save in flight: the page stays until it ends */,
     previewBusy = false,
@@ -761,6 +762,7 @@
 
   function fillConfig(c) {
     config = c;
+    pageVersion = pageVersion || c.version;
     populating = true;
     $("topVersion").textContent = "v" + c.version;
     $("aboutVersion").textContent = "v" + c.version;
@@ -1216,7 +1218,7 @@
         });
       }
       // Another firmware runs now, also when the deck went back by itself.
-      if (config.version && s.version !== config.version && !dirty) return location.reload();
+      if (pageVersion && s.version !== pageVersion && !dirty) return location.reload();
       $("srLed").classList.remove("offline");
       $("srTitle").textContent = s.ap_mode ? "setup access point" : "device online";
       // Setup access point: the WiFi form first, once per visit.

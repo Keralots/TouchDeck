@@ -2281,11 +2281,13 @@ static const char* screenName(ScreenState s) {
   }
 }
 
+static const char* const FW_PENDING = "This version is new on the deck. Try again when it has run for a minute.";
+
 // POST /api/coprocessor/update - flash the WiFi co-processor with the
 // firmware this build expects; progress in /api/status, restarts when done.
 static void handleCoprocUpdate() {
-  const char* why = nullptr;
-  if (!coprocUpdateStart(&why)) {
+  const char* why = FW_PENDING;
+  if (fwPending() || !coprocUpdateStart(&why)) {
     sendJsonMessage(409, false, why);
     return;
   }
@@ -3908,7 +3910,6 @@ static void otaFail(const String& message) {
 
 static bool otaSucceeded = false;  // this request carried a complete image
 
-static const char* const FW_PENDING = "This version is new on the deck. Try again when it has run for a minute.";
 static bool otaActivated = false;  // the next start is another firmware: no more requests
 
 static void otaStart() {
@@ -3928,6 +3929,7 @@ static void handleOtaUpload() {
   HTTPUpload& upload = server.upload();
 
   if (upload.status == UPLOAD_FILE_START) {
+    if (otaActivated) return;  // a second file in the same form
     otaFirstChunk = true;
     if (fwPending()) {
       otaError = FW_PENDING;
@@ -3951,9 +3953,9 @@ static void handleOtaUpload() {
     }
 
   } else if (upload.status == UPLOAD_FILE_WRITE) {
-    if (!otaInProgress) return;
-    // loop() cannot feed the task watchdog during the upload; feed it per chunk.
+    // loop() cannot feed the task watchdog during the upload, a refused one included.
     esp_task_wdt_reset();
+    if (!otaInProgress) return;
     if (otaFirstChunk && upload.currentSize > 0) {
       otaFirstChunk = false;
       if (upload.buf[0] != 0xE9) {
@@ -3976,6 +3978,9 @@ static void handleOtaUpload() {
       Serial.printf("OTA: success, %u bytes\n", upload.totalSize);
       otaInProgress = false;
       otaSucceeded = true;
+      // Here, not in handleOtaFinish(): that one is skipped when the client drops now.
+      otaActivated = true;
+      scheduleRestart(1500);
       deck::sysOtaResult(true, "");
       deckRefreshNow();
     } else {
@@ -3983,6 +3988,7 @@ static void handleOtaUpload() {
     }
 
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    if (!otaInProgress) return;
     Update.abort();
     otaFail("Upload aborted");
   }
@@ -4001,8 +4007,6 @@ static void handleOtaFinish() {
   }
   server.send(200, "application/json",
     "{\"status\":\"ok\",\"message\":\"Update successful. Restarting...\"}");
-  otaActivated = true;
-  scheduleRestart(1500);
 }
 
 // ---------------------------------------------------------------------------
