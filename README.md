@@ -23,7 +23,7 @@ Good to have at hand, only for what you use:
 
 Something not working? [Setup problems](GUIDE.md#setup-problems). Everything the deck can do: [GUIDE.md](GUIDE.md).
 
-**Updating a deck** that already runs TouchDeck keeps its settings: upload `TouchDeck-<version>-ota.bin` (Waveshare 7B: `TouchDeck-<version>-p4-7b-ota.bin`) from [Releases](https://github.com/Keralots/TouchDeck/releases) under **Maintenance > Firmware update**. Other ways: [flashing without the web flasher](GUIDE.md#flashing-without-the-web-flasher), [building from source](GUIDE.md#building-from-source).
+**Updating a deck** that already runs TouchDeck keeps its settings. From 1.9.0 on, use **Maintenance > Firmware update > Check for updates**. Older versions: upload `TouchDeck-<version>-ota.bin` (Waveshare 7B: `TouchDeck-<version>-p4-7b-ota.bin`) from [Releases](https://github.com/Keralots/TouchDeck/releases) under **Maintenance > Firmware update**. Other ways: [flashing without the web flasher](GUIDE.md#flashing-without-the-web-flasher), [building from source](GUIDE.md#building-from-source).
 
 ## Hardware
 

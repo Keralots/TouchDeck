@@ -6,8 +6,13 @@
 #ifndef BOARDS_WS_P4_7B_H
 #define BOARDS_WS_P4_7B_H
 
+#include <sdkconfig.h>
+
 #define BOARD_VARIANT "ws_p4_7b"
 #define BOARD_NAME "Waveshare_ESP32-P4-WIFI6-Touch-LCD-7B"
+#if CONFIG_ESP32P4_REV_MIN_FULL >= 300  // the releases do not start on older silicon
+#define BOARD_RELEASE_SUFFIX "-p4-7b"
+#endif
 #define BOARD_HAS_ENCODER 1
 #define BOARD_CLOCK_SMOOTH_TAIL 1  // Orbit clock tail as a gradient; the S3 steps it (cheaper)
 

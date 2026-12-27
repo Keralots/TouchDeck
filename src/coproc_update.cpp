@@ -2,6 +2,7 @@
 // the server certificate checked and off the loop task.
 #include "coproc_update.h"
 #include "board.h"
+#include "fw_update.h"
 #if defined(BOARD_WIFI_ESP_HOSTED)
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
@@ -104,6 +105,7 @@ void updateTask(void*) {
     // The host must handshake with the new firmware from scratch.
     Serial.println("Co-processor updated, restarting");
     vTaskDelay(pdMS_TO_TICKS(1500));
+    fwConfirm();
     ESP.restart();
   }
   vTaskDelete(nullptr);
