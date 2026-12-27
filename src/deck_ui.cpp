@@ -2137,6 +2137,8 @@ bool deckBenchRender(int n, uint32_t& avgUs, uint32_t& maxUs) {
   return true;
 }
 
+void deckCameraMakeRoom() { cameraMakeRoom(); }
+
 bool deckApplyConfig(const String& text, String& err) {
   if (!s_disp) {
     err = "display not running";

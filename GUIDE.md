@@ -642,6 +642,15 @@ Choose Style default for the motion that goes with each look, or pick Slide, Wob
 
 Style, size, background opacity, hold time, animation, speed and accent colour apply to both encoders. Set the edge and position per encoder to line up with the knobs. **Preview** shows unsaved popup settings on the deck.
 
+## Firmware versions
+
+**Maintenance > Firmware update > Check for updates** lists the versions on GitHub for your board, with betas and older ones marked. Your browser reads the list; the deck downloads the file itself, compares its checksum with the one GitHub gives and restarts. The deck shows the progress and does nothing else meanwhile. Settings stay.
+
+- **Go back** starts the version that was on the deck before the last update. It takes a few seconds and needs no download.
+- A new version is kept after it has run for a minute. If it crashes before that, the deck goes back to the previous version by itself. Losing power in that minute does the same, and no other version can be installed until it is over.
+- **Pages and tiles:** an older version may not accept a layout made with a newer one and then shows the built-in pages. The deck keeps a copy of the layout before each change of version; **Restore** on the same card puts it back.
+- Versions before 1.9.0 have none of this. The way back from them is a firmware file from [Releases](https://github.com/Keralots/TouchDeck/releases).
+
 ## Flashing without the web flasher
 
 [Releases](https://github.com/Keralots/TouchDeck/releases) ship two firmware files: `TouchDeck-<version>-full.bin` (full image, for a first flash over USB) and `TouchDeck-<version>-ota.bin` (app only, for **Maintenance > Firmware update** in the portal of a device that already runs TouchDeck).

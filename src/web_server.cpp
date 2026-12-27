@@ -42,6 +42,7 @@
 #include "psram_json.h"
 #include "crash_log.h"
 #include "coproc_update.h"
+#include "fw_update.h"
 #include <LittleFS.h>
 #include "web_pool.h"
 #include <ArduinoJson.h>
@@ -3883,14 +3884,17 @@ static ScreenState otaPrevScreen = SCREEN_DECK;
 static uint32_t otaLastDrawMs = 0;
 static uint32_t otaFailedAt = 0;
 
+static void otaDraw(uint32_t done, uint32_t total) {
+  otaLastDrawMs = millis();
+  deck::sysOtaProgress(done, total);
+  deckRefreshNow();
+}
+
 static void otaShowProgress(uint32_t done, bool force) {
-  const uint32_t now = millis();
-  if (!force && now - otaLastDrawMs < 150) return;
-  otaLastDrawMs = now;
+  if (!force && millis() - otaLastDrawMs < 150) return;
   // The request body is the firmware plus a few hundred bytes of multipart.
   const size_t total = server.clientContentLength();
-  deck::sysOtaProgress(done, total > done ? (uint32_t)total : 0);
-  deckRefreshNow();
+  otaDraw(done, total > done ? (uint32_t)total : 0);
 }
 
 static void otaFail(const String& message) {
@@ -3904,20 +3908,32 @@ static void otaFail(const String& message) {
 
 static bool otaSucceeded = false;  // this request carried a complete image
 
+static const char* const FW_PENDING = "This version is new on the deck. Try again when it has run for a minute.";
+static bool otaActivated = false;  // the next start is another firmware: no more requests
+
+static void otaStart() {
+  otaError = "";
+  otaInProgress = true;
+  otaFailedAt = 0;
+  fwKeepLayout();
+  if (getScreenState() != SCREEN_OTA_UPDATE) otaPrevScreen = getScreenState();
+  setScreenState(SCREEN_OTA_UPDATE);
+  deck::sysScreenRelayout();  // a retry right after a failure starts clean
+  displayTick();
+  otaShowProgress(0, true);
+}
+
 static void handleOtaUpload() {
   if (!multipartRequest()) return;
   HTTPUpload& upload = server.upload();
 
   if (upload.status == UPLOAD_FILE_START) {
-    otaError = "";
-    otaInProgress = true;
     otaFirstChunk = true;
-    otaFailedAt = 0;
-    if (getScreenState() != SCREEN_OTA_UPDATE) otaPrevScreen = getScreenState();
-    setScreenState(SCREEN_OTA_UPDATE);
-    deck::sysScreenRelayout();  // a retry right after a failure starts clean
-    displayTick();
-    otaShowProgress(0, true);
+    if (fwPending()) {
+      otaError = FW_PENDING;
+      return;
+    }
+    otaStart();
     Serial.printf("OTA: start, file=%s\n", upload.filename.c_str());
 
     const esp_partition_t* partition = esp_ota_get_next_update_partition(NULL);
@@ -3985,7 +4001,94 @@ static void handleOtaFinish() {
   }
   server.send(200, "application/json",
     "{\"status\":\"ok\",\"message\":\"Update successful. Restarting...\"}");
+  otaActivated = true;
   scheduleRestart(1500);
+}
+
+// ---------------------------------------------------------------------------
+//  Firmware versions (fw_update.h)
+// ---------------------------------------------------------------------------
+static String installVersion, installSha;  // set: install at the next loop pass
+
+// GET /api/update - what the portal's Firmware update card needs.
+static void handleUpdateGet() {
+  JsonDocument doc;
+  if (fwReleaseSuffix()) doc["suffix"] = fwReleaseSuffix();
+  doc["error"] = otaError;
+  fwStatusJson(doc.as<JsonObject>());
+  sendJson(doc);
+}
+
+// POST /api/update/install (version, sha256) - the page looked both up on GitHub.
+static void handleUpdateInstall() {
+  const String version = server.arg("version"), sha = server.arg("sha256");
+  bool ok = fwReleaseSuffix() && version.length() && version.length() <= 24 && sha.length() == 64;
+  for (char c : version) ok = ok && (isalnum((unsigned char)c) || c == '.' || c == '-');
+  if (!ok) {
+    sendJsonMessage(400, false, "Unknown version");
+    return;
+  }
+  if (fwPending()) {
+    sendJsonMessage(409, false, FW_PENDING);
+    return;
+  }
+  if (deck::dailyRunning()) {
+    sendJsonMessage(409, false, "Pictures are being downloaded, try again in a minute");
+    return;
+  }
+  installVersion = version;
+  installSha = sha;
+  sendJsonMessage(200, true, "Downloading. The deck shows the progress and restarts when it is done.");
+}
+
+// Blocks the loop like an upload does. Other connections free their RAM for TLS.
+static void installRelease() {
+  const String version = installVersion;
+  installVersion = "";
+  otaStart();
+  auto pause = [](bool on) {
+    deck::printersHold(on);
+    deck::haPause(on);
+    mqttPause(on);
+    pcMetricsPause(on);
+  };
+  pause(true);
+  esp_task_wdt_delete(NULL);  // connecting can take longer than its timeout
+  for (int i = 0; i < 100 && deck::printersBusy(); i++) delay(100);
+  String err;
+  const bool ok = fwInstallRelease(version, installSha, [](uint32_t done, uint32_t total) {
+    if (done == total || millis() - otaLastDrawMs >= 150) otaDraw(done, total);
+  }, err);
+  esp_task_wdt_add(NULL);
+  if (!ok) {
+    pause(false);
+    otaFail(err);
+    return;
+  }
+  otaInProgress = false;
+  otaActivated = true;
+  deck::sysOtaResult(true, "");
+  deckRefreshNow();
+  scheduleRestart(1500);
+}
+
+// POST /api/update/previous - restart into the firmware in the other app slot.
+static void handleUpdatePrevious() {
+  String err = FW_PENDING;
+  if (fwPending() || !fwBootPrevious(err)) {
+    sendJsonMessage(409, false, err.c_str());
+    return;
+  }
+  sendJsonMessage(200, true, "Restarting into the previous version");
+  otaActivated = true;
+  scheduleRestart(1000);
+}
+
+// GET /api/update/layout?slot=app0 - a stored layout copy; the page posts it to /api/deck.
+static void handleUpdateLayout() {
+  const String text = fwLayoutCopy(server.arg("slot"));
+  if (text.length()) server.send(200, "application/json", text);
+  else sendJsonMessage(404, false, "No layout copy");
 }
 
 // ---------------------------------------------------------------------------
@@ -4128,6 +4231,10 @@ void initWebServer() {
   server.on("/api/ha/forget", HTTP_POST, handleHaForget);
   server.on("/api/ha/home", HTTP_GET, handleHaHome);
   server.on("/api/ha/entities", HTTP_GET, handleHaEntities);
+  server.on("/api/update", HTTP_GET, handleUpdateGet);
+  server.on("/api/update/install", HTTP_POST, handleUpdateInstall);
+  server.on("/api/update/previous", HTTP_POST, handleUpdatePrevious);
+  server.on("/api/update/layout", HTTP_GET, handleUpdateLayout);
   server.on("/ota/upload", HTTP_POST, handleOtaFinish, portalAuthUpload(handleOtaUpload));
 
   portalAuthBegin(server);
@@ -4141,7 +4248,7 @@ void initWebServer() {
 
 void handleWebServer() {
   portalAuthTick();
-  server.handleClient();
+  if (!otaActivated) server.handleClient();
   // Parsing can fail after a file ends without calling the finish handler.
   if (wallParts) {
     wallUploadCleanup();
@@ -4152,6 +4259,7 @@ void handleWebServer() {
   if (photoParts) photoUploadCleanup();
   if (brandParts) brandUploadCleanup();
   if (tweenParts) tweenUploadCleanup();
+  if (installVersion.length()) installRelease();
   // A failed update shows its error for a moment, then the previous screen.
   if (otaFailedAt && millis() - otaFailedAt > 4000) {
     otaFailedAt = 0;
@@ -4164,6 +4272,7 @@ void handleWebServer() {
       WiFi.disconnect(true, true);
       delay(50);
     }
+    fwConfirm();
     ESP.restart();
   }
 }

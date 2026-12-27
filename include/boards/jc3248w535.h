@@ -5,6 +5,7 @@
 
 #define BOARD_VARIANT "jc3248w535"
 #define BOARD_NAME "Guition_JC3248W535"
+#define BOARD_RELEASE_SUFFIX ""  // TouchDeck-v<version>-ota.bin
 
 // --- Display: AXS15231B over QSPI (deck_panel_qspi.cpp) ---
 #define BOARD_DISPLAY_AXS15231B_QSPI 1

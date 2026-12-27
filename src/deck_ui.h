@@ -132,6 +132,8 @@ void deckLiveJson(JsonObject o);
 void deckLiveSet(int fx, int everyMs, int meteorMin, int meteorMax);
 // A clock style picked on the deck goes to the stored deck.json now.
 void deckClockStyleFlush();
+// Closes a live camera card: on the S3 it leaves too little to parse a layout.
+void deckCameraMakeRoom();
 // Bench hooks (/api/deck/tap, /api/deck/confirm): tap or hold a tile, answer
 // its confirm card.
 void deckPhotoDeleted(const String& path);  // photo tiles: this picture file is gone
