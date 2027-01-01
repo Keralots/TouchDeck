@@ -15,6 +15,7 @@ namespace {
 
 constexpr size_t CHUNK = 256 * 1024;
 constexpr int MAX_CHUNKS = 32;  // 8 MB
+constexpr size_t LOAD_FLOOR = 512 * 1024;  // PSRAM left for the software decode
 constexpr int TIMEOUT_MS = 2000;
 constexpr int STRIP_ROWS = 16;
 
@@ -32,10 +33,15 @@ bool isProgressive(const uint8_t* p, size_t n) {
 }
 
 // The whole file in PSRAM, in chunks: a 4K Spotlight is over 2 MB and free
-// PSRAM rarely has that in one piece next to the other buffers.
+// PSRAM rarely has that in one piece next to the other buffers. With less room
+// the end stays in the stream, which the software decoder reads forward only.
 struct JpegFile {
   uint8_t* chunk[MAX_CHUNKS] = {};
-  size_t len = 0;
+  size_t len = 0;  // bytes in chunks
+  bool rest = false;
+  JpegReadFn read = nullptr;  // the stream behind the chunks, at byte `pos`
+  void* ctx = nullptr;
+  size_t pos = 0;
   ~JpegFile() { clear(); }
   void clear() {
     for (auto& c : chunk) {
@@ -44,16 +50,20 @@ struct JpegFile {
     }
     len = 0;
   }
-  // False when it does not fit.
-  bool load(JpegReadFn read, void* ctx) {
+  // False when not even the first chunk fits.
+  bool load(JpegReadFn readFn, void* readCtx) {
+    read = readFn;
+    ctx = readCtx;
     for (auto& c : chunk) {
+      if (len && heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < LOAD_FLOOR + CHUNK) break;
       c = (uint8_t*)heap_caps_malloc(CHUNK, MALLOC_CAP_SPIRAM);
-      if (!c) return false;
+      if (!c) break;
       const size_t got = read(ctx, c, CHUNK);
-      len += got;
+      pos = len += got;
       if (got < CHUNK) return true;  // short read = end of stream
     }
-    return false;
+    rest = true;
+    return len;
   }
   size_t copy(size_t at, uint8_t* out, size_t n) const {
     n = at < len ? std::min(n, len - at) : 0;
@@ -64,11 +74,22 @@ struct JpegFile {
     }
     return n;
   }
+  // As copy(), going on in the stream. Nothing for a byte already passed there.
+  size_t next(size_t at, uint8_t* out, size_t n) {
+    size_t done = copy(at, out, n);
+    if (!rest || done == n || at + done < pos) return done;
+    if (at + done > pos) pos += read(ctx, nullptr, at + done - pos);
+    if (at + done > pos) return done;
+    const size_t got = read(ctx, out + done, n - done);
+    pos += got;
+    return done + got;
+  }
 };
 
 int32_t swRead(JPEGFILE* f, uint8_t* buf, int32_t n) {
-  const size_t got = n > 0 ? ((const JpegFile*)f->fHandle)->copy(f->iPos, buf, n) : 0;
+  const size_t got = n > 0 ? ((JpegFile*)f->fHandle)->next(f->iPos, buf, n) : 0;
   f->iPos += got;
+  if ((int32_t)got < n) f->iSize = f->iPos;  // the end, unknown before when it was in the stream
   return got;
 }
 
@@ -124,7 +145,7 @@ JpegResult swDecode(JpegFile& file, int fullW, int fullH, int minW, int minH, co
   s->w = fullW / div;
   s->h = fullH / div;
   JpegResult r = JPEG_BAD;
-  if (s->dec.open(&file, (int)file.len, nullptr, swRead, swSeek, swDraw)) {
+  if (s->dec.open(&file, file.rest ? INT32_MAX : (int)file.len, nullptr, swRead, swSeek, swDraw)) {
     // RGB565 bands smooth gradients before the resample. A grayscale JPEG gives
     // 16-bit pixels whatever the type in JPEGDEC 1.8.5, so it gets 8-bit gray.
     s->gray = s->dec.getBpp() == 8;
@@ -152,6 +173,7 @@ JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const 
   jpeg_decode_picture_info_t info = {};
   if (jpeg_decoder_get_info(head, headLen, &info) != ESP_OK) return JPEG_BAD;
   if ((int)info.width < minW || (int)info.height < minH) return JPEG_TOO_SMALL;
+  if (file.rest) return swDecode(file, info.width, info.height, minW, minH, sink, true);
   // The engine writes whole MCUs: room for 16-aligned rows and columns.
   const uint32_t aw = (info.width + 15) & ~15u, ah = (info.height + 15) & ~15u;
   jpeg_decode_memory_alloc_cfg_t inCfg = {JPEG_DEC_ALLOC_INPUT_BUFFER};

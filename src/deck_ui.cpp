@@ -1,5 +1,6 @@
 // Guition JC3248W535 deck UI. See deck_ui.h for the threading contract.
 #include "deck_ui_int.h"
+#include "deck_daily.h"
 #include <src/misc/lv_anim_private.h>  // lv_anim_enable_vsync_mode
 #include <src/core/lv_refr_private.h>     // snapBand
 #include <src/display/lv_display_private.h>
@@ -847,6 +848,9 @@ struct NearPages {
   bool has(int i) const { return i >= 0 && (i == p[0] || i == p[1] || i == p[2] || i == p[3]); }
 };
 
+bool freeFarImage(bool nearToo, int keep);
+constexpr uint32_t DAILY_ROOM_MS = 5000;  // since the last touch
+
 // A pass already this long leaves image work to a later one, for at most
 // PASS_DEFER_MS: on busy pages most passes are long.
 constexpr uint32_t PASS_BUSY_US = 40000, PASS_DEFER_MS = 300;
@@ -868,6 +872,12 @@ void refreshOneSnapshot() {
   if (touchIsDown() || compMode() != COMP_NONE) return;
   if (s_wallRoom && wallJobRunning()) return;  // its buffers are being allocated
   s_wallRoom = false;
+  // Daily pictures take 2 MB and more each while they are made: with nobody at
+  // the screen they get the room of the swipe images, one a pass.
+  if (BOARD_WALL_ROOM_FROM_PAGES && dailyRunning() && millis() - touchLastActivity() >= DAILY_ROOM_MS) {
+    freeFarImage(true, -1);
+    return;
+  }
   const uint32_t now = millis();
   if (!s_qp.open && passBusy(now)) return;
   if (bandRun(now)) return;
