@@ -56,7 +56,7 @@
 //   "printer": "h2c" instead, read as both. A printer tile:
 // { "type": "printer", "printer": "h2c", "show": "hero" | "nozzle" | "bed" |
 //   "chamber" | "filament" | "layer" | "light" | "ams" | "slots" | "summary" |
-//   "fan" | "ams_climate", "nozzle": "left" | "right" | "auto", "unit": 1
+//   "fan" | "ams_climate" | "ring", "nozzle": "left" | "right" | "auto", "unit": 1
 //   (the 1-based AMS position; 0 = auto on ams_climate), "fan": "part" |
 //   "aux" | "chamber" | "heatbreak" | "exhaust" | "aux_right",
 //   "view": "humidity" | "temp" | "drying", "drying": false }.
@@ -122,6 +122,15 @@
 // on a second line; a sensor tile shows it as both) or "none"; "modes": ["heat",
 // "off"] limits and orders the HVAC mode chips on the card (absent = all).
 //
+// "type": "photo": one picture, or a slideshow when "source" is set.
+// { "type": "photo", "photo": "0000001a.jpg" (uploaded in the portal),
+//   "focus": [50, 30] (the part a crop keeps, %), "label": "Office" (the caption, none without it),
+//   "caption": "bottom-left" | "bottom" | "top-left" | "top" | "center",
+//   "captionSize": "small" | "medium" | "large",
+//   "values": ["sensor.office_temperature"] (1..2 entities, their state in a line under the caption) }
+// { "type": "photo", "source": "own" | "daily" | "both" | "builtin" (the wallpaper galleries),
+//   "every": 5 (minutes, 1..1440), "order": "name" | "shuffle" }: a tap shows the next picture unless "tap" is set.
+//
 // "type": "slider": the tile is a level control (light brightness, cover
 // position, fan speed, media volume, input_number / number); drag sideways to
 // set it, tap toggles (numbers: opens the card).
@@ -152,9 +161,38 @@
 // tile's edge glows every few seconds once the entity has been in that state for
 // "min" minutes ("!open" = in any other state). No sound, a dark screen stays dark.
 //
+// "progress": { "entity": "sensor.dishwasher_progress", "min": 0, "max": 100 }
+// (optional, tiles with an entity; {} = the tile's own entity, 0..100): a ring round
+// the tile's edge shows how far the value is. No ring at "min" or without a value.
+// "ringColor" colours it (also on a printer's "ring" tile), else the tile's colour.
+//
 // "motion": "continuous" | "once" | "off" (optional, on a tile with "anim" or for the
 // whole deck beside "theme"): how much an animated icon moves. once = no loops, off =
 // no movement. A tile without it follows the deck, a deck without it the board.
+//
+// "largeIcon": 32..56 (optional, beside "theme"): the size of "iconStyle": "large" icons
+// in px, even, else 48. One size per deck: each takes a font slot. Tiles without a name
+// fill themselves with their icon as before.
+// "nameSize": "small" (14 px) | "medium" (17) | "large" (20 where it fits), beside it: the names on those
+// tiles, else each takes the largest font it fits.
+//
+// "iconState": "on" (optional, on a tile with "anim"): the icon shows its active state
+// all the time, except while the entity is unavailable. For an entity whose state says
+// nothing about it, such as the time a dishwasher ends.
+// "iconState": { "entity": "<entity_id>", "state": "Run" }: active while that entity is
+// in the state ("!Run" = not in it), whatever the tile's own entity says. At rest while
+// it is unavailable or unknown. Without an entity or a state it counts as not set.
+//
+// A metric tile takes "icon" or "anim" (small, before the name), "iconStyle": "large" (not
+// rows: a big one left of the name, the number and a chart or bar), "iconColor", "warn" / "crit" in the
+// metric's unit as sent (crit below warn = low is bad; without them the display's warning
+// share counts, a battery warns when low) and "iconState": { "above": 60 } or { "below": 20 }.
+// Without an icon state the icon plays larger changes, is active while the tile warns, and
+// for a speed in RPM while it turns. On rows it follows the first one.
+//
+// "stateText": "hide" (optional; toggle, slider, cover, and action with an entity): no "On" or
+// "62%" on the tile, the name takes the room; a tile about as wide as tall centres icon
+// and name. "Unavailable" and a "sub" still show.
 //
 // An HTTP request as a tap or hold action (plain http on the LAN only):
 // { "action": "http", "method": "POST", "url": "http://host/path",
@@ -191,8 +229,9 @@ constexpr int MAX_PAGE_TILES = BOARD_MAX_PAGE_TILES;
 constexpr int GRID_MAX = BOARD_GRID_MAX;
 
 enum ClockStyle : uint8_t { CLOCK_CLASSIC = 0, CLOCK_ROLL, CLOCK_ORBIT, CLOCK_BLOCKS, CLOCK_BREAKOUT, CLOCK_ROCKS };
-enum TileType : uint8_t { TILE_ACTION = 0, TILE_TOGGLE, TILE_SENSOR, TILE_METRIC, TILE_SLIDER, TILE_CLOCK, TILE_PRINTER, TILE_MEDIA, TILE_VIZ, TILE_COVER, TILE_WEATHER, TILE_AGENT };
-enum PrinterShow : uint8_t { PS_HERO = 0, PS_NOZZLE, PS_BED, PS_CHAMBER, PS_FILAMENT, PS_LAYER, PS_LIGHT, PS_AMS, PS_SLOTS, PS_SUMMARY, PS_FAN, PS_AMS_CLIMATE };
+enum TileType : uint8_t { TILE_ACTION = 0, TILE_TOGGLE, TILE_SENSOR, TILE_METRIC, TILE_SLIDER, TILE_CLOCK, TILE_PRINTER, TILE_MEDIA, TILE_VIZ, TILE_COVER, TILE_WEATHER, TILE_AGENT, TILE_PHOTO };
+enum CaptionPos : uint8_t { CAP_BOTTOM_LEFT = 0, CAP_BOTTOM, CAP_TOP_LEFT, CAP_TOP, CAP_CENTER };
+enum PrinterShow : uint8_t { PS_HERO = 0, PS_NOZZLE, PS_BED, PS_CHAMBER, PS_FILAMENT, PS_LAYER, PS_LIGHT, PS_AMS, PS_SLOTS, PS_SUMMARY, PS_FAN, PS_AMS_CLIMATE, PS_RING };
 enum AmsView : uint8_t { AMS_VIEW_HUMIDITY = 0, AMS_VIEW_TEMP, AMS_VIEW_DRYING };
 constexpr int MAX_PRINTERS = 2;
 enum IconMotion : uint8_t { MOTION_DEFAULT = 0, MOTION_CONTINUOUS, MOTION_ONCE, MOTION_OFF };
@@ -280,7 +319,15 @@ struct SensorRowDef {
   String value;  // optional text template like "detail"; the bar keeps path
 };
 
+struct ProgressDef {
+  bool on = false;
+  String entity;  // "" = the tile's own
+  bool hasRange = false;
+  float min = 0, max = 100;
+};
+
 constexpr int MAX_LIGHT_PRESETS = 4;
+constexpr size_t MAX_PHOTO_READINGS = 2;
 struct LightPreset {
   uint32_t rgb = 0;     // 0xRRGGBB, used when kelvin is 0
   uint16_t kelvin = 0;  // a white shade
@@ -301,6 +348,12 @@ struct TileDef {
   String onIcon;            // toggle: the icon while on, "" = icon
   String anim;              // "anim": Tweenicons icon id, animated in place of the MDI icon
   IconMotion motion = MOTION_DEFAULT;  // "motion": of the animated icon
+  bool iconAlwaysOn = false;  // "iconState": "on"
+  WhenDef iconWhen;           // "iconState": { entity, state }, else WHEN_ALWAYS
+  int8_t iconCmp = 0;         // metric "iconState": 1 = "above", -1 = "below" iconAt
+  float iconAt = 0;
+  bool iconFixed() const { return iconAlwaysOn || iconCmp || iconWhen.kind == WHEN_ENTITY; }
+  bool hideState = false;   // "stateText": "hide"
   bool lightIcon = false;   // "lightIcon": a light's icon takes its colour and brightness
   HttpSensorDef http;
   String unit;  // HTTP sensor: unit for JSON numbers only
@@ -355,6 +408,15 @@ struct TileDef {
   uint8_t wxExtras = WX_FEELS | WX_HUMIDITY | WX_WIND;  // TILE_WEATHER: WX_* shown where there is room
   bool sun = false;        // TILE_CLOCK, TILE_WEATHER: "sun": true, sunrise and sunset where there is room
   bool moon = false;       // TILE_CLOCK, TILE_WEATHER: "moon": true, the moon's phase where there is room
+  bool photoSlides = false;   // TILE_PHOTO: "source" set: a slideshow, else the one picture
+  String photo;               // TILE_PHOTO: "photo": a file of the tile pictures
+  uint8_t photoSource = 0;    // TILE_PHOTO slideshow: 0 own, 1 daily, 2 both, 3 built-in
+  uint16_t photoEvery = 5;    // TILE_PHOTO slideshow: minutes
+  bool photoShuffle = false;  // TILE_PHOTO slideshow: "order": "shuffle"
+  uint8_t focusX = 50, focusY = 50;  // TILE_PHOTO: "focus", %
+  CaptionPos captionPos = CAP_BOTTOM_LEFT;  // TILE_PHOTO: "caption"
+  uint8_t captionSize = 1;    // TILE_PHOTO: "captionSize": 0 small, 1 medium, 2 large
+  std::vector<String> readings;  // TILE_PHOTO: "values": entities whose state stands under the caption
   std::vector<LightPreset> presets;  // toggle / slider light tiles
   uint8_t climateTemps = 0;          // climate: CLIMATE_TEMPS_*
   std::vector<String> hvacModes;     // climate: "modes", empty = what the entity offers
@@ -362,6 +424,9 @@ struct TileDef {
   CameraDef camera;                  // camera.*: live card and tile snapshots (#24)
   WhenDef when;
   AttentionDef attention;
+  ProgressDef progress;
+  bool hasRingColor = false;
+  uint32_t ringColor = 0;
   String frame;  // "frame": the id of a frame on its page
   bool shown = true;  // runtime: "when" as the pages were last built
 };
@@ -409,8 +474,13 @@ struct PageDef {
   std::vector<FrameDef> frames;
 };
 
+enum NameSize : uint8_t { NAME_AUTO, NAME_SMALL, NAME_MEDIUM, NAME_LARGE };
+constexpr int LARGE_ICON = 48, LARGE_ICON_MIN = 32, LARGE_ICON_MAX = 56;  // px
+
 struct DeckConfig {
   uint8_t schema = 1;
+  uint8_t largeIcon = LARGE_ICON;  // "largeIcon": "iconStyle": "large" tiles, px
+  NameSize nameSize = NAME_AUTO;   // "nameSize": the names on those tiles
   IconMotion motion = MOTION_DEFAULT;  // "motion": of icons whose tile has none
   String theme;
   String ledEntity;  // HA entity the LED's day level follows, empty = none

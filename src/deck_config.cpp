@@ -2,6 +2,7 @@
 #include "deck_config.h"
 #include "deck_bambu.h"
 #include "deck_ha.h"
+#include "deck_wall.h"
 #include "config.h"
 #include "settings.h"
 #include "psram_json.h"
@@ -199,6 +200,24 @@ void parsePos(JsonVariantConst v, TilePos& p) {
   p.h = halves(v["h"], 2, 1, 2 * GRID_MAX);
 }
 
+void parseLevels(JsonVariantConst v, TileDef& t) {
+  t.warn = v["warn"] | 0.0f;
+  t.crit = v["crit"] | 0.0f;
+  t.hasWarn = v["warn"].is<float>() && isfinite(t.warn);
+  t.hasCrit = v["crit"].is<float>() && isfinite(t.crit);
+}
+
+bool parseEntityState(JsonVariantConst v, WhenDef& w) {
+  const char* entity = v["entity"] | "";
+  const char* state = v["state"] | "";
+  if (!strchr(entity, '.') || state[0] == '\0' || !strcmp(state, "!")) return false;
+  w.kind = WHEN_ENTITY;
+  w.entity = entity;
+  w.negate = state[0] == '!';
+  w.state = state + (w.negate ? 1 : 0);
+  return true;
+}
+
 bool parseWhen(JsonVariantConst v, WhenDef& w, String* err, const String& where) {
   if (v.isNull()) return true;
   if (v.is<const char*>()) {
@@ -229,17 +248,9 @@ bool parseWhen(JsonVariantConst v, WhenDef& w, String* err, const String& where)
     w.idleMin = (uint16_t)constrain((int)(v["idle"] | 0), 0, 1440);
     return true;
   }
-  const char* entity = v["entity"] | "";
-  const char* state = v["state"] | "";
-  if (!strchr(entity, '.') || state[0] == '\0' || !strcmp(state, "!")) {
-    if (err) *err = where + ": when needs an entity and a state";
-    return false;
-  }
-  w.kind = WHEN_ENTITY;
-  w.entity = entity;
-  w.negate = state[0] == '!';
-  w.state = state + (w.negate ? 1 : 0);
-  return true;
+  if (parseEntityState(v, w)) return true;
+  if (err) *err = where + ": when needs an entity and a state";
+  return false;
 }
 
 void parseGrid(JsonVariantConst v, uint8_t& cols, uint8_t& rows) {
@@ -286,6 +297,10 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
   }
   cfg.theme = (const char*)(doc["theme"] | "midnight");
   cfg.motion = parseMotion(doc["motion"]);
+  cfg.largeIcon = constrain(doc["largeIcon"] | LARGE_ICON, LARGE_ICON_MIN, LARGE_ICON_MAX) & ~1;
+  const char* names = doc["nameSize"] | "";
+  cfg.nameSize = !strcmp(names, "small") ? NAME_SMALL : !strcmp(names, "medium") ? NAME_MEDIUM
+               : !strcmp(names, "large") ? NAME_LARGE : NAME_AUTO;
   cfg.ledEntity = (const char*)(doc["led"]["entity"] | "");
   if (cfg.ledEntity.length() && !cfg.ledEntity.startsWith("input_boolean.") &&
       !cfg.ledEntity.startsWith("input_number.") && !cfg.ledEntity.startsWith("light.")) {
@@ -443,6 +458,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       else if (!strcmp(tt, "printer")) t.type = TILE_PRINTER;
       else if (!strcmp(tt, "cover")) t.type = TILE_COVER;
       else if (!strcmp(tt, "weather")) t.type = TILE_WEATHER;
+      else if (!strcmp(tt, "photo")) t.type = TILE_PHOTO;
       else {
         if (err) *err = where + ": unknown type '" + tt + "'";
         return false;
@@ -466,10 +482,13 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.onIcon = (const char*)(tv["onIcon"] | "");
         t.lightIcon = tv["lightIcon"] | false;
       }
+      if (t.type == TILE_METRIC) t.iconLarge = t.iconPlain = !strcmp(tv["iconStyle"] | "", "large");
       if (t.type == TILE_ACTION || t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_SENSOR ||
-          t.type == TILE_COVER || t.type == TILE_AGENT)
+          t.type == TILE_COVER || t.type == TILE_AGENT || t.type == TILE_METRIC)
         t.anim = (const char*)(tv["anim"] | "");
       t.motion = parseMotion(tv["motion"]);
+      t.iconAlwaysOn = !strcmp(tv["iconState"] | "", "on");
+      parseEntityState(tv["iconState"], t.iconWhen);  // a half-filled one counts as none
       t.hasColor = parseColor(tv["color"] | (const char*)nullptr, t.color);
       t.hasTextColor = parseColor(tv["textColor"] | (const char*)nullptr, t.textColor);
       t.hasChartColor = parseColor(tv["chartColor"] | (const char*)nullptr, t.chartColor);
@@ -499,6 +518,14 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           return false;
         }
       }
+      if (JsonObjectConst pv = tv["progress"]; !pv.isNull()) {
+        t.progress.on = true;
+        t.progress.entity = (const char*)(pv["entity"] | "");
+        const float lo = pv["min"] | 0.0f, hi = pv["max"] | 100.0f;
+        t.progress.hasRange = (!pv["min"].isNull() || !pv["max"].isNull()) && lo != hi;
+        if (t.progress.hasRange) t.progress.min = lo, t.progress.max = hi;
+      }
+      t.hasRingColor = parseColor(tv["ringColor"] | (const char*)nullptr, t.ringColor);
       t.frame = (const char*)(tv["frame"] | "");
       if (t.type == TILE_METRIC) {
         const char* st = tv["style"] | "number";
@@ -529,6 +556,10 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.pc = (const char*)(tv["pc"] | "");
         t.style = !strcmp(st, "chart") ? METRIC_CHART : !strcmp(st, "bar") ? METRIC_BAR : METRIC_NUMBER;
         t.scaleMax = (uint16_t)constrain((int)(tv["scaleMax"] | 0), 0, 65535);
+        parseLevels(tv, t);
+        const JsonVariantConst at = tv["iconState"];
+        for (const char* key : {"above", "below"})
+          if (at[key].is<float>()) t.iconCmp = key[0] == 'a' ? 1 : -1, t.iconAt = at[key];
         p.tiles.push_back(t);
         continue;  // read-only: no tap or hold actions
       }
@@ -571,10 +602,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.duration = !strcmp(tv["format"] | "", "duration");
         if (tv["decimals"].is<int>()) t.decimals = (int8_t)constrain(tv["decimals"].as<int>(), 0, 3);
         t.hours = (uint8_t)constrain((int)(tv["hours"] | 24), 1, 168);
-        t.warn = tv["warn"] | 0.0f;
-        t.crit = tv["crit"] | 0.0f;
-        t.hasWarn = tv["warn"].is<float>() && isfinite(t.warn);
-        t.hasCrit = tv["crit"].is<float>() && isfinite(t.crit);
+        parseLevels(tv, t);
         t.iconLevel = tv["iconLevel"] | false;
         t.iconFromHa = tv["iconFromHa"] | false;
         t.hasOkColor = parseColor(tv["okColor"] | (const char*)nullptr, t.okColor);
@@ -630,6 +658,37 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         p.tiles.push_back(t);
         continue;
       }
+      if (t.type == TILE_PHOTO) {
+        t.entity = "";
+        t.clear = true;  // the picture covers it: no glass to bake
+        const String photo = tv["photo"] | "";
+        if (wallValidName(photo)) t.photo = photo;
+        static const char* const kSource[] = {"own", "daily", "both", "builtin"};
+        const char* src = tv["source"] | "";
+        for (uint8_t k = 0; k < 4; k++)
+          if (!strcmp(src, kSource[k])) {
+            t.photoSlides = true;
+            t.photoSource = k;
+          }
+        t.photoEvery = (uint16_t)constrain(tv["every"] | 5, 1, 1440);
+        t.photoShuffle = !strcmp(tv["order"] | "", "shuffle");
+        // The focus belongs to the one picture; a gallery is cropped from the middle.
+        if (!t.photoSlides) {
+          t.focusX = (uint8_t)constrain(tv["focus"][0] | 50, 0, 100);
+          t.focusY = (uint8_t)constrain(tv["focus"][1] | 50, 0, 100);
+        }
+        static const char* const kCaption[] = {"bottom-left", "bottom", "top-left", "top", "center"};  // CaptionPos
+        const char* cap = tv["caption"] | "";
+        for (uint8_t k = 0; k < 5; k++)
+          if (!strcmp(cap, kCaption[k])) t.captionPos = (CaptionPos)k;
+        const char* cs = tv["captionSize"] | "";
+        t.captionSize = !strcmp(cs, "small") ? 0 : !strcmp(cs, "large") ? 2 : 1;
+        for (JsonVariantConst v : tv["values"].as<JsonArrayConst>()) {
+          String id = v | "";
+          id.trim();
+          if (id.indexOf('.') > 0 && t.readings.size() < MAX_PHOTO_READINGS) t.readings.push_back(id);
+        }
+      }
       if (t.type == TILE_PRINTER) {
         t.printer = (const char*)(tv["printer"] | "");
         if (!printerKnown(t.printer)) {
@@ -637,7 +696,7 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
           return false;
         }
         static const char* const kShow[] = {"hero", "nozzle", "bed", "chamber", "filament", "layer",
-                                            "light", "ams", "slots", "summary", "fan", "ams_climate"};
+                                            "light", "ams", "slots", "summary", "fan", "ams_climate", "ring"};
         constexpr int nShow = sizeof(kShow) / sizeof(kShow[0]);
         const char* sh = tv["show"] | "hero";
         int k = 0;
@@ -755,6 +814,12 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
       if (tv["tap"].isNull() && t.type == TILE_TOGGLE)
         t.tap.kind = t.entity.startsWith("climate.") ? ACT_MORE_INFO : ACT_TOGGLE;
       if (tv["tap"].isNull() && t.type == TILE_COVER) t.tap.kind = ACT_TOGGLE;
+      // A slideshow's tap shows the next picture (ACT_NONE, see startAction).
+      if (tv["tap"].isNull() && t.type == TILE_PHOTO && !t.photoSlides) t.tap.kind = ACT_NOTHING;
+      // A picture has no state to toggle and no card.
+      if (t.type == TILE_PHOTO)
+        for (TileAction* a : {&t.tap, &t.hold})
+          if (a->kind == ACT_TOGGLE || a->kind == ACT_MORE_INFO) a->kind = ACT_NOTHING;
       if (tv["tap"].isNull() && t.type == TILE_AGENT) t.tap.kind = ACT_AGENT;
       // A read-only sensor opens its card on a tap too.
       if (tv["tap"].isNull() && t.type == TILE_SENSOR && !t.http.enabled) t.tap.kind = ACT_MORE_INFO;
@@ -772,8 +837,12 @@ bool deckConfigParse(const char* json, size_t len, DeckConfig& out, String* err)
         t.tap.cmd = "volume_mute";
       }
       // A button without an entity has no card worth holding for (#31).
+      // Mirrors stateTile() in the portal.
+      t.hideState = !strcmp(tv["stateText"] | "", "hide") && t.entity.length() && !t.entity.startsWith("climate.") &&
+                    !t.sub.length() && !t.pcVolume && t.presets.empty() &&
+                    (t.type == TILE_TOGGLE || t.type == TILE_SLIDER || t.type == TILE_COVER || t.type == TILE_ACTION);
       if (tv["hold"].isNull() && !t.http.enabled && !t.pcVolume && t.type != TILE_AGENT)
-        t.hold.kind = t.type == TILE_ACTION && !t.entity.length() ? ACT_NOTHING : ACT_MORE_INFO;
+        t.hold.kind = (t.type == TILE_ACTION || t.type == TILE_PHOTO) && !t.entity.length() ? ACT_NOTHING : ACT_MORE_INFO;
       p.tiles.push_back(t);
     }
     cfg.pages.push_back(p);

@@ -182,9 +182,13 @@ static const LangEntry kEn[] = {
   {L_TILE_NOW_PLAYING, "Now playing"},
   {L_TILE_AUDIO, "Audio"},
   {L_TILE_WEATHER, "Weather"},
+  {L_TILE_PHOTO, "Photo"},
   {L_TILE_AI_AGENT, "AI Agent"},
   {L_NOTHING_PLAYING, "Nothing playing"},
   {L_NO_AUDIO, "No audio"},
+  {L_PHOTO_NONE, "No picture"},
+  {L_PHOTO_EMPTY, "Gallery is empty"},
+  {L_PHOTO_MEMORY, "Not enough memory"},
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},  // a PC's name
   {L_MEDIA_NEXT, "Next: %s"},       // the next track
@@ -301,6 +305,7 @@ static const LangEntry kEn[] = {
   {L_PRN_FINISHED, "Finished"},
   {L_PRN_STOPPED, "Stopped"},
   // The badge on the big printer tile, in capitals
+  {L_PRN_B_OFF, "OFF"},
   {L_PRN_B_OFFLINE, "OFFLINE"},
   {L_PRN_B_CONNECTING, "CONNECTING"},
   {L_PRN_B_PREPARING, "PREPARING"},

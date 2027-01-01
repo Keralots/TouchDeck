@@ -609,6 +609,7 @@ void buildPages() {
   if (s_theme == THEME_GLASS) wallLoad(w, logicalH(), dispSettings.glassBlur, dispSettings.glassDim);
   else wallFree();
   s_count = 0;
+  photoConfig();
   climateTileFlush();  // the tiles are about to be rebuilt under the pending slot's index
   s_tiles.clear();
   s_frames.clear();
@@ -730,6 +731,7 @@ void destroyPages(bool keepGlass = false) {
   climateTileFlush();  // a pending tile setpoint has no tile to show on now
   for (TileRt& r : s_tiles) {
     r.art.reset();
+    r.photoArt.reset();
     if (r.pts) lv_free(r.pts);
     sparkFree(r.spark);
     vizFree(r.vz);
@@ -1927,6 +1929,7 @@ void deckTick() {
   mediaArtTick();
   playerTick();
   cameraTick();
+  photoTick();
   pcVolumeTick();
   static bool frameWx = false;
   if (frameWx != wxFrameWanted()) {
@@ -2134,6 +2137,8 @@ bool deckBenchRender(int n, uint32_t& avgUs, uint32_t& maxUs) {
   return true;
 }
 
+void deckCameraMakeRoom() { cameraMakeRoom(); }
+
 bool deckApplyConfig(const String& text, String& err) {
   if (!s_disp) {
     err = "display not running";
@@ -2147,6 +2152,7 @@ bool deckApplyConfig(const String& text, String& err) {
   stopGestures();
   s_keepPage = activePageId();  // pages may come, go or move (an opened button page)
   destroyPages(true);
+  if (next.largeIcon != s_cfg.largeIcon) iconFontsClose();  // else every size tried keeps a font slot
   s_cfg = next;
   wxSync();
   buildPages();
@@ -2163,6 +2169,7 @@ void deckHostnameChanged() {
   if (!deckConfigLoad(next, &source, nullptr) || source != "built-in") return;
   stopGestures();
   destroyPages(true);
+  if (next.largeIcon != s_cfg.largeIcon) iconFontsClose();  // else every size tried keeps a font slot
   s_cfg = next;
   wxSync();
   buildPages();
@@ -2397,8 +2404,8 @@ String deckPrintersJson() {
     o["source"] = d.ha ? "ha" : "lan";
     o["powered"] = printerPowered(d.id);
     if (!s || !printerRead(d.id, *s)) continue;
-    static const char* const kLink[] = {"off", "connecting", "online", "failed"};
-    o["link"] = kLink[s->link < 4 ? s->link : 0];
+    static const char* const kLink[] = {"off", "connecting", "online", "failed", "absent"};
+    o["link"] = kLink[s->link < 5 ? s->link : 0];
     o["err"] = s->err;
     o["state"] = s->gcodeState;
     o["progress"] = s->progress;

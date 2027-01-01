@@ -38,7 +38,8 @@ function renderTabs() {
       tiles: [],
     });
     cur = pages().length - 1;
-    psetOpen = true;
+    deselect();
+    ptab = "page";
     setDirty(true);
     render();
     if ($("dkPName")) $("dkPName").select();

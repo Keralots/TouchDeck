@@ -2,8 +2,8 @@
 // ESP32-C6 (WiFi over ESP-Hosted SDIO), 7" JD9165BA 1024x600 MIPI-DSI, GT911
 // touch, NS4168 amplifier, PDM mic, microSD, RS485, WS2812.
 // Pins from the vendor schematic (12-Nov-2025) and BSP
-// (github.com/VIEWESMART/7-1024X600-ESP32-P4-C6-TOUCH-DISPLAY, esp32_p4_s070_wba);
-// nothing here is tested on hardware yet.
+// (github.com/VIEWESMART/7-1024X600-ESP32-P4-C6-TOUCH-DISPLAY, esp32_p4_s070_wba).
+// Run on a rev 1.3 unit: picture, touch, WiFi, microSD. Not tried yet: speaker.
 #ifndef BOARDS_VIEWE_P4_7_H
 #define BOARDS_VIEWE_P4_7_H
 

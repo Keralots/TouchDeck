@@ -595,7 +595,10 @@ void setSliderFill(TileRt& r, float frac) {
 // Pull the latest HA state into one tile's widgets.
 void applyHaToTile(TileRt& r, bool force) {
   const TileDef& d = *r.def;
+  animWhen(r);  // before the returns: any tile can have it
+  if (r.photoVals) photoReadings(r);
   if (d.http.enabled || !d.entity.length()) return;
+  progressState(r);  // may follow another entity than the tile
   HaEntity e;
   if (!haGetEntity(d.entity, e)) return;
   attentionState(r, e);  // also when a lost link cleared only the time
@@ -617,10 +620,17 @@ void applyHaToTile(TileRt& r, bool force) {
   if (d.type == TILE_TOGGLE) setTileOn(r, on, &e);
   if (d.type == TILE_SLIDER && seen && wasOn != on) fxLevelOn(r, on);
   float reading = 0;
-  if (r.anim && d.type == TILE_SENSOR && e.known && haNumericState(e.state, reading)) animValue(r, reading);
+  if (r.anim && d.iconFixed()) {
+    if (d.iconAlwaysOn) animSetActive(r, avail, seen);
+  } else if (r.anim && d.type == TILE_SENSOR && e.known && haNumericState(e.state, reading)) animValue(r, reading);
   else if (r.anim && animMomentary(domain)) animStamp(r, e);
   else if (r.anim) animSetActive(r, animHaActive(r, e, control), seen);
   else if (r.icon) r.iconCp = showIcon(r.icon, d, &e, on, r.iconPx, r.iconCp);
+  if (d.hideState && r.gone == avail) {
+    r.gone = !avail;
+    r.fitW = 0;
+    fitTile(r);
+  }
   if (d.lightIcon && d.type != TILE_TOGGLE) tileIconColor(r, &e);
   lv_obj_set_style_opa(r.obj, avail ? LV_OPA_COVER : LV_OPA_50, 0);
   if (!d.label.length() && !d.noName && e.name.length() && strcmp(tileNameText(r), e.name.c_str()))
@@ -630,6 +640,7 @@ void applyHaToTile(TileRt& r, bool force) {
     const bool numeric = e.known && haNumericState(e.state, value);
     sensorThreshold(r, numeric, value);
     sensorHaIcon(r, avail ? e.iconRgb : -1);
+    progressState(r);  // takes the warn / crit colour
   }
   if (d.type == TILE_SENSOR && d.style == METRIC_CHART) {
     float value;
@@ -1040,7 +1051,14 @@ void httpSync() {
 std::vector<String> entityIds() {
   std::vector<String> ids;
   for (const TileRt& r : s_tiles)
-    if (r.def->entity.length()) ids.push_back(r.def->entity);
+    if (r.def->iconWhen.kind == WHEN_ENTITY) ids.push_back(r.def->iconWhen.entity);
+  for (const TileRt& r : s_tiles)
+    ids.insert(ids.end(), r.def->readings.begin(), r.def->readings.end());
+  for (const TileRt& r : s_tiles)
+    if (r.def->entity.length()) {
+      ids.push_back(r.def->entity);
+      if (r.def->progress.entity.length()) ids.push_back(r.def->progress.entity);
+    }
   for (const PrinterDef& d : s_cfg.printers)
     if (advSettings.printers && d.plug.length()) ids.push_back(d.plug);
   for (const PrinterDef& d : s_cfg.printers)
@@ -1225,6 +1243,10 @@ static void startAction(TileRt& r, bool hold) {
   }
   const TileAction& a = hold ? r.def->hold : r.def->tap;
   if ((r.def->http.enabled && a.kind == ACT_NONE) || a.kind == ACT_NOTHING) return;
+  if (r.def->type == TILE_PHOTO && a.kind == ACT_NONE) {
+    if (!hold && r.def->photoSlides) photoNext(r);
+    return;
+  }
   // A tap on a moving cover stops it, which never asks; decided once, so it cannot turn into a close.
   HaEntity e;
   if (a.kind == ACT_TOGGLE && entityDomain(r.def->entity) == "cover" && haGetEntity(r.def->entity, e) && coverMoving(e)) {

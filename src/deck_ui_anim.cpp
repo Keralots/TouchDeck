@@ -10,12 +10,13 @@ using namespace deck;
 
 constexpr uint32_t ANIM_OFF_RGB = 0x97A4B8;  // the Tweenicons "off" grey
 constexpr uint32_t ANIM_PULSE_HOLD_MS = 700;  // a button's icon stays in its active pose this long
-constexpr uint32_t ANIM_VALUE_MS = 30000;     // a reading animates its icon at most this often
-constexpr float ANIM_VALUE_STEP = 0.095f;     // and only for a change of 0.1 or more
+constexpr const char* ANIM_FALLING = "-falling";  // the pack's variant of an icon for a dropping reading
 constexpr uint32_t ANIM_QUIET_MS = 1500;     // states applied this soon after a build do not animate
 
 struct AnimRt {
   TweenPlayer* player;
+  TweenPlayer* other;  // the variant for the other direction, at rest; null = the icon has none
+  bool falling;        // player is the falling one
   lv_obj_t* img;
   lv_image_dsc_t dsc;
   uint8_t* buf;
@@ -31,7 +32,8 @@ struct AnimRt {
   uint32_t pulseEndMs;  // 0 = the way in still plays
   uint32_t bornMs;
   bool settled;         // ANIM_QUIET_MS are over
-  float value;          // sensors: the reading last taken, NAN = none
+  float value;          // sensors: the reading changes count from, NAN = none
+  int8_t trend;         // where the readings go: 1 up, -1 down, 0 = not known yet
   uint32_t valueMs;     // when one last played, 0 = never
 };
 
@@ -113,7 +115,7 @@ static void pickColors(const TileRt& r, const IconLook& look, uint32_t& off, uin
 }
 
 void animCreate(TileRt& r) {
-  if (!r.def->anim.length() || !r.chip || !tweenHas(r.def->anim)) return;
+  if (!r.def->anim.length() || r.def->icon == "none" || !r.chip || !tweenHas(r.def->anim)) return;
   AnimRt* a = (AnimRt*)heap_caps_calloc(1, sizeof(AnimRt), MALLOC_CAP_SPIRAM);
   if (!a) return;
   a->player = tweenCreate(r.def->anim, false, LV_MIN(r.iconPx, ANIM_MAX_PX));
@@ -142,7 +144,11 @@ void animCreate(TileRt& r) {
     r.anim = nullptr;
     return;
   }
+  const String falling = r.def->anim + ANIM_FALLING;
+  if (r.def->type == TILE_SENSOR && a->motion != MOTION_OFF && !r.def->iconFixed() && tweenHas(falling))
+    a->other = tweenCreate(falling, false, a->px);
   if (r.icon) lv_obj_add_flag(r.icon, LV_OBJ_FLAG_HIDDEN);
+  if (r.def->iconAlwaysOn && !r.def->entity.length()) animSetActive(r, true, false);
 }
 
 void animFit(TileRt& r, int px) {
@@ -153,6 +159,7 @@ void animFit(TileRt& r, int px) {
   uint8_t* buf = (uint8_t*)heap_caps_malloc((size_t)px * px * 4, MALLOC_CAP_SPIRAM);
   if (!buf) return;
   tweenFit(a->player, px);
+  if (a->other) tweenFit(a->other, px);
   if (a->buf) lv_image_cache_drop(&a->dsc);
   heap_caps_free(a->buf);
   a->buf = buf;
@@ -219,22 +226,40 @@ void animSetActive(TileRt& r, bool active, bool seen) {
   markPageStale(r.page);
 }
 
+void animWhen(TileRt& r) {
+  const WhenDef& w = r.def->iconWhen;
+  HaEntity e;
+  if (!r.anim || w.kind != WHEN_ENTITY || !haGetEntity(w.entity, e)) return;
+  const bool avail = e.known && e.state != "unavailable" && e.state != "unknown";
+  animSetActive(r, avail && (e.state == w.state) != w.negate);
+}
+
 void animPulse(TileRt& r) {
-  if (!r.anim || r.on) return;  // on already: a PC mute or a conversation holds it
+  if (!r.anim || r.on || r.def->iconFixed()) return;  // on already: a PC mute or a conversation holds it
   if (r.anim->motion == MOTION_OFF) return;
   r.anim->pulse = true;
   r.anim->pulseEndMs = 0;
   animSetActive(r, true);
 }
 
-void animValue(TileRt& r, float value) {
+void animValue(TileRt& r, float value, float step, uint32_t everyMs) {
   AnimRt* a = r.anim;
-  if (!a || fabsf(value - a->value) < ANIM_VALUE_STEP) return;
-  const bool first = isnan(a->value);
+  if (!a) return;
+  // The two variants match only at rest: the next reading counts this change too.
+  if (a->other && (a->active || tweenPlaying(a->player))) return;
+  const bool first = isnan(a->value), down = value < a->value;
+  // Turning around takes two steps: a reading that flickers by 0.1 has no direction.
+  const bool turn = a->other && a->trend && down != (a->trend < 0);
+  if (fabsf(value - a->value) < (turn ? 2 : 1) * step) return;
   a->value = value;
+  if (!first) a->trend = down ? -1 : 1;
   const uint32_t now = millis();
   if (first || !a->settled || !tilesShowing() || !inView(r)) return;
-  if (a->valueMs && now - a->valueMs < ANIM_VALUE_MS) return;
+  if (a->valueMs && now - a->valueMs < everyMs) return;
+  if (a->other && down != a->falling) {
+    std::swap(a->player, a->other);
+    a->falling = down;
+  }
   a->valueMs = now | 1;
   animPulse(r);
 }
@@ -256,7 +281,7 @@ void animStamp(TileRt& r, const HaEntity& e) {
 }
 
 void animFollow(TileRt& r, bool on) {
-  if (!r.anim) return;
+  if (!r.anim || r.def->iconFixed()) return;
   const String& entity = r.def->entity;
   // With an entity its state decides, except where that is only a time (a scene that also shows a PC mute).
   if (!entity.length() || (!r.anim->pulse && animMomentary(entityDomain(entity)))) animSetActive(r, on);
@@ -266,6 +291,7 @@ void animFree(AnimRt* a) {
   if (!a) return;
   if (a->buf) lv_image_cache_drop(&a->dsc);
   tweenFree(a->player);
+  tweenFree(a->other);
   heap_caps_free(a->buf);
   heap_caps_free(a);
 }

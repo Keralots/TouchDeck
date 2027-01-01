@@ -26,8 +26,8 @@ struct Ring {
   int16_t ext;         // how far the head's glow sticks out of the object
 };
 
-// w and h set; rad: the object's inner corner radius.
-void ringBuild(Ring& c, int rad);
+// w and h set; rad: the object's inner corner radius; lw: band width, 0 = by size.
+void ringBuild(Ring& c, int rad, int lw = 0);
 void ringPoint(const Ring& c, float d, float& x, float& y);
 // Redraws the ring between d0 and d1 on o, with room for the head's glow.
 void ringInvalidate(lv_obj_t* o, const Ring& c, float d0, float d1);

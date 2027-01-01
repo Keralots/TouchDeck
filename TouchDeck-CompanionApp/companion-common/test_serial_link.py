@@ -389,6 +389,7 @@ def test_monitor_prefers_usb_and_preserves_udp_payload(rig, monkeypatch, connect
     monkeypatch.setattr(app_window, "_serial_link", link)
     monkeypatch.setattr(app_window.socket, "socket", mock.Mock(return_value=sock))
     monkeypatch.setattr(app_window.socket, "create_connection", mock.MagicMock())
+    monkeypatch.setattr("host_cache.resolve", lambda host, fresh=False: host)  # a real deck may answer to the name
     app_window._monitor_loop()
     if connected:
         link.send.assert_called_once_with(payload)

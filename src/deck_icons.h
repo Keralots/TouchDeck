@@ -16,6 +16,8 @@ const char* iconsPath();
 bool iconsLoad(const char* path, String& err);
 // Close the fonts (they hold iconsPath() open) and drop the index.
 void iconsUnload();
+// Close the fonts only: iconFont() opens the sizes again as they are asked for.
+void iconFontsClose();
 bool iconsReady();
 size_t iconsCount();
 size_t iconsFileSize();

@@ -57,6 +57,9 @@ if os.path.isdir(_COMMON_DIR) and _COMMON_DIR not in sys.path:
     sys.path.insert(0, _COMMON_DIR)
 
 
+import lhm_watch
+
+
 def get_data_dir():
     """
     Per-user writable directory for the config file and log.
@@ -1754,12 +1757,12 @@ def _parse_rest_value(value_str, is_throughput):
     Parse a LibreHardwareMonitor REST value string (e.g. "45.0 C", "12.3 MB/s")
     into the int the ESP32 expects. Throughput is normalized to KB/s and scaled
     by 10 to preserve one decimal place (the ESP32 divides by 10 when showing).
-    Returns 0 if the string holds no number.
+    Returns None if the string holds no number.
     """
     try:
         match = re.search(r'[-+]?\d*[.,]?\d+', value_str)
         if not match:
-            return 0
+            return None
         # LHM formats through the .NET current culture, so a de/pl/fr machine
         # emits "12,3 MB/s". It never groups thousands (en-US gives "2044 RPM",
         # not "2,044"), so a comma here is always the decimal point -- without
@@ -1778,7 +1781,7 @@ def _parse_rest_value(value_str, is_throughput):
             value = value * 10
         return int(value)
     except Exception:
-        return 0
+        return None
 
 
 def build_rest_snapshot(host, port):
@@ -1802,7 +1805,7 @@ def build_rest_snapshot(host, port):
             for sensor in sensors:
                 sid = sensor.get("SensorId", "")
                 if sid:
-                    snapshot[sid] = str(sensor.get("Value", "0"))
+                    snapshot[sid] = str(sensor.get("Value", ""))
             lhm_health_monitor.record_success()
             return Snapshot(snapshot, is_rest=True)
     except Exception:
@@ -1935,8 +1938,7 @@ def get_metric_value(metric_config, snapshot=None):
             if sensor_id and sensor_id in snapshot:
                 is_throughput = metric_config.get("unit", "") == "KB/s"
                 return _parse_rest_value(snapshot[sensor_id], is_throughput)
-            # API responded but this sensor wasn't present
-            return 0
+            return None  # Sensor not present
 
         # WMI snapshot: {Identifier: float}
         identifier = metric_config.get("wmi_identifier", "")
@@ -2017,16 +2019,23 @@ def build_snapshot(config, force=False):
                                if m.get("source") == "wmi" and m.get("wmi_identifier")])
 
 
+LOST_AFTER_S = 30  # a value older than this is no longer sent
+_last_lhm_reading = -1e9
+
+
 def collect_metrics(config, snapshot, last_good_values=None, status_code=STATUS_OK):
-    """Collect values and assemble the UDP payload. PURE (no socket).
+    """Collect values and assemble the UDP payload (no socket).
 
     Shared by the UDP sender and local live-value status. Carries the single
-    status, timestamp, and last-good policy.
+    status, timestamp, and last-good policy: a short gap repeats the last value,
+    after LOST_AFTER_S the metric is left out and its tile shows "--".
 
     Returns: (payload, values_by_id, has_fresh_data, last_good_values, stale_count)
     """
+    global _last_lhm_reading
     if last_good_values is None:
         last_good_values = {}
+    now = time.monotonic()
 
     has_fresh_data = False
     stale_count = 0
@@ -2043,12 +2052,18 @@ def collect_metrics(config, snapshot, last_good_values=None, status_code=STATUS_
         metric_id = metric_config["id"]
 
         if value is not None:
-            last_good_values[metric_id] = value  # fresh data -> update cache
+            last_good_values[metric_id] = (value, now)  # fresh data -> update cache
             has_fresh_data = True
+            if metric_config.get("source") == "wmi":
+                _last_lhm_reading = now
         else:
-            value = last_good_values.get(metric_id, 0)  # stale -> use cached
+            value, read_at = last_good_values.get(metric_id, (None, now))
+            if now - read_at >= LOST_AFTER_S:
+                value = None
             stale_count += 1
         values_by_id[metric_id] = value
+        if value is None:
+            continue
 
         # Use custom label if set, otherwise the generated name
         display_name = metric_config.get("custom_label", "")
@@ -2298,6 +2313,24 @@ def detect_source(state):
                 pythoncom.CoUninitialize()
             except Exception:
                 pass
+
+
+# ---------------------------------------------------------------------------
+# LHM crash watch, hooked into the shared app window and tray
+# ---------------------------------------------------------------------------
+LHM_WATCH = lhm_watch.LhmWatch()
+
+
+def start_sensor_watch(state, stop, notify, on_change):
+    LHM_WATCH.notify, LHM_WATCH.on_change = notify, on_change
+    has_readings = lambda: time.monotonic() - _last_lhm_reading < LOST_AFTER_S
+    threading.Thread(target=LHM_WATCH.run, args=(state, stop, has_readings), daemon=True,
+                     name="lhm-watch").start()
+
+
+def tray_items():
+    return [pystray.MenuItem("Start LibreHardwareMonitor", lambda icon, item: LHM_WATCH.start_now(),
+                             visible=lambda item: LHM_WATCH.can_start())]
 
 
 REST_REPROBE_S = 10

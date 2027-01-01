@@ -3,6 +3,7 @@
   const $ = (id) => document.getElementById(id),
     qa = (s, r = document) => Array.from(r.querySelectorAll(s));
   let config = null,
+    pageVersion = "", // the firmware this page came from
     dirty = false,
     saving = false /* a save in flight: the page stays until it ends */,
     previewBusy = false,
@@ -248,9 +249,11 @@
   $("glassEdge").addEventListener("change", updateGlassEdge);
   for (let h = 0; h < 24; h++) $("dailyHour").add(new Option(String(h).padStart(2, "0") + ":00", h));
   function updateDailyFields() {
-    $("dailyFields").classList.toggle("hidden", !["1", "2"].includes($("wallSource").value));
+    /* Slideshow tiles (deck.js) can need the downloads too. */
+    $("dailyFields").classList.toggle("hidden", !["1", "2"].includes($("wallSource").value) && !window.snTilesDaily);
     $("wallFollowField").classList.toggle("hidden", $("wallSource").value !== "3");
   }
+  window.snDailySync = updateDailyFields;
   $("wallSource").addEventListener("change", updateDailyFields);
   function updateNightWallFields() {
     const on = $("nightWall").value !== "0";
@@ -759,6 +762,7 @@
 
   function fillConfig(c) {
     config = c;
+    pageVersion = pageVersion || c.version;
     populating = true;
     $("topVersion").textContent = "v" + c.version;
     $("aboutVersion").textContent = "v" + c.version;
@@ -1213,6 +1217,8 @@
           if (status.textContent !== text) status.textContent = text;
         });
       }
+      // Another firmware runs now, also when the deck went back by itself.
+      if (pageVersion && s.version !== pageVersion && !dirty) return location.reload();
       $("srLed").classList.remove("offline");
       $("srTitle").textContent = s.ap_mode ? "setup access point" : "device online";
       // Setup access point: the WiFi form first, once per visit.
@@ -1347,6 +1353,7 @@
         showToast(data.message || "Firmware installed", false);
       } else {
         $("otaText").textContent = data.message || "Update failed";
+        refreshFirmware();
         showToast($("otaText").textContent, true);
       }
     };
@@ -1357,6 +1364,161 @@
     xhr.open("POST", "/ota/upload");
     xhr.send(fd);
   }
+  /* Firmware versions: the browser asks GitHub, the deck downloads and checks the file. */
+  let fwInfo = {},
+    fwList = [];
+  /* 1.9.0-beta2 < 1.9.0-beta10 < 1.9.0-rc1 < 1.9.0 */
+  function fwNewer(a, b) {
+    const key = (v) => {
+      const [main, pre] = v.split("-");
+      return [...main.split(".").map(Number), pre ? pre.replace(/\d/g, "") : "~", Number((pre || "").replace(/\D/g, ""))];
+    };
+    const x = key(a),
+      y = key(b);
+    const i = x.findIndex((n, k) => n !== y[k]);
+    return i >= 0 && x[i] > y[i];
+  }
+  async function refreshFirmware() {
+    try {
+      fwInfo = await getJson("/api/update");
+    } catch (e) {
+      return;
+    }
+    $("fwOnline").classList.toggle("hidden", fwInfo.suffix == null);
+    const prev = fwInfo.previous;
+    $("fwBack").classList.toggle("hidden", !prev);
+    if (prev) {
+      const name = prev.version ? "Version " + prev.version : "An older version";
+      $("fwBackText").textContent = prev.failed
+        ? name + " did not run for a full minute after the update, so the deck went back to this one."
+        : name + " is still on the deck. Going back takes a few seconds and needs no download.";
+      $("fwPrevious").classList.toggle("hidden", prev.failed);
+    }
+    $("fwLayouts").innerHTML = fwInfo.layouts
+      .map(
+        (l) =>
+          '<p class="maintenance-copy">Copy of the pages and tiles from version ' +
+          esc(l.version) +
+          (l.time > 1700000000 ? ", " + new Date(l.time * 1000).toLocaleString() : "") +
+          '. <button type="button" class="browse" data-layout="' +
+          esc(l.slot) +
+          '">Restore</button></p>',
+      )
+      .join("");
+  }
+  /* The deck answers nothing while it installs: wait for the new start or the error. */
+  async function waitForFirmware() {
+    const started = Date.now();
+    while (Date.now() - started < 300000) {
+      await new Promise((r) => setTimeout(r, 2000));
+      try {
+        const opt = { signal: AbortSignal.timeout(5000), cache: "no-store" };
+        const s = await getJson("/api/status", opt);
+        if (s.uptime_seconds * 1000 < Date.now() - started) return location.reload();
+        const error = (await getJson("/api/update", opt)).error;
+        if (error) throw new Error("Update failed: " + error);
+      } catch (e) {
+        if (e.message.startsWith("Update failed")) throw e;
+      }
+    }
+    throw new Error("The deck did not come back. Check its screen.");
+  }
+  function showFwChoice() {
+    const r = fwList[$("fwVersion").value];
+    $("fwNotes").href = r.html_url;
+    $("fwInstall").disabled = r.version === config.version;
+    $("fwState").textContent =
+      r.version === config.version
+        ? "This version is installed."
+        : fwNewer(r.version, config.version)
+          ? r.version + " is available."
+          : "An older version may not accept the present pages and tiles; the deck keeps a copy of them." +
+            (fwNewer("1.9.0", r.version) && !r.version.startsWith("1.9.0")
+              ? " Versions before 1.9.0 have no online update: the way back is a firmware file from GitHub."
+              : "");
+  }
+  $("fwCheck").addEventListener("click", async () => {
+    $("fwCheck").disabled = true;
+    $("fwState").textContent = "Checking...";
+    try {
+      const r = await fetch("https://api.github.com/repos/Keralots/TouchDeck/releases?per_page=30");
+      if (!r.ok) throw new Error("GitHub answered " + r.status);
+      fwList = (await r.json()).flatMap((rel) => {
+        const name = "TouchDeck-" + rel.tag_name + fwInfo.suffix + "-ota.bin";
+        const file = rel.assets.find((a) => a.name === name && (a.digest || "").startsWith("sha256:"));
+        return file ? [{ ...rel, version: rel.tag_name.slice(1), sha256: file.digest.slice(7) }] : [];
+      });
+      if (!fwList.length) throw new Error("No version for this board");
+      fwList.sort((a, b) => (fwNewer(a.version, b.version) ? -1 : 1));
+      $("fwVersion").innerHTML = fwList
+        .map(
+          (v, i) =>
+            '<option value="' + i + '">' + esc(v.version) + (v.prerelease ? " (beta)" : "") +
+            (v.version === config.version ? " (installed)" : "") + "</option>",
+        )
+        .join("");
+      $("fwVersion").value = Math.max(
+        0,
+        fwList.findIndex((v) => !v.prerelease),
+      );
+      $("fwPick").classList.remove("hidden");
+      showFwChoice();
+    } catch (e) {
+      $("fwState").textContent = "Check failed: " + e.message;
+    } finally {
+      $("fwCheck").disabled = false;
+    }
+  });
+  $("fwVersion").addEventListener("change", showFwChoice);
+  $("fwInstall").addEventListener("click", async () => {
+    const r = fwList[$("fwVersion").value];
+    if (!confirm("Install version " + r.version + " and restart the deck? Settings stay.")) return;
+    $("fwInstall").disabled = $("fwVersion").disabled = $("fwCheck").disabled = true;
+    try {
+      const body = new URLSearchParams({ version: r.version, sha256: r.sha256 });
+      const data = await getJson("/api/update/install", { method: "POST", body });
+      $("fwState").textContent = data.message;
+      await waitForFirmware();
+    } catch (e) {
+      $("fwState").textContent = e.message;
+      showToast(e.message, true);
+      $("fwInstall").disabled = $("fwVersion").disabled = $("fwCheck").disabled = false;
+      refreshFirmware();
+    }
+  });
+  $("fwPrevious").addEventListener("click", async () => {
+    if (
+      !confirm(
+        "Restart into the previous version? It may not accept the present pages and tiles; the deck keeps a copy of them.",
+      )
+    )
+      return;
+    try {
+      $("fwPrevious").disabled = true;
+      showToast((await getJson("/api/update/previous", { method: "POST" })).message, false);
+      await waitForFirmware();
+    } catch (e) {
+      showToast(e.message, true);
+      $("fwPrevious").disabled = false;
+    }
+  });
+  $("fwLayouts").addEventListener("click", async (e) => {
+    const slot = e.target.dataset.layout;
+    if (!slot || !confirm("Replace the present pages and tiles with this copy?")) return;
+    try {
+      const copy = await getJson("/api/update/layout?slot=" + slot);
+      await getJson("/api/deck", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(copy.deck),
+      });
+      location.reload();
+    } catch (e2) {
+      showToast(e2.message, true);
+    }
+  });
+  refreshFirmware();
+
   $("otaBrowse").addEventListener("click", () => $("otaFile").click());
   $("otaFile").addEventListener("change", () => uploadFirmware($("otaFile").files[0]));
   ["dragenter", "dragover"].forEach((n) =>
@@ -1768,7 +1930,10 @@
     wallButtons();
     try {
       await wallApi(path + "&gallery=" + wallGallery(), "POST");
-      if (bust) wallCache = Date.now();
+      if (bust) {
+        wallCache = Date.now();
+        if (window.snOwnChanged) window.snOwnChanged();
+      }
       await wallStatus();
     } catch (e) {
       showToast(e.message, true);
@@ -1948,6 +2113,7 @@
       $("pfxSave").disabled = !pfxPick || pfxLoaded !== pfxPick;
     }
   };
+  window.snWallJpeg = wallJpeg; /* deck.js: a slideshow's upload */
   async function wallBatch(o, files) {
     if (wallBusy || !files.length) return;
     wallBusy = true;
@@ -1973,6 +2139,7 @@
         }
       }
     } finally {
+      if (window.snOwnChanged) window.snOwnChanged();
       $("wallProgress_" + o).textContent = attempted + " / " + files.length + " - " + stored + " stored";
       wallCache = Date.now();
       // Uploads land in My pictures: show them when Both was browsing Daily.

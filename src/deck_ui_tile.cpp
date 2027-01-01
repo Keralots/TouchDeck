@@ -119,6 +119,7 @@ String tileLabel(const TileDef& t) {
   if (t.type == TILE_MEDIA) return tx(L_TILE_NOW_PLAYING);
   if (t.type == TILE_VIZ) return tx(L_TILE_AUDIO);
   if (t.type == TILE_WEATHER) return tx(L_TILE_WEATHER);
+  if (t.type == TILE_PHOTO) return tx(L_TILE_PHOTO);
   if (t.type == TILE_AGENT) return tx(L_TILE_AI_AGENT);
   const int dot = t.entity.indexOf('.');
   if (dot > 0) return t.entity.substring(dot + 1);
@@ -153,6 +154,7 @@ void markPageStale(int page) {
 }
 
 uint32_t tileAccent(const TileDef& def) {
+  if (def.type == TILE_METRIC) return metricAccent(def);
   return def.hasColor ? def.color : def.type == TILE_PRINTER ? C_PRN_HEAT : domainColor(entityDomain(def.entity));
 }
 
@@ -169,6 +171,7 @@ int tileOnOpa(const TileDef& d) { return d.onOpacity >= 0 ? d.onOpacity : dispSe
 // e: the tile's entity if the caller has it, else looked up when needed.
 IconLook tileIconLook(const TileRt& r, const HaEntity* e) {
   const TileDef& d = *r.def;
+  if (d.type == TILE_METRIC && r.threshold) return {ICON_LIGHT, sensorColour(r), LV_OPA_COVER};
   if (d.type == TILE_SENSOR && (r.iconLevel || r.haIcon))  // "iconLevel" wins
     return {ICON_SENSOR, r.iconLevel ? sensorColour(r, true) : r.haIconRgb, LV_OPA_COVER};
   const bool on = lv_obj_has_state(r.obj, LV_STATE_CHECKED);
@@ -474,6 +477,7 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
   lv_obj_add_event_cb(t, fxPressed, LV_EVENT_PRESS_LOST, nullptr);
   if (glass) glassStyle(t, def);
   if (def.attention.state.length()) lv_obj_add_event_cb(t, attentionDraw, LV_EVENT_DRAW_POST_END, nullptr);
+  if (def.progress.on || (def.type == TILE_PRINTER && def.show == PS_RING)) progressMake(t);
 
   if (def.type == TILE_PRINTER) {
     TileRt r = {};
@@ -485,9 +489,9 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
     s_tiles.push_back(r);
     applyPrinterToTile(s_tiles.back());
     // The hero is clickable only while it has errors to list (applyPrinterToTile).
-    if (def.show == PS_LIGHT || def.show == PS_SUMMARY || def.show == PS_HERO)
+    if (def.show == PS_LIGHT || def.show == PS_SUMMARY || def.show == PS_RING || def.show == PS_HERO)
       lv_obj_add_event_cb(t, tileEvent, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)idx);
-    if (def.show != PS_LIGHT && def.show != PS_SUMMARY && def.show != PS_HERO)
+    if (def.show != PS_LIGHT && def.show != PS_SUMMARY && def.show != PS_RING && def.show != PS_HERO)
       lv_obj_remove_flag(t, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(t, fitEvent, LV_EVENT_SIZE_CHANGED, (void*)(uintptr_t)idx);
     return;
@@ -505,8 +509,10 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
       lv_obj_add_event_cb(r.viz, sparkDrawEvent, LV_EVENT_DRAW_MAIN, r.spark);
       lv_obj_add_event_cb(r.viz, sparkSizeEvent, LV_EVENT_SIZE_CHANGED, (void*)(uintptr_t)idx);
     }
-    if (def.type == TILE_METRIC) applyPcToTile(s_tiles.back());
-    else {
+    if (def.type == TILE_METRIC) {
+      animCreate(s_tiles.back());
+      applyPcToTile(s_tiles.back());
+    } else {
       applyHaToTile(s_tiles.back(), true);
       applySensorHistory(s_tiles.back());
       lv_obj_add_event_cb(t, tileEvent, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)idx);
@@ -671,6 +677,20 @@ void makeTile(lv_obj_t* grid, const TileDef& def, int page, int col, int row, in
     s_tiles.push_back(r);
     lv_obj_add_event_cb(r.viz, wxDrawEvent, LV_EVENT_DRAW_MAIN, (void*)(uintptr_t)idx);
     lv_obj_add_event_cb(t, wxTap, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)idx);
+    lv_obj_add_event_cb(t, fitEvent, LV_EVENT_SIZE_CHANGED, (void*)(uintptr_t)idx);
+    return;
+  }
+
+  if (def.type == TILE_PHOTO) {
+    TileRt r = {};
+    r.def = &def;
+    r.page = page;
+    r.obj = t;
+    makePhotoContent(r, t);
+    const size_t idx = s_tiles.size();
+    s_tiles.push_back(r);
+    lv_obj_add_event_cb(t, tileEvent, LV_EVENT_SHORT_CLICKED, (void*)(uintptr_t)idx);
+    lv_obj_add_event_cb(t, tileEvent, LV_EVENT_LONG_PRESSED, (void*)(uintptr_t)idx);
     lv_obj_add_event_cb(t, fitEvent, LV_EVENT_SIZE_CHANGED, (void*)(uintptr_t)idx);
     return;
   }

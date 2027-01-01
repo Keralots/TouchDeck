@@ -52,8 +52,10 @@ const secH = (name) => '<div class="dk-sec">' + name + "</div>";
 const GREY = "opacity:.4;pointer-events:none",
   clearOn = (t) => !!t.clear && (document.getElementById("theme") || {}).value === "2";
 function colRow(t, i, k, label, auto, hint, o = {}) {
-  const c = (t[k] || auto).toLowerCase(),
-    on = (t[k] || "").toLowerCase();
+  /* An imported deck can hold anything here: the deck ignores what is no colour. */
+  const hex = (v) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : ""),
+    on = hex(t[k]),
+    c = on || hex(auto) || "#7db5ff";
   return (
     '<div class="field wide">' +
     lbl(label, hint, o.warn) +
@@ -116,6 +118,7 @@ const OPT_SECTION_OF = {
   Colours: "look",
   "When on": "look",
   Attention: "look",
+  "Progress ring": "look",
   Visibility: "show",
 };
 /* Section buttons over an open tile's options; fields outside a group count as content. */
@@ -144,18 +147,7 @@ function optionTabs(box) {
   };
   show();
 }
-/* The end of a tile row's actions: Edit (opens its options), move up and remove. */
-const rowTail = (i) =>
-  '<button type="button" class="btn' +
-  (i === more ? " on" : "") +
-  '" data-mo="' +
-  i +
-  '" title="More options">Edit</button><button type="button" class="btn" data-u="' +
-  i +
-  '" title="Move up">&#8593;</button><button type="button" class="btn" data-x="' +
-  i +
-  '" title="Remove">&#215;</button>';
-const canOn = (t) => !["metric", "sensor", "clock", "media", "viz", "cover", "weather", "printer"].includes(t.type);
+const canOn = (t) => !["metric", "sensor", "clock", "media", "viz", "cover", "weather", "printer", "photo"].includes(t.type);
 /* Colours, then the on state; icon colours sit with them, the icon's style in iconFields. */
 function colorField(t, i) {
   const tx = TXT.concat(SW),
@@ -214,14 +206,20 @@ function colorField(t, i) {
       t.color || autoCol(t),
       "The chart or bar line. Auto follows Colour.",
     );
-  if (iconTile(t))
+  if (iconTile(t) || metricIcon(t))
     h += colRow(
       t,
       i,
       "iconColor",
       tg ? "Off icon colour" : "Icon colour",
       t.color || autoCol(t),
-      "The icon" + (tg ? " while the tile is off" : "") + ". Auto follows Accent colour." + (tg ? "" : LIGHT_HINT(t)),
+      m && scTile(t)
+        ? "The animated icon at rest. Auto is grey; its active parts take Colour, or the warning colour."
+        : "The icon" +
+            (tg ? " while the tile is off" : "") +
+            ". Auto follows " +
+            (m ? "Colour." : "Accent colour.") +
+            (tg ? "" : LIGHT_HINT(t)),
       { extra: tg ? "" : lightBtn(t, i) },
     );
   h +=
@@ -409,7 +407,33 @@ function iconFields(t, i) {
       (t.onIcon ? '<button type="button" class="btn" data-oia="' + i + '">Same</button>' : "") +
       "</div></div>";
   }
+  if (stateTile(t)) h += stateTextField('data-stx="' + i + '"', t.stateText === "hide" ? "hide" : "");
   return grp("Icon", h);
+}
+/* Tiles that write their state ("On", "62%") and can go without. */
+const stateTile = (t) =>
+  (["toggle", "slider", "cover"].includes(t.type) || (t.type === "action" && !!t.entity)) &&
+  !isPcVol(t) &&
+  !t.sub &&
+  !(t.presets && t.presets.length) &&
+  domainOf(t.entity) !== "climate";
+/* v = "mixed" in the group bar when the tiles differ. */
+const stateTextField = (attr, v) =>
+  '<div class="field">' +
+  lbl(
+    "State text",
+    'Hide leaves out the "On", "Off" or "62%" and gives the name its room; a small square tile shows its icon in the middle and the name under it. "Unavailable" still shows.',
+  ) +
+  "<select " +
+  attr +
+  ">" +
+  (v === "mixed" ? '<option value="?" selected disabled>Mixed</option>' : "") +
+  opt("", "Show", v === "") +
+  opt("hide", "Hide", v === "hide") +
+  "</select></div>";
+function setStateText(t, v) {
+  if (v) t.stateText = v;
+  else delete t.stateText;
 }
 /* Tiles with an icon chip: icon style and icon colours apply. */
 const iconTile = (t) => ["action", "toggle", "slider", "sensor", "cover", "agent"].includes(t.type) && !isPcVol(t);

@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "display_ui.h"
 #include "config.h"
+#include "fw_update.h"
 #include "improv_setup.h"
 #include "sntp_dns.h"
 #include <WiFi.h>
@@ -340,6 +341,7 @@ void handleWiFi() {
       Serial.println("Improv: credentials received, restarting");
       Serial.flush();
       delay(200);  // let any pending serial response reach the browser
+      fwConfirm();
       ESP.restart();
     }
     if (improvSetupExpired()) {

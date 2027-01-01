@@ -107,8 +107,8 @@ const scImg = (id, state, on, off) => {
 };
 /* A tile's animated icon in its on colours, "" without one (or without the pack). */
 const scOn = (t) => t.onIconColor || t.color || (t.type === "agent" ? "#B388FF" : autoCol(t));
-/* Charts and metrics draw their icon beside the name: no room for an animated one. */
-const scTile = (t) => (t.anim && !iconOptional(t) ? scImg(t.anim, 1, scOn(t), t.iconColor) : "");
+/* Chart sensors draw their icon beside the name and have no animated one. */
+const scTile = (t) => (t.anim && !chartSensor(t) ? scImg(t.anim, 1, scOn(t), t.iconColor) : "");
 /* How much animated icons move: the deck's setting, a tile may have its own. */
 const SC_MOTION = [
   ["continuous", "Continuous"],
@@ -122,7 +122,11 @@ const scDeckMotion = () => (SC_MOTION.some((m) => m[0] === deck.motion) ? deck.m
 const scMotionOpts = (v) => SC_MOTION.map((m) => opt(m[0], m[1], m[0] === v)).join("");
 function motionField(t, i) {
   if (t.icon === "none" || !scTile(t)) return "";
-  const own = SC_MOTION.some((m) => m[0] === t.motion) ? t.motion : "";
+  const own = SC_MOTION.some((m) => m[0] === t.motion) ? t.motion : "",
+    st = t.iconState,
+    lim = st && typeof st === "object" ? ["above", "below"].find((k) => k in st) || "" : "",
+    ent = !!st && typeof st === "object" && !lim,
+    metric = t.type === "metric";
   return (
     '<div class="field">' +
     lbl("Motion", SC_MOTION_HINT + " Default follows the setting on the Icons card.") +
@@ -131,14 +135,42 @@ function motionField(t, i) {
     '">' +
     opt("", "Default (" + SC_MOTION.find((m) => m[0] === scDeckMotion())[1] + ")", !own) +
     scMotionOpts(own) +
-    "</select></div>"
+    '</select></div><div class="field">' +
+    lbl(
+      "Icon state",
+      (metric
+        ? "Auto: the icon plays larger changes of the value, stays active while the value warns, and for a fan or pump speed in RPM while it turns. Above and Below: active past a value of your own; icons such as a fan or a disk keep moving then."
+        : "Auto: the icon follows the tile's own entity.") +
+        " Always on: it shows its active state, and moves, all the time; for a tile whose value says nothing about it, such as the time a dishwasher ends. By another entity: active while that entity is in the state you give. While the entity is unavailable the icon rests.",
+    ) +
+    '<select data-scs="' +
+    i +
+    '">' +
+    opt("", "Auto", !ent && st !== "on") +
+    opt("on", "Always on", st === "on") +
+    (metric ? opt("above", "Above a value", lim === "above") + opt("below", "Below a value", lim === "below") : "") +
+    opt("ent", "By another entity", ent) +
+    "</select></div>" +
+    (lim
+      ? '<div class="field">' +
+        lbl(
+          lim === "above" ? "Active from" : "Active down from",
+          "In the unit the PC sends, as in the metric list" + (metricUnit(t) ? ": " + metricUnit(t) : "") + ".",
+        ) +
+        '<input type="number" step="any" data-scl="' +
+        i +
+        '" value="' +
+        esc(st[lim]) +
+        '"></div>'
+      : "") +
+    (ent ? entWhenHtml(st, "s" + i, i) : "")
   );
 }
 function renderMotion() {
   $("dkScMotion").innerHTML =
     deck && scPack
       ? '<div class="field" style="margin-top:12px;max-width:260px">' +
-        lbl("Motion", SC_MOTION_HINT + " A tile can have its own setting (Edit > Appearance). Each moving icon costs some speed.") +
+        lbl("Motion", SC_MOTION_HINT + " A tile can have its own setting (Appearance). Each moving icon costs some speed.") +
         '<select id="dkScMo">' +
         scMotionOpts(scDeckMotion()) +
         "</select></div>"
@@ -150,11 +182,54 @@ function renderMotion() {
       renderPage();
     };
 }
+/* "largeIcon" and "nameSize": for every tile with the Large icon style. */
+const LG_ICON = 48;
+/* As the firmware reads it: an imported deck can hold anything. */
+const lgIcon = () =>
+  Number.isInteger(deck.largeIcon) ? Math.min(56, Math.max(32, deck.largeIcon)) & ~1 : LG_ICON;
+function renderIconSize() {
+  if (!deck) return;
+  const v = lgIcon();
+  $("dkLgSize").innerHTML =
+    lbl(
+      "Large icon size",
+      "Of every tile with the icon style Large, animated or not, on the whole deck. Default 48 px. A tile too low for a bigger icon shows it as large as it fits; a tile without a name keeps filling itself with its icon.",
+    ) +
+    '<div class="range-row"><input type="range" id="dkLgPx" min="32" max="56" step="2" aria-label="Large icon size" value="' +
+    v +
+    '"><span class="range-val">' +
+    v +
+    ' px</span></div><div class="field" style="margin-top:12px;max-width:260px">' +
+    lbl(
+      "Name size",
+      "Of the names on the same tiles. Auto: each name in the largest font it fits, so they can differ. Small: all in 14 px. Medium: 17 px. Large: 20 px where it fits, also on two lines in place of the state. A name too long for its tile still gets smaller.",
+    ) +
+    '<select id="dkLgName">' +
+    [["", "Auto"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"]]
+      .map((o) => opt(o[0], o[1], o[0] === (deck.nameSize || "")))
+      .join("") +
+    "</select></div>";
+  $("dkLgName").onchange = (e) => {
+    if (e.target.value) deck.nameSize = e.target.value;
+    else delete deck.nameSize;
+    setDirty(true);
+  };
+  $("dkLgPx").oninput = (e) => {
+    const px = +e.target.value;
+    if (px === LG_ICON) delete deck.largeIcon;
+    else deck.largeIcon = px;
+    e.target.nextElementSibling.textContent = px + " px";
+    setDirty(true);
+  };
+  $("dkLgPx").onchange = () => (undoField = null); // each drag is an undo step
+}
 let scSeen = null;
+/* "x-falling" is played by the tile of "x" itself when its reading drops. */
+const scVariant = (id) => id.endsWith("-falling") && !!scPack.icons[id.slice(0, -8)];
 function renderTween() {
   const t = pages()[cur].tiles[icFor],
     q = $("dkIcQ").value.trim().toLowerCase(),
-    ids = Object.keys(scPack.icons).filter((id) => (id + " " + scTitle(id)).toLowerCase().includes(q)),
+    ids = Object.keys(scPack.icons).filter((id) => !scVariant(id) && (id + " " + scTitle(id)).toLowerCase().includes(q)),
     on = scOn(t);
   $("dkIcInfo").textContent =
     (t.anim ? "Chosen: " + scTitle(t.anim) : "Not animated") +

@@ -21,6 +21,7 @@
 #include "encoder.h"
 #include "audio.h"
 #include "crash_log.h"
+#include "fw_update.h"
 #include "deck_mqtt.h"
 #include "deck_daily.h"
 #include "deck_sd.h"
@@ -47,6 +48,7 @@ void setup() {
   Serial.println(PRODUCT_NAME " " FW_VERSION " boot");
   Serial.printf("Reset reason: %d\n", (int)esp_reset_reason());
   crashLogBegin();
+  fwBegin();
   // The core keeps mallocs up to 4 KB internal; 128 B doubles free internal RAM.
   heap_caps_malloc_extmem_enable(128);
 #if defined(BOARD_WIFI_ESP_HOSTED)
@@ -120,4 +122,5 @@ void loop() {
   displayTick();  // the MQTT snapshot inside reads what thsTick just updated
   tofTick();  // after displayTick(); non-blocking, one boolean check when disabled
   deck::dailyPoll();
+  fwTick();
 }
