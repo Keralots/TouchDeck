@@ -35,7 +35,7 @@
 #define BOARD_BACKLIGHT_FREQ 25000  // vendor BSP
 #define BOARD_BACKLIGHT_HOLD_ON_RESTART 1
 
-// --- Deck grid: provisional, cells about the 7B's size in mm ---
+// --- Deck grid: cells about the 7B's size in mm ---
 #define BOARD_GRID_MAX 6
 #define BOARD_GRID_LANDSCAPE_COLS 5
 #define BOARD_GRID_LANDSCAPE_ROWS 3
