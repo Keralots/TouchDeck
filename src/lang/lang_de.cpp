@@ -291,6 +291,11 @@ static const LangEntry kDe[] = {
   {L_SYS_RESTARTING, "Neustart"},
   {L_SYS_UPLOAD_INCOMPLETE, "Der Upload wurde nicht abgeschlossen"},
   {L_SYS_FW_KEEPS, "Die aktuelle Firmware läuft weiter."},
+  {L_SYS_CHIP_TITLE, "Update des WLAN-Chips"},
+  {L_SYS_CHIP_OLD, "Die Firmware des WLAN-Chips ist zu alt.\nOhne Update verbindet sich das WLAN eventuell nicht."},
+  {L_SYS_CHIP_TIME, "Dauert weniger als eine Minute."},
+  {L_SYS_UPDATE, "Aktualisieren"},
+  {L_SYS_LATER, "Später"},
 
   // Printers
   {L_PRN_PREPARING, "Vorbereitung"},

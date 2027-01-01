@@ -2771,8 +2771,8 @@
               <div class="card hidden" id="coprocBox">
                 <h2 class="card-title">WiFi co-processor</h2>
                 <p class="maintenance-copy">
-                  WiFi runs on a separate chip with its own firmware, which has to match this TouchDeck
-                  build.
+                  WiFi runs on a separate chip with its own firmware. It must not be older than this
+                  TouchDeck build expects; newer is fine.
                 </p>
                 <dl class="facts">
                   <div>
@@ -2789,8 +2789,8 @@
                   <button type="button" class="btn btn-accent hidden" id="coprocUpdate">Update co-processor</button>
                 </div>
                 <p class="field-hint">
-                  Downloads the matching firmware from Espressif and writes it over the WiFi link. Takes about
-                  a minute; keep the deck powered. It restarts when done.
+                  The firmware of the chip is part of TouchDeck, nothing is downloaded. Takes less than a
+                  minute; keep the deck powered. It restarts when done.
                 </p>
               </div>
               <div class="card" id="sdCardBox">

@@ -2281,17 +2281,20 @@ static const char* screenName(ScreenState s) {
   }
 }
 
+static String coprocError;  // last failed update of the WiFi chip
+
 static const char* const FW_PENDING = "This version is new on the deck. Try again when it has run for a minute.";
 
-// POST /api/coprocessor/update - flash the WiFi co-processor with the
-// firmware this build expects; progress in /api/status, restarts when done.
+// POST /api/coprocessor/update - write the built-in firmware to the WiFi chip.
 static void handleCoprocUpdate() {
-  const char* why = FW_PENDING;
-  if (fwPending() || !coprocUpdateStart(&why)) {
-    sendJsonMessage(409, false, why);
+  if (fwPending() || !coprocOutdated() || deck::dailyRunning()) {
+    sendJsonMessage(409, false, fwPending() ? FW_PENDING
+                                : coprocOutdated() ? "Pictures are being downloaded, try again in a minute"
+                                                   : "The WiFi chip is up to date");
     return;
   }
-  sendJsonMessage(200, true, "Co-processor update started. The deck restarts when it is done.");
+  coprocRequest();
+  sendJsonMessage(200, true, "Updating the WiFi chip. The deck shows the progress and restarts when it is done.");
 }
 
 static void handleApiStatus() {
@@ -2304,15 +2307,13 @@ static void handleApiStatus() {
 #if defined(BOARD_WIFI_ESP_HOSTED)
   // The WiFi co-processor's firmware against the one this build expects.
   if (hostedIsInitialized()) {
-    uint32_t a, b, c, x, y, z;
-    hostedGetSlaveVersion(&a, &b, &c);
-    hostedGetHostVersion(&x, &y, &z);
+    String have, want;
+    coprocVersions(have, want);
     JsonObject co = doc["coprocessor"].to<JsonObject>();
-    co["firmware"] = String(a) + "." + b + "." + c;
-    co["expected"] = String(x) + "." + y + "." + z;
-    co["update"] = coprocUpdateState();
-    co["progress"] = coprocUpdateProgress();
-    co["error"] = coprocUpdateError();
+    co["firmware"] = have;
+    co["expected"] = want;
+    co["outdated"] = coprocOutdated();
+    co["error"] = coprocError;
   }
 #endif
   const PcSource* pc0 = pcSource("");
@@ -4045,10 +4046,10 @@ static void handleUpdateInstall() {
   sendJsonMessage(200, true, "Downloading. The deck shows the progress and restarts when it is done.");
 }
 
-// Blocks the loop like an upload does. Other connections free their RAM for TLS.
-static void installRelease() {
-  const String version = installVersion;
-  installVersion = "";
+// Blocks the loop like an upload does. Other connections free their RAM for
+// TLS and stay off the link to the WiFi chip.
+template <typename Install>
+static bool runInstall(String& err, Install install) {
   otaStart();
   auto pause = [](bool on) {
     deck::printersHold(on);
@@ -4059,21 +4060,37 @@ static void installRelease() {
   pause(true);
   esp_task_wdt_delete(NULL);  // connecting can take longer than its timeout
   for (int i = 0; i < 100 && deck::printersBusy(); i++) delay(100);
-  String err;
-  const bool ok = fwInstallRelease(version, installSha, [](uint32_t done, uint32_t total) {
+  const bool ok = install([](uint32_t done, uint32_t total) {
     if (done == total || millis() - otaLastDrawMs >= 150) otaDraw(done, total);
-  }, err);
+  });
   esp_task_wdt_add(NULL);
   if (!ok) {
     pause(false);
     otaFail(err);
-    return;
+    return false;
   }
   otaInProgress = false;
   otaActivated = true;
   deck::sysOtaResult(true, "");
   deckRefreshNow();
   scheduleRestart(1500);
+  return true;
+}
+
+static void installRelease() {
+  const String version = installVersion;
+  installVersion = "";
+  String err;
+  runInstall(err, [&](void (*progress)(uint32_t, uint32_t)) {
+    return fwInstallRelease(version, installSha, progress, err);
+  });
+}
+
+static void installCoproc() {
+  coprocError = "";
+  String err;
+  if (!runInstall(err, [&](void (*progress)(uint32_t, uint32_t)) { return coprocInstall(progress, err); }))
+    coprocError = err;
 }
 
 // POST /api/update/previous - restart into the firmware in the other app slot.
@@ -4264,6 +4281,7 @@ void handleWebServer() {
   if (brandParts) brandUploadCleanup();
   if (tweenParts) tweenUploadCleanup();
   if (installVersion.length()) installRelease();
+  if (coprocTakeRequest() && !otaActivated) installCoproc();
   // A failed update shows its error for a moment, then the previous screen.
   if (otaFailedAt && millis() - otaFailedAt > 4000) {
     otaFailedAt = 0;

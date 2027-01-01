@@ -3,6 +3,13 @@
 The firmware includes the following third-party code. The Opus codec and the ES7210 driver are in the
 Waveshare 7B firmware only; the VL53L0X and DHT sensor libraries are in every firmware.
 
+## ESP-Hosted co-processor firmware
+
+The firmware for ESP32-P4 boards contains the unmodified
+[ESP-Hosted](https://github.com/espressif/esp-hosted-mcu) 2.12.3 firmware for the ESP32-C6 WiFi chip,
+Copyright Espressif Systems (Shanghai) CO LTD, licensed under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
 ## Opus codec (libopus)
 
 Built from [codec-opus](https://github.com/pschatzmann/codec-opus), the Arduino packaging of [libopus](https://opus-codec.org/).

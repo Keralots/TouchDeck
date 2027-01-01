@@ -293,6 +293,11 @@ static const LangEntry kEn[] = {
   {L_SYS_RESTARTING, "Restarting"},
   {L_SYS_UPLOAD_INCOMPLETE, "The upload did not complete"},
   {L_SYS_FW_KEEPS, "The current firmware keeps running."},
+  {L_SYS_CHIP_TITLE, "WiFi chip update"},
+  {L_SYS_CHIP_OLD, "The firmware of the WiFi chip is too old.\nWithout the update WiFi may not connect."},
+  {L_SYS_CHIP_TIME, "Takes less than a minute."},
+  {L_SYS_UPDATE, "Update"},
+  {L_SYS_LATER, "Later"},
 
   // Printers
   {L_PRN_PREPARING, "Preparing"},
