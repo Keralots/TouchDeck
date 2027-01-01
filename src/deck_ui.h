@@ -82,6 +82,9 @@ bool deckInstallTween(const char* uploaded, String& err);
 bool deckDropTween();
 bool deckInstallBrand(const char* font, const char* names, String& err);
 bool deckRemoveBrand(String& err);
+// PSRAM for a moment: drops the swipe image of the page furthest away, which is
+// taken again later. False when there is none or a swipe is running.
+bool deckFreeFarPageImage();
 // Printers for the portal: config, whether secrets are stored, live status.
 String deckPrintersJson();
 // A PC's or the deck's own reading as a metric tile writes it: "3.5 GHz", "3d 4h".
