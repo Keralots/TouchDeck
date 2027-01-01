@@ -797,7 +797,7 @@ bool tileNameless(const TileDef& t);  // no name on the tile: hidden, or an acti
 String tileSub(const TileRt& r);
 void markPageStale(int page);
 // Fresh image of a page into its swipe buffer (sh.src); false while a gesture owns them.
-bool snapPage(int page);
+bool snapPage(int page, bool needed = false);
 extern uint32_t s_gen;  // UI generation, see compSetHoldGen
 uint32_t tileBg(const TileDef& d);
 uint32_t tileAccent(const TileDef& def);

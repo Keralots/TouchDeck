@@ -15,6 +15,8 @@
 #include "boards/ws_p4_7b.h"
 #elif defined(BOARD_IS_VIEWE_P4_7)
 #include "boards/viewe_p4_7.h"
+#elif defined(BOARD_IS_VIEWE_S31_43)
+#include "boards/viewe_s31_43.h"
 #else
 #error "No board selected: define BOARD_IS_<name> in the platformio.ini env"
 #endif

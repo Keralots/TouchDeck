@@ -2499,7 +2499,12 @@ static void handleLiveScreenshot() {
     server.send(503, "text/plain", "Not enough RAM for a screenshot");
     return;
   }
-  if (!captureShot(fb)) {
+  bool captured = captureShot(fb);
+  if (!captured) {
+    shot.release();
+    captured = deckFreeFarPageImage() && captureShot(fb);
+  }
+  if (!captured) {
     shot.release();
     server.send(503, "text/plain", "Not enough RAM for a screenshot");
     return;

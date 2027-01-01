@@ -11,7 +11,7 @@
 #include <Preferences.h>
 #include <esp_heap_caps.h>
 #include <esp_random.h>
-#include <mbedtls/md.h>
+#include "sha256_compat.h"
 #include <vector>
 #include "improv_setup.h"
 #include "deck_viz.h"
@@ -538,8 +538,10 @@ bool pcSendCommand(const String& pcId, const char* cmd, String& err) {
   }
   const String msg = String(pc->id) + "|" + nonce + "|" + cmd;
   uint8_t mac[32];
-  mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), pc->key, 32,
-                  (const uint8_t*)msg.c_str(), msg.length(), mac);
+  if (!hmacSha256(pc->key, 32, (const uint8_t*)msg.c_str(), msg.length(), mac)) {
+    err = "signing failed";
+    return false;
+  }
   char sig[65];
   toHex(mac, 32, sig);
   JsonDocument doc;

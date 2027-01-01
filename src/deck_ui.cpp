@@ -834,6 +834,19 @@ bool bandRun(uint32_t now);
 bool bandStart(int pick);
 bool s_animDrewPass = false;  // this loop pass drew an animation frame
 
+// The pages one gesture away: next / previous column, then below and above in this one. -1 = none.
+struct NearPages {
+  int p[4];
+  explicit NearPages(int a) {
+    const int c = sh.col[a];
+    p[0] = c + 1 < sh.nCols ? sh.colCur[c + 1] : -1;
+    p[1] = c > 0 ? sh.colCur[c - 1] : -1;
+    p[2] = a + 1 < s_count && sh.col[a + 1] == c ? a + 1 : -1;
+    p[3] = a > 0 && sh.col[a - 1] == c ? a - 1 : -1;
+  }
+  bool has(int i) const { return i >= 0 && (i == p[0] || i == p[1] || i == p[2] || i == p[3]); }
+};
+
 // A pass already this long leaves image work to a later one, for at most
 // PASS_DEFER_MS: on busy pages most passes are long.
 constexpr uint32_t PASS_BUSY_US = 40000, PASS_DEFER_MS = 300;
@@ -869,18 +882,14 @@ void refreshOneSnapshot() {
     s_panelSnapMs = now;
     return;
   }
-  // The pages one gesture away first: next / previous column, then the
-  // pages above and below in this column.
   const int a = sh.active;
-  const int c = sh.col[a];
   int pick = -1;
-  const int order[4] = {c + 1 < sh.nCols ? sh.colCur[c + 1] : -1, c > 0 ? sh.colCur[c - 1] : -1,
-                        a + 1 < s_count && sh.col[a + 1] == c ? a + 1 : -1,
-                        a > 0 && sh.col[a - 1] == c ? a - 1 : -1};
+  const NearPages nearPages(a);  // these first
+  const int* order = nearPages.p;
   // The shown page swipes from the live frame; only closing the panel slides
   // off its image (showPanel marks it), so then it goes first. Pages further
   // away get a fresh image when goToPage slides to them, so their old one stands.
-  auto near = [&](int p) { return p == a || p == order[0] || p == order[1] || p == order[2] || p == order[3]; };
+  auto near = [&](int p) { return p == a || nearPages.has(p); };
   auto due = [&](int p) {
     return p >= 0 && s_pages[p].stale && !s_pages[p].wallBake && (p != a || s_qp.open) && (!sh.valid[p] || near(p)) &&
            (s_pages[p].snap || now - s_pages[p].snapMs >= SNAP_RETRY_MS);
@@ -1000,10 +1009,42 @@ void bandStep() {
   pg.snapMs = s_lastSnapMs = millis();
 }
 
-bool snapPage(int pick) {
+// Drops the swipe image of the page furthest from the shown one; it is taken
+// again when there is room. Never the image of `keep`.
+bool freeFarImage(bool nearToo, int keep) {
+  const int a = sh.active;
+  const NearPages near(a);
+  int pick = -1, far = 0;
+  for (int i = 0; i < s_count; i++) {
+    if (i == a || i == keep || !s_pages[i].snap || (!nearToo && near.has(i))) continue;
+    const int d = (near.has(i) ? 0 : MAX_PAGES * MAX_PAGES) + abs(sh.col[i] - sh.col[a]) * MAX_PAGES + abs(i - a);
+    if (d > far) {
+      far = d;
+      pick = i;
+    }
+  }
+  if (pick < 0) return false;
+  portENTER_CRITICAL(&s_mux);
+  const bool owned = sh.owned;  // a swipe may be reading it
+  if (!owned) sh.valid[pick] = false;
+  portEXIT_CRITICAL(&s_mux);
+  if (owned) return false;
+  if (s_band.page == pick) bandCancel();
+  Page& pg = s_pages[pick];
+  lv_draw_buf_destroy(pg.snap);
+  pg.snap = nullptr;
+  pg.stale = true;
+  pg.snapMs = millis();
+  return true;
+}
+
+bool snapPage(int pick, bool needed) {
   Page& pg = s_pages[pick];
   // A page that just came has none yet; with PSRAM short it is tried again later.
-  if (!pg.snap) pg.snap = lv_draw_buf_create(logicalW(), logicalH(), LV_COLOR_FORMAT_RGB565, 0);
+  auto make = [] { return lv_draw_buf_create(logicalW(), logicalH(), LV_COLOR_FORMAT_RGB565, 0); };
+  if (!pg.snap) pg.snap = make();
+  // Without an image the page cannot be swiped to: one further away gives its room.
+  if (!pg.snap && (needed || NearPages(sh.active).has(pick)) && freeFarImage(false, pick)) pg.snap = make();
   if (!pg.snap) {
     pg.snapMs = millis();
     return false;
@@ -1038,7 +1079,7 @@ bool slideTo(int i) {
   if (i == a || s_pages[i].wallBake) return false;
   if (s_pages[i].stale || !sh.valid[i]) {
     if (s_band.page == i) bandCancel();
-    if (!snapPage(i)) return false;
+    if (!snapPage(i, true)) return false;
   }
   const int c = sh.col[a], ci = sh.col[i];
   const bool vertical = c == ci;
@@ -2390,6 +2431,8 @@ bool deckRemoveBrand(String& err) {
   lv_obj_invalidate(lv_screen_active());
   return ok;
 }
+
+bool deckFreeFarPageImage() { return freeFarImage(true, -1); }
 
 String deckPrintersJson() {
   JsonDocument doc;
