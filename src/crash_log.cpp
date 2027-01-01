@@ -8,11 +8,12 @@
 
 namespace {
 
-constexpr uint32_t CRASH_MAGIC = 0x43524153;
+constexpr uint32_t CRASH_MAGIC = 0x43524132;  // new value when CrashRecord changes
 constexpr unsigned CRASH_DEPTH = 16;
 
 struct CrashRecord {
   uint32_t magic;
+  char elf[9];  // build that crashed, stored at its boot: after an OTA another build reads the record
   int core;
   uint32_t pc;
   char reason[48];
@@ -48,11 +49,10 @@ void crashLogBegin() {
   Preferences prefs;
   // RTC memory holds garbage after power-on.
   if (s_rec.magic == CRASH_MAGIC && esp_reset_reason() != ESP_RST_POWERON) {
-    char sha[9];
-    esp_app_get_elf_sha256(sha, sizeof(sha));
+    s_rec.elf[sizeof(s_rec.elf) - 1] = 0;
     s_rec.abortMsg[sizeof(s_rec.abortMsg) - 1] = 0;  // RTC record from an older build
     char line[480];
-    int len = snprintf(line, sizeof(line), "elf %s core %d %s%s%s pc 0x%08lx bt", sha, s_rec.core,
+    int len = snprintf(line, sizeof(line), "elf %s core %d %s%s%s pc 0x%08lx bt", s_rec.elf, s_rec.core,
                        s_rec.reason, s_rec.abortMsg[0] ? " | " : "", s_rec.abortMsg, (unsigned long)s_rec.pc);
     for (unsigned i = 0; i < s_rec.depth && i < CRASH_DEPTH && len < (int)sizeof(line) - 12; i++)
       len += snprintf(line + len, sizeof(line) - len, " 0x%08lx", (unsigned long)s_rec.backtrace[i]);
@@ -69,6 +69,7 @@ void crashLogBegin() {
     prefs.end();
   }
   s_rec.magic = 0;
+  esp_app_get_elf_sha256(s_rec.elf, sizeof(s_rec.elf));
   set_arduino_panic_handler(onPanic, nullptr);
 }
 

@@ -937,6 +937,7 @@ bool haHasToken() {
 }
 
 HaLink haLink() {
+  if (!s_lock) return HA_NOT_CONFIGURED;  // the deck did not start: no panel
   Lock g;
   return s_link;
 }
@@ -1009,6 +1010,31 @@ bool haGetEntity(const String& id, HaEntity& out) {
   if (!en) return false;
   out = en->e;
   return true;
+}
+
+void haValuesJson(JsonObject out) {
+  if (!s_lock) return;
+  Lock g;
+  for (const Entry& en : s_store) {
+    const HaEntity& e = en.e;
+    if (!e.known) continue;
+    JsonObject o = out[en.id].to<JsonObject>();
+    o["s"] = e.state;
+    if (e.unit.length()) o["u"] = e.unit;
+    const int level = e.brightness < 0 ? e.level : e.state == "on" ? (e.brightness * 100 + 127) / 255 : 0;
+    if (level >= 0) o["l"] = level;
+    if (isfinite(e.numMin) && isfinite(e.numMax)) {
+      o["r"][0] = e.numMin;
+      o["r"][1] = e.numMax;
+    }
+    if (isfinite(e.target)) o["t"] = e.target;
+    if (isfinite(e.targetLow) && isfinite(e.targetHigh)) {
+      o["tr"][0] = e.targetLow;
+      o["tr"][1] = e.targetHigh;
+    }
+    if (isfinite(e.current)) o["c"] = e.current;
+    if (e.mediaTitle.length()) o["m"] = e.mediaTitle;
+  }
 }
 
 uint32_t haStoreVersion() {

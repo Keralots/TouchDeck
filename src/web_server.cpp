@@ -35,12 +35,14 @@
 #include "deck_tweenicons.h"
 #include "deck_art.h"
 #include "deck_wall.h"
+#include "deck_photo.h"
 #include "deck_panel.h"
 #include "deck_daily.h"
 #include "deck_sys.h"
 #include "psram_json.h"
 #include "crash_log.h"
 #include "coproc_update.h"
+#include "fw_update.h"
 #include <LittleFS.h>
 #include "web_pool.h"
 #include <ArduinoJson.h>
@@ -2279,15 +2281,20 @@ static const char* screenName(ScreenState s) {
   }
 }
 
-// POST /api/coprocessor/update - flash the WiFi co-processor with the
-// firmware this build expects; progress in /api/status, restarts when done.
+static String coprocError;  // last failed update of the WiFi chip
+
+static const char* const FW_PENDING = "This version is new on the deck. Try again when it has run for a minute.";
+
+// POST /api/coprocessor/update - write the built-in firmware to the WiFi chip.
 static void handleCoprocUpdate() {
-  const char* why = nullptr;
-  if (!coprocUpdateStart(&why)) {
-    sendJsonMessage(409, false, why);
+  if (fwPending() || !coprocOutdated() || deck::dailyRunning()) {
+    sendJsonMessage(409, false, fwPending() ? FW_PENDING
+                                : coprocOutdated() ? "Pictures are being downloaded, try again in a minute"
+                                                   : "The WiFi chip is up to date");
     return;
   }
-  sendJsonMessage(200, true, "Co-processor update started. The deck restarts when it is done.");
+  coprocRequest();
+  sendJsonMessage(200, true, "Updating the WiFi chip. The deck shows the progress and restarts when it is done.");
 }
 
 static void handleApiStatus() {
@@ -2300,15 +2307,13 @@ static void handleApiStatus() {
 #if defined(BOARD_WIFI_ESP_HOSTED)
   // The WiFi co-processor's firmware against the one this build expects.
   if (hostedIsInitialized()) {
-    uint32_t a, b, c, x, y, z;
-    hostedGetSlaveVersion(&a, &b, &c);
-    hostedGetHostVersion(&x, &y, &z);
+    String have, want;
+    coprocVersions(have, want);
     JsonObject co = doc["coprocessor"].to<JsonObject>();
-    co["firmware"] = String(a) + "." + b + "." + c;
-    co["expected"] = String(x) + "." + y + "." + z;
-    co["update"] = coprocUpdateState();
-    co["progress"] = coprocUpdateProgress();
-    co["error"] = coprocUpdateError();
+    co["firmware"] = have;
+    co["expected"] = want;
+    co["outdated"] = coprocOutdated();
+    co["error"] = coprocError;
   }
 #endif
   const PcSource* pc0 = pcSource("");
@@ -3197,11 +3202,15 @@ static void wallUploadCleanup() {
   deck::wallFs().remove(wallUploadPath());
 }
 
+// The single picture of old firmware goes with the first own one, unless the wallpaper shows
+// another gallery: a slideshow tile's upload must not take the wallpaper away.
+static bool wallReplacesLegacy() { return !deck::wallOnSd() && (deck::wallSource() == 0 || deck::wallSource() == 2); }
+
 // Free space plus the legacy picture a stored JPEG replaces. usedBytes() walks
 // the whole file system, so uploads measure once, not per chunk.
 static uint64_t wallRoom(bool portrait) {
   uint64_t room = deck::wallFreeBytes();
-  if (deck::wallOnSd()) return room;
+  if (!wallReplacesLegacy()) return room;
   File f = LittleFS.open(wallFile(portrait), "r");
   if (f) room += f.size();
   return room;
@@ -3220,8 +3229,6 @@ static void handleWallUpload() {
       if (!deck::wallOnSd() && !deck::deckFsReady()) wallError = "file system not available";
       else if (daily && !deck::wallValidName(server.arg("n"))) wallError = "daily uploads need n=<8 hex>.jpg";
       else if (daily && deck::dailyRunning()) wallError = "the deck is downloading daily pictures";
-      else if (!daily && deck::wallSource() == 1)
-        wallError = "daily pictures are downloaded, switch to My pictures to add your own";
       else {
         wallUploadCleanup();
         wallUploadRoom = wallRoom(server.arg("o") == "p");
@@ -3292,12 +3299,17 @@ static void handleWallFinish() {
     deck::wallCurrent(p);  // Capture the empty gallery before adding its first file.
     deck::wallFs().mkdir(deck::wallRoot());
     deck::wallFs().mkdir(deck::wallDir(p, false));
-    if (!deck::wallOnSd()) LittleFS.remove(wallFile(p));
     const String path = String(deck::wallDir(p, false)) + "/" + name;
     if (!deck::wallFs().rename(wallUploadPath(), path)) err = "could not store the picture";
-    else if (deck::wallFreeBytes() < deck::WALL_RESERVE) {
+    else if (wallRoom(p) < deck::WALL_RESERVE) {
       deck::wallFs().remove(path);
       err = "flash full";
+    } else if (wallReplacesLegacy()) {
+      LittleFS.remove(wallFile(p));
+      if (deck::wallFreeBytes() < deck::WALL_RESERVE) {  // it did not go
+        deck::wallFs().remove(path);
+        err = "flash full";
+      }
     }
   }
   if (err.length()) {
@@ -3307,7 +3319,8 @@ static void handleWallFinish() {
   }
   deck::wallIndexChanged(p, false, name);
   deck::wallGalleryChanged(p);
-  if (files.empty() && deck::wallSource() != 3)
+  // The first own picture goes up at once, unless the wallpaper shows another gallery.
+  if (files.empty() && (deck::wallSource() == 0 || deck::wallSource() == 2))
     deck::wallRequest(p, deck::wallSource() == 2 ? "m/" + String(name) : String(name));
   const int index = server.arg("i").toInt(), count = server.arg("c").toInt();
   if (index > 0 && count >= index) {
@@ -3316,6 +3329,114 @@ static void handleWallFinish() {
     deckToast(toast);
   }
   handleWallsStatus();
+}
+
+// Pictures of photo tiles: GET lists them, ?n= sends one. The upload's answer carries the new name.
+static File photoUpload;
+static String photoError;
+static size_t photoBytes;
+static int photoParts;
+static bool photoComplete;
+
+static void handlePhotos() {
+  const String name = server.arg("n");
+  if (name.length()) {
+    File f;
+    if (deck::wallValidName(name)) f = deck::wallFs().open(String(deck::photoDir()) + "/" + name, "r");
+    if (!f) {
+      sendJsonMessage(404, false, "picture not found");
+      return;
+    }
+    server.sendHeader("Cache-Control", "public, max-age=3600");
+    sendFile(f, "image/jpeg");
+    return;
+  }
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["max"] = deck::photoMax();
+  doc["maxJpeg"] = (uint32_t)deck::photoMaxBytes();
+  doc["sd"] = deck::wallOnSd();
+  JsonArray files = doc["files"].to<JsonArray>();
+  for (const auto& f : deck::photoFiles()) files.add(f.name());
+  sendJson(doc);
+}
+
+static void photoUploadCleanup() {
+  if (photoUpload) photoUpload.close();
+  deck::wallFs().remove(deck::photoTemp());
+  photoParts = 0;
+  photoBytes = 0;
+  photoComplete = false;
+  photoError = "";
+}
+
+static void handlePhotoUpload() {
+  if (!multipartRequest()) return;
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    if (photoParts == 0) {
+      photoUploadCleanup();
+      if (!deck::wallOnSd() && !deck::deckFsReady()) photoError = "file system not available";
+      else if ((int)deck::photoFiles().size() >= deck::photoMax())
+        photoError = "the deck holds " + String(deck::photoMax()) + " tile pictures, delete one first";
+      else if (deck::wallFreeBytes() < deck::WALL_RESERVE + deck::photoMaxBytes()) photoError = "storage full";
+      else {
+        deck::wallFs().mkdir(deck::photoDir());
+        photoUpload = deck::wallFs().open(deck::photoTemp(), "w");
+        if (!photoUpload) photoError = "cannot create the file";
+      }
+    } else {
+      photoError = "expected one picture";
+    }
+    photoParts++;
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    esp_task_wdt_reset();
+    if (photoError.length() || !photoUpload) return;
+    photoBytes += up.currentSize;
+    if (photoBytes > deck::photoMaxBytes()) photoError = "picture too large";
+    else if (photoUpload.write(up.buf, up.currentSize) != up.currentSize) photoError = "storage full";
+  } else {
+    if (photoUpload) photoUpload.close();
+    photoComplete = up.status == UPLOAD_FILE_END && photoBytes && photoBytes == up.totalSize;
+    if (up.status == UPLOAD_FILE_ABORTED) photoUploadCleanup();
+  }
+}
+
+static void handlePhotoFinish() {
+  String err = photoError;
+  if (!err.length() && (photoParts != 1 || !photoComplete || !multipartRequest())) err = "expected one JPEG file";
+  if (!err.length() && !deck::photoValidate(deck::photoTemp())) err = "expected a baseline JPEG";
+  String name;
+  if (!err.length()) {
+    const auto files = deck::photoFiles();
+    char next[13];
+    // By time, so a deleted picture's name does not come back while browsers still cache it.
+    const uint32_t last = files.empty() ? 0 : (uint32_t)files.back().id;
+    const uint32_t now = (uint32_t)time(nullptr);
+    snprintf(next, sizeof(next), "%08lx.jpg", (unsigned long)(now > 1700000000 ? std::max(last + 1, now) : esp_random() >> 2));
+    name = next;
+    const String path = String(deck::photoDir()) + "/" + name;
+    if (deck::wallFs().exists(path) || !deck::wallFs().rename(deck::photoTemp(), path)) err = "could not store the picture";
+  }
+  photoUploadCleanup();
+  if (err.length()) {
+    sendJsonMessage(400, false, err.c_str());
+    return;
+  }
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["name"] = name;
+  sendJson(doc);
+}
+
+static void handlePhotoDelete() {
+  const String name = server.arg("n");
+  if (!deck::wallValidName(name) || !deck::wallFs().remove(String(deck::photoDir()) + "/" + name)) {
+    sendJsonMessage(404, false, "picture not found");
+    return;
+  }
+  deckPhotoDeleted(String(deck::photoDir()) + "/" + name);
+  sendJsonMessage(200, true, "deleted");
 }
 
 // Keep this separate from the multipart route so POST query arguments survive.
@@ -3361,7 +3482,10 @@ static void handleWallsDelete() {
     const bool listed = std::any_of(list.begin(), list.end(), [id](const deck::WallFile& f) {
       return (uint32_t)f.id == (uint32_t)id;
     });
-    if (listed) ok &= deck::wallRemoveFile(p, daily, name);
+    if (listed) {
+      ok &= deck::wallRemoveFile(p, daily, name);
+      deckPhotoDeleted(String(deck::wallDir(p, daily)) + "/" + name);
+    }
     esp_task_wdt_reset();
   }
   deck::wallGalleryChanged(p);
@@ -3398,7 +3522,7 @@ static void handleWallsShow() {
 }
 
 static void handleDailyRun() {
-  if (!deck::dailyStart()) sendJsonMessage(409, false, "already fetching, offline, a printer is on, or waiting for clock sync");
+  if (!deck::dailyStart()) sendJsonMessage(409, false, "already fetching, offline, a printer has a job, or waiting for clock sync");
   else sendJsonMessage(200, true, "Fetching daily pictures.");
 }
 
@@ -3635,6 +3759,39 @@ static void handlePcPairCancel() {
   sendJsonMessage(200, true, "Pairing cancelled");
 }
 
+// GET /api/deck/values - what the portal's editor shows on the tiles: "link", "ha"
+// (haValuesJson), "clock" and "pc": {"<id>" or "@deck": [[metric id, text], ...]}.
+static void handleDeckValues() {
+  JsonDocument doc(psramJson());
+  doc["link"] = deck::haLinkName(deck::haLink());
+  deck::haValuesJson(doc["ha"].to<JsonObject>());
+  if (backlightTimeValid()) {
+    const time_t now = time(nullptr);
+    struct tm lt;
+    localtime_r(&now, &lt);
+    char text[8];
+    snprintf(text, sizeof(text), netSettings.use24h ? "%02d:%02d" : "%d:%02d",
+             netSettings.use24h ? lt.tm_hour : (lt.tm_hour + 11) % 12 + 1, lt.tm_min);
+    doc["clock"] = text;
+  }
+  JsonObject pcs = doc["pc"].to<JsonObject>();
+  const auto add = [&pcs](const char* id, const PcSource& src) {
+    JsonArray list = pcs[id].to<JsonArray>();
+    for (uint8_t i = 0; i < src.data.count; i++) {
+      const PcMetric& m = src.data.metrics[i];
+      if (!isfinite(m.value)) continue;
+      JsonArray v = list.add<JsonArray>();
+      v.add(m.id);
+      v.add(deckMetricText(&src, m));
+    }
+  };
+  for (int p = 0; p < MAX_PCS; p++)
+    if (pcSources[p].used && pcSources[p].data.online) add(pcSources[p].id, pcSources[p]);
+  if (const PcSource* dev = deviceSource()) add("@deck", *dev);
+  if (doc.overflowed()) return sendJsonMessage(500, false, "Out of memory");
+  sendJson(doc);
+}
+
 // GET /api/pc/status?id=<pc_id> -> {"known", "paired"}: the companion checks the
 // device still holds its key (it is gone after a flash erase).
 static void handlePcStatus() {
@@ -3730,14 +3887,17 @@ static ScreenState otaPrevScreen = SCREEN_DECK;
 static uint32_t otaLastDrawMs = 0;
 static uint32_t otaFailedAt = 0;
 
+static void otaDraw(uint32_t done, uint32_t total) {
+  otaLastDrawMs = millis();
+  deck::sysOtaProgress(done, total);
+  deckRefreshNow();
+}
+
 static void otaShowProgress(uint32_t done, bool force) {
-  const uint32_t now = millis();
-  if (!force && now - otaLastDrawMs < 150) return;
-  otaLastDrawMs = now;
+  if (!force && millis() - otaLastDrawMs < 150) return;
   // The request body is the firmware plus a few hundred bytes of multipart.
   const size_t total = server.clientContentLength();
-  deck::sysOtaProgress(done, total > done ? (uint32_t)total : 0);
-  deckRefreshNow();
+  otaDraw(done, total > done ? (uint32_t)total : 0);
 }
 
 static void otaFail(const String& message) {
@@ -3751,20 +3911,32 @@ static void otaFail(const String& message) {
 
 static bool otaSucceeded = false;  // this request carried a complete image
 
+static bool otaActivated = false;  // the next start is another firmware: no more requests
+
+static void otaStart() {
+  otaError = "";
+  otaInProgress = true;
+  otaFailedAt = 0;
+  fwKeepLayout();
+  if (getScreenState() != SCREEN_OTA_UPDATE) otaPrevScreen = getScreenState();
+  setScreenState(SCREEN_OTA_UPDATE);
+  deck::sysScreenRelayout();  // a retry right after a failure starts clean
+  displayTick();
+  otaShowProgress(0, true);
+}
+
 static void handleOtaUpload() {
   if (!multipartRequest()) return;
   HTTPUpload& upload = server.upload();
 
   if (upload.status == UPLOAD_FILE_START) {
-    otaError = "";
-    otaInProgress = true;
+    if (otaActivated) return;  // a second file in the same form
     otaFirstChunk = true;
-    otaFailedAt = 0;
-    if (getScreenState() != SCREEN_OTA_UPDATE) otaPrevScreen = getScreenState();
-    setScreenState(SCREEN_OTA_UPDATE);
-    deck::sysScreenRelayout();  // a retry right after a failure starts clean
-    displayTick();
-    otaShowProgress(0, true);
+    if (fwPending()) {
+      otaError = FW_PENDING;
+      return;
+    }
+    otaStart();
     Serial.printf("OTA: start, file=%s\n", upload.filename.c_str());
 
     const esp_partition_t* partition = esp_ota_get_next_update_partition(NULL);
@@ -3782,9 +3954,9 @@ static void handleOtaUpload() {
     }
 
   } else if (upload.status == UPLOAD_FILE_WRITE) {
-    if (!otaInProgress) return;
-    // loop() cannot feed the task watchdog during the upload; feed it per chunk.
+    // loop() cannot feed the task watchdog during the upload, a refused one included.
     esp_task_wdt_reset();
+    if (!otaInProgress) return;
     if (otaFirstChunk && upload.currentSize > 0) {
       otaFirstChunk = false;
       if (upload.buf[0] != 0xE9) {
@@ -3807,6 +3979,9 @@ static void handleOtaUpload() {
       Serial.printf("OTA: success, %u bytes\n", upload.totalSize);
       otaInProgress = false;
       otaSucceeded = true;
+      // Here, not in handleOtaFinish(): that one is skipped when the client drops now.
+      otaActivated = true;
+      scheduleRestart(1500);
       deck::sysOtaResult(true, "");
       deckRefreshNow();
     } else {
@@ -3814,6 +3989,7 @@ static void handleOtaUpload() {
     }
 
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    if (!otaInProgress) return;
     Update.abort();
     otaFail("Upload aborted");
   }
@@ -3832,7 +4008,108 @@ static void handleOtaFinish() {
   }
   server.send(200, "application/json",
     "{\"status\":\"ok\",\"message\":\"Update successful. Restarting...\"}");
+}
+
+// ---------------------------------------------------------------------------
+//  Firmware versions (fw_update.h)
+// ---------------------------------------------------------------------------
+static String installVersion, installSha;  // set: install at the next loop pass
+
+// GET /api/update - what the portal's Firmware update card needs.
+static void handleUpdateGet() {
+  JsonDocument doc;
+  if (fwReleaseSuffix()) doc["suffix"] = fwReleaseSuffix();
+  doc["error"] = otaError;
+  fwStatusJson(doc.as<JsonObject>());
+  sendJson(doc);
+}
+
+// POST /api/update/install (version, sha256) - the page looked both up on GitHub.
+static void handleUpdateInstall() {
+  const String version = server.arg("version"), sha = server.arg("sha256");
+  bool ok = fwReleaseSuffix() && version.length() && version.length() <= 24 && sha.length() == 64;
+  for (char c : version) ok = ok && (isalnum((unsigned char)c) || c == '.' || c == '-');
+  if (!ok) {
+    sendJsonMessage(400, false, "Unknown version");
+    return;
+  }
+  if (fwPending()) {
+    sendJsonMessage(409, false, FW_PENDING);
+    return;
+  }
+  if (deck::dailyRunning()) {
+    sendJsonMessage(409, false, "Pictures are being downloaded, try again in a minute");
+    return;
+  }
+  installVersion = version;
+  installSha = sha;
+  sendJsonMessage(200, true, "Downloading. The deck shows the progress and restarts when it is done.");
+}
+
+// Blocks the loop like an upload does. Other connections free their RAM for
+// TLS and stay off the link to the WiFi chip.
+template <typename Install>
+static bool runInstall(String& err, Install install) {
+  otaStart();
+  auto pause = [](bool on) {
+    deck::printersHold(on);
+    deck::haPause(on);
+    mqttPause(on);
+    pcMetricsPause(on);
+  };
+  pause(true);
+  esp_task_wdt_delete(NULL);  // connecting can take longer than its timeout
+  for (int i = 0; i < 100 && deck::printersBusy(); i++) delay(100);
+  const bool ok = install([](uint32_t done, uint32_t total) {
+    if (done == total || millis() - otaLastDrawMs >= 150) otaDraw(done, total);
+  });
+  esp_task_wdt_add(NULL);
+  if (!ok) {
+    pause(false);
+    otaFail(err);
+    return false;
+  }
+  otaInProgress = false;
+  otaActivated = true;
+  deck::sysOtaResult(true, "");
+  deckRefreshNow();
   scheduleRestart(1500);
+  return true;
+}
+
+static void installRelease() {
+  const String version = installVersion;
+  installVersion = "";
+  String err;
+  runInstall(err, [&](void (*progress)(uint32_t, uint32_t)) {
+    return fwInstallRelease(version, installSha, progress, err);
+  });
+}
+
+static void installCoproc() {
+  coprocError = "";
+  String err;
+  if (!runInstall(err, [&](void (*progress)(uint32_t, uint32_t)) { return coprocInstall(progress, err); }))
+    coprocError = err;
+}
+
+// POST /api/update/previous - restart into the firmware in the other app slot.
+static void handleUpdatePrevious() {
+  String err = FW_PENDING;
+  if (fwPending() || !fwBootPrevious(err)) {
+    sendJsonMessage(409, false, err.c_str());
+    return;
+  }
+  sendJsonMessage(200, true, "Restarting into the previous version");
+  otaActivated = true;
+  scheduleRestart(1000);
+}
+
+// GET /api/update/layout?slot=app0 - a stored layout copy; the page posts it to /api/deck.
+static void handleUpdateLayout() {
+  const String text = fwLayoutCopy(server.arg("slot"));
+  if (text.length()) server.send(200, "application/json", text);
+  else sendJsonMessage(404, false, "No layout copy");
 }
 
 // ---------------------------------------------------------------------------
@@ -3914,6 +4191,7 @@ void initWebServer() {
   server.on("/api/deck/tap", HTTP_POST, handleDeckTap);
   server.on("/api/deck/timer", HTTP_GET, handleTimerGet);
   server.on("/api/deck/timer", HTTP_POST, handleTimerPost);
+  server.on("/api/deck/values", HTTP_GET, handleDeckValues);
   server.on("/api/pc/forget", HTTP_POST, handlePcForget);
   server.on("/api/pc/status", HTTP_GET, handlePcStatus);
   server.on("/api/pc/pair", HTTP_POST, handlePcPair);
@@ -3941,6 +4219,9 @@ void initWebServer() {
   server.on("/api/deck/walls/fx", HTTP_POST, handleWallsFx);
   server.on("/api/deck/walls", HTTP_POST, handleWallFinish, portalAuthUpload(handleWallUpload));
   server.on("/api/deck/walls/delete", HTTP_POST, handleWallsDelete);
+  server.on("/api/deck/photos", HTTP_GET, handlePhotos);
+  server.on("/api/deck/photos", HTTP_POST, handlePhotoFinish, portalAuthUpload(handlePhotoUpload));
+  server.on("/api/deck/photos/delete", HTTP_POST, handlePhotoDelete);
   server.on("/api/deck/walls/show", HTTP_POST, handleWallsShow);
   server.on("/api/deck/walls/next", HTTP_POST, handleWallsNext);
   server.on("/api/deck/daily", HTTP_GET, handleDailyStatus);
@@ -3971,6 +4252,10 @@ void initWebServer() {
   server.on("/api/ha/forget", HTTP_POST, handleHaForget);
   server.on("/api/ha/home", HTTP_GET, handleHaHome);
   server.on("/api/ha/entities", HTTP_GET, handleHaEntities);
+  server.on("/api/update", HTTP_GET, handleUpdateGet);
+  server.on("/api/update/install", HTTP_POST, handleUpdateInstall);
+  server.on("/api/update/previous", HTTP_POST, handleUpdatePrevious);
+  server.on("/api/update/layout", HTTP_GET, handleUpdateLayout);
   server.on("/ota/upload", HTTP_POST, handleOtaFinish, portalAuthUpload(handleOtaUpload));
 
   portalAuthBegin(server);
@@ -3984,7 +4269,7 @@ void initWebServer() {
 
 void handleWebServer() {
   portalAuthTick();
-  server.handleClient();
+  if (!otaActivated) server.handleClient();
   // Parsing can fail after a file ends without calling the finish handler.
   if (wallParts) {
     wallUploadCleanup();
@@ -3992,8 +4277,11 @@ void handleWebServer() {
     wallComplete = false;
     wallError = "";
   }
+  if (photoParts) photoUploadCleanup();
   if (brandParts) brandUploadCleanup();
   if (tweenParts) tweenUploadCleanup();
+  if (installVersion.length()) installRelease();
+  if (coprocTakeRequest() && !otaActivated) installCoproc();
   // A failed update shows its error for a moment, then the previous screen.
   if (otaFailedAt && millis() - otaFailedAt > 4000) {
     otaFailedAt = 0;
@@ -4006,6 +4294,7 @@ void handleWebServer() {
       WiFi.disconnect(true, true);
       delay(50);
     }
+    fwConfirm();
     ESP.restart();
   }
 }

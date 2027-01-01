@@ -147,12 +147,14 @@ function bindWeather() {
   };
   /* The browser asks Open-Meteo's geocoder; the deck itself only needs the coordinates. */
   $("dkWxFind").onclick = () => {
-    const q = $("dkWxCity").value.trim();
+    const q = $("dkWxCity").value.trim(),
+      btn = $("dkWxFind");
     if (!q) return;
     msg.textContent = "Searching...";
     fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encodeURIComponent(q))
       .then((r) => r.json())
       .then((r) => {
+        if ($("dkWxFind") !== btn) return; // late: the panel was rebuilt
         const g = r.results && r.results[0];
         if (!g) {
           msg.textContent = "Nothing found for that name. Enter the coordinates by hand.";

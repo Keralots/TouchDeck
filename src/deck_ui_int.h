@@ -88,16 +88,18 @@ struct TileRt {
   int iconPx;
   uint32_t iconCp;        // MDI codepoint shown, 0 = LVGL symbol
   bool on;
+  bool gone;              // "stateText" hidden: the entity is unavailable, which still shows
   uint32_t haVersion;     // last HA entity version applied
   time_t attnAt;          // "attention": glows from then on, 0 = not in that state
   lv_opa_t attnOpa;       // the glow as drawn now
+  float ringFrac;         // progress ring, 0 = none
+  uint32_t ringRgb;
   // Metric and sensor charts
   lv_obj_t* unit;
   lv_obj_t* viz;          // chart or bar
   lv_chart_series_t* ser;
   int32_t* pts;           // chart points, LVGL heap
-  bool warn;
-  uint8_t threshold;
+  uint8_t threshold;      // 0 = fine, 1 = warn, 2 = crit
   bool levelOk;           // sensor: a number inside its thresholds, shown in "okColor"
   uint8_t iconLevel;      // sensor "iconLevel": 0 = own icon colour, 1..2 = threshold, 3 = ok
   bool haIcon;            // sensor "iconFromHa": haIconRgb shown, from the entity's icon_color
@@ -155,6 +157,13 @@ struct TileRt {
 
   uint32_t camAsked;      // when that request went out
   uint32_t camNextMs;     // next snapshot due, 0 = not scheduled yet
+  // Photo tiles
+  lv_obj_t* photo;
+  lv_obj_t* photoHint;    // the glyph shown without a picture
+  lv_obj_t* photoNote;    // and why there is none
+  lv_obj_t* photoVals;    // "values" line, null without them
+  std::shared_ptr<MediaArt> photoArt;
+  String photoKey;        // its PhotoState
   bool mediaFull;
   bool mediaVol;          // the volume row is shown
   bool mediaHa;           // the HA player is the source (auto tiles switch it)
@@ -371,6 +380,7 @@ extern std::vector<std::pair<String, String>> s_whenStates;
 uint32_t tileTextRt(const TileRt& r);
 uint32_t sensorColour(const TileRt& r, bool onTile = false);
 uint32_t sensorLine(const TileRt& r);
+uint8_t thresholdLevel(const TileDef& d, float value, uint8_t prev);
 bool copyHistoryChart(const TileDef& d, uint8_t hours, uint32_t& version, lv_obj_t* chart, int32_t* points, float& lo, float& hi);
 void applySensorHistory(TileRt& r);
 String prettyState(const String& domain, const HaEntity& e, int8_t decimals = -1);
@@ -527,6 +537,7 @@ int textH(const lv_font_t* f, int lines);
 void showObj(lv_obj_t* o, bool on);
 void setFont(lv_obj_t* o, const lv_font_t* f);
 int textW(const char* text, const lv_font_t* f);
+const lv_font_t* valueFont(const lv_font_t* from, const char* text, int room);
 void fitNameText(TileRt& r);
 const char* tileNameText(const TileRt& r);
 void setTileName(TileRt& r, const char* text);
@@ -614,6 +625,14 @@ void cameraMakeRoom();  // closes the card and frees its memory; a notification 
 void cameraTick();  // live frames to the card, snapshot schedule for the tiles
 void cameraArtTake(const String& id, const std::shared_ptr<MediaArt>& art);  // a snapshot result, via mediaArtTick
 
+// deck_ui_photo.cpp
+void makePhotoContent(TileRt& r, lv_obj_t* t);
+void fitPhoto(TileRt& r, int cw, int ch);
+void photoReadings(TileRt& r);  // the states under the caption
+void photoNext(TileRt& r);  // slideshow: another picture now
+void photoTick();
+void photoConfig();  // a new deck: whether tiles need the daily pictures
+
 // deck_ui_agent.cpp
 String agentTileSub();
 void agentTileSync();
@@ -682,8 +701,10 @@ void animCreate(TileRt& r);
 void animFit(TileRt& r, int px);
 // seen: the tile had a state before; the first one is shown without a transition.
 void animSetActive(TileRt& r, bool active, bool seen = true);
+void animWhen(TileRt& r);  // "iconState" with an entity: active while that one is in the state
 void animPulse(TileRt& r);  // there and back once, for a button without a state
-void animValue(TileRt& r, float value);  // a sensor's new reading: a pulse now and then
+// A new reading: a pulse for a change of step or more, at most every everyMs.
+void animValue(TileRt& r, float value, float step = 0.095f, uint32_t everyMs = 30000);
 // Scenes, buttons and tags: their state is the time of the last use, a new one plays the icon.
 bool animMomentary(const String& domain);
 void animStamp(TileRt& r, const HaEntity& e);
@@ -695,6 +716,11 @@ void animTick();
 void attentionState(TileRt& r, const HaEntity& e);
 void attentionDraw(lv_event_t* e);
 void attentionTick();
+
+// deck_ui_progress.cpp
+void progressState(TileRt& r);
+void progressSet(TileRt& r, float frac, uint32_t rgb);
+void progressMake(lv_obj_t* t);
 
 // deck_ui_live.cpp
 void liveTick();

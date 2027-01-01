@@ -54,7 +54,11 @@ const tileCp = (t) =>
   iconCp(t.icon) || iconCp((entMap[t.entity] || {}).icon) || (t.type === "agent" ? iconCp("mdi:robot-outline") : 0);
 // PC metrics and chart sensors show an icon only when one is picked, never the entity's.
 const iconOptional = (t) =>
-  t.type === "metric" || (t.type === "sensor" && t.style === "chart" && !(t.rows || []).length);
+  t.type === "metric" || chartSensor(t);
+const chartSensor = (t) => t.type === "sensor" && t.style === "chart" && !(t.rows || []).length;
+/* A metric tile that shows an icon, and one that can show it large. */
+const metricIcon = (t) => t.type === "metric" && t.icon !== "none" && !!(iconCp(t.icon) || scTile(t));
+const metricLarge = (t) => t.type === "metric" && t.style !== "rows";
 /* The round button of a tile's row: shows the icon the deck draws, opens the picker. */
 function icBtn(t, i, cp, bg, text, title) {
   const sc = t.icon === "none" ? "" : scTile(t);
@@ -80,7 +84,7 @@ function lateRender() {
   if (
     (($("dkPage").contains(a) || $("dkWx").contains(a)) && a.matches("input:not([type=checkbox]),select,textarea")) ||
     tilePickerOpen() ||
-    document.querySelector(".dk-gt.drag") ||
+    document.querySelector(".dk-gt.drag, .dk-gt.lift") ||
     (band && !band.hidden)
   ) {
     setTimeout(lateRender, 400);
@@ -710,9 +714,12 @@ function setIcon(v) {
   const t = pages()[cur].tiles[icFor];
   // An animated icon hides the tile's own, so the last pick of either kind wins.
   const key = icKey === "anim" && (!v || v === "none") ? "icon" : icKey;
+  // A first animated icon on a number starts large: before the name it is too small to see much.
+  if (key === "anim" && t.type === "metric" && (t.style || "number") === "number" && !t.anim && !t.icon) t.iconStyle = "large";
   if (key === "icon") {
     delete t.anim;
     delete t.motion;
+    delete t.iconState;
   }
   if (v) t[key] = v;
   else delete t[key];
@@ -726,7 +733,7 @@ function openIcons(i, key) {
   const t = pages()[cur].tiles[i],
     opt = iconOptional(t),
     font = mdi || cbi,
-    two = !key && !opt && !!scPack;
+    two = !key && !chartSensor(t) && !!scPack;
   if (!font && !two) {
     alert("Install the icon font first (Icons card above).");
     return;

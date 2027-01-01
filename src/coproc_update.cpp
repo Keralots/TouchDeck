@@ -1,151 +1,162 @@
-// See coproc_update.h. Same flow as Arduino's ESP_HostedOTA example, but with
-// the server certificate checked and off the loop task.
+// See coproc_update.h.
 #include "coproc_update.h"
 #include "board.h"
 #if defined(BOARD_WIFI_ESP_HOSTED)
-#include <HTTPClient.h>
-#include <NetworkClientSecure.h>
 #include <WiFi.h>
-#include <esp_heap_caps.h>
+#include <esp_hosted_host_fw_ver.h>
+#include <miniz.h>
+#include <algorithm>
+#include <memory>
+#include <new>
+#include "esp32-hal-hosted.h"
+#include "fw_update.h"
+
+// Bench builds: DRY_RUN writes nothing, FORCE offers the update whatever the chip runs.
+#ifndef COPROC_DRY_RUN
+#define COPROC_DRY_RUN 0
+#endif
+#ifndef COPROC_FORCE
+#define COPROC_FORCE COPROC_DRY_RUN
+#endif
+
+// coproc/README.md says how to replace the file.
+static_assert(ESP_HOSTED_VERSION_MAJOR_1 == 2 && ESP_HOSTED_VERSION_MINOR_1 == 12 && ESP_HOSTED_VERSION_PATCH_1 == 3,
+              "coproc/ holds the WiFi chip firmware 2.12.3, the Arduino core wants another version");
+extern const uint8_t c6Start[] asm("_binary_coproc_esp32c6_v2_12_3_bin_zz_start");
+extern const uint8_t c6End[] asm("_binary_coproc_esp32c6_v2_12_3_bin_zz_end");
 
 namespace {
 
-// espressif.github.io chains to ISRG Root X1 (Let's Encrypt), valid to 2035.
-constexpr const char* ROOT_CA =
-    "-----BEGIN CERTIFICATE-----\n"
-    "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\n"
-    "-----END CERTIFICATE-----\n";
+bool s_dismissed = false;
+bool s_requested = false;
 
-enum State : uint8_t { ST_IDLE, ST_RUNNING, ST_DONE, ST_ERROR };
-volatile State s_state = ST_IDLE;
-volatile int s_progress = 0;
-char s_error[64] = "";
+struct Version {
+  uint32_t a = 0, b = 0, c = 0;
+  uint32_t value() const { return ESP_HOSTED_VERSION_VAL(a, b, c); }
+  String text() const { return String(a) + "." + b + "." + c; }
+};
 
-void fail(const char* why) {
-  strlcpy(s_error, why, sizeof(s_error));
-  Serial.printf("Co-processor update: %s\n", why);
-  s_state = ST_ERROR;
+Version chipVersion() {
+  Version v;
+  hostedGetSlaveVersion(&v.a, &v.b, &v.c);
+  return v;
 }
 
-void updateTask(void*) {
-  NetworkClientSecure tls;
-  tls.setCACert(ROOT_CA);
-  HTTPClient http;
-  http.setTimeout(15000);
-  const char* url = hostedGetUpdateURL();
-  Serial.printf("Co-processor update from %s\n", url);
-  uint8_t* buf = (uint8_t*)heap_caps_malloc(2048, MALLOC_CAP_SPIRAM);
-  int code = 0;
-  if (!buf) fail("no memory");
-  else if (!http.begin(tls, url)) fail("bad address");
-  else if ((code = http.GET()) != HTTP_CODE_OK) {
-    snprintf(s_error, sizeof(s_error), code == HTTP_CODE_NOT_FOUND ? "no image for this version" : "HTTP %d", code);
-    fail(s_error);
-  } else {
-    const int total = http.getSize();
-    NetworkClient* stream = http.getStreamPtr();
-    if (total <= 0) {
-      fail("size unknown");
-    } else if (!stream) {
-      fail("download cut");
-    } else if (!hostedBeginUpdate()) {
-      fail("co-processor refused the update");
-    } else {
-      int left = total;
-      uint32_t last = millis();
-      while (left > 0 && millis() - last < 15000) {
-        const int n = stream->read(buf, std::min(left, 2048));
-        if (n <= 0) {
-          vTaskDelay(1);
-          continue;
-        }
-        if (!hostedWriteUpdate(buf, n)) break;
-        left -= n;
-        last = millis();
-        s_progress = (int)((int64_t)(total - left) * 100 / total);
-      }
-      if (left > 0) fail("download or write cut");
-      else if (!hostedEndUpdate()) fail("image rejected");
-      else if (!hostedActivateUpdate()) fail("activation failed");
-      else s_state = ST_DONE;
-    }
+Version hostVersion() {
+  Version v;
+  hostedGetHostVersion(&v.a, &v.b, &v.c);
+  return v;
+}
+
+// An ESP image starts with 0xE9 and names its chip at byte 12 (13 = ESP32-C6).
+bool isC6Image(const uint8_t* p) { return p[0] == 0xE9 && p[12] == 13 && p[13] == 0; }
+
+// Unpacks the built-in file and hands it to `sink` piece by piece. The packed
+// stream ends with a checksum, so true also means the content is intact.
+template <typename Sink>
+bool unpack(Sink sink) {
+  std::unique_ptr<tinfl_decompressor> inf(new (std::nothrow) tinfl_decompressor);
+  std::unique_ptr<uint8_t[]> dict(new (std::nothrow) uint8_t[TINFL_LZ_DICT_SIZE]);
+  if (!inf || !dict) return false;
+  tinfl_init(inf.get());
+  const uint8_t* in = c6Start;
+  size_t at = 0;
+  for (;;) {
+    size_t inLen = c6End - in, outLen = TINFL_LZ_DICT_SIZE - at;
+    const tinfl_status st = tinfl_decompress(inf.get(), in, &inLen, dict.get(), dict.get() + at, &outLen,
+                                             TINFL_FLAG_PARSE_ZLIB_HEADER);
+    in += inLen;
+    if (outLen && !sink(dict.get() + at, outLen)) return false;
+    at = (at + outLen) & (TINFL_LZ_DICT_SIZE - 1);
+    if (st == TINFL_STATUS_DONE) return true;
+    if (st != TINFL_STATUS_HAS_MORE_OUTPUT) return false;
+    delay(1);
   }
-  http.end();
-  free(buf);
-  if (s_state == ST_DONE) {
-    // The host must handshake with the new firmware from scratch.
-    Serial.println("Co-processor updated, restarting");
-    vTaskDelay(pdMS_TO_TICKS(1500));
-    ESP.restart();
-  }
-  vTaskDelete(nullptr);
 }
 
 }  // namespace
 
-bool coprocUpdateStart(const char** why) {
-  if (s_state == ST_RUNNING) {
-    *why = "an update is already running";
+bool coprocOutdated() {
+  return hostedIsInitialized() && (COPROC_FORCE || chipVersion().value() < hostVersion().value());
+}
+
+void coprocVersions(String& installed, String& expected) {
+  installed = chipVersion().text();
+  expected = hostVersion().text();
+}
+
+bool coprocOfferPending() { return !s_dismissed && !fwPending() && coprocOutdated(); }
+void coprocOfferDismiss() { s_dismissed = true; }
+
+void coprocRequest() { s_requested = true; }
+bool coprocTakeRequest() {
+  const bool r = s_requested;
+  s_requested = false;
+  return r;
+}
+
+bool coprocInstall(void (*progress)(uint32_t, uint32_t), String& err) {
+  if (!hostedIsInitialized()) {
+    err = "The WiFi chip does not answer";
     return false;
   }
-  if (!hostedIsInitialized() || !WiFi.isConnected()) {
-    *why = "WiFi is not connected";
+
+  // The whole file is checked before the chip hears of it.
+  uint32_t total = 0;
+  bool right = true;
+  const bool intact = unpack([&](const uint8_t* p, size_t n) {
+    if (total == 0) right = n > 16 && isC6Image(p);
+    total += n;
+    return right;
+  });
+  if (!intact) {
+    err = right ? "The built-in file is damaged" : "The built-in file is not for this WiFi chip";
     return false;
   }
-  s_state = ST_RUNNING;
-  s_progress = 0;
-  s_error[0] = 0;
-  if (xTaskCreate(updateTask, "coproc_ota", 8192, nullptr, 3, nullptr) != pdPASS) {
-    s_state = ST_IDLE;
-    *why = "no memory";
+  Serial.printf("WiFi chip update: %u bytes%s\n", (unsigned)total, COPROC_DRY_RUN ? ", DRY RUN" : "");
+
+  if (!COPROC_DRY_RUN && !hostedBeginUpdate()) {
+    err = "The WiFi chip refused the update";
     return false;
   }
+  constexpr size_t CHUNK = 2048;
+  uint32_t done = 0;
+  const bool written = unpack([&](uint8_t* p, size_t n) {
+    while (n) {
+      const size_t k = std::min(n, CHUNK);
+      if (COPROC_DRY_RUN) delay(20);
+      else if (!hostedWriteUpdate(p, k)) return false;
+      p += k;
+      n -= k;
+      done += k;
+      progress(done, total);
+      delay(1);
+    }
+    return true;
+  });
+
+  // The chip checks the whole image here and keeps its old one if it is not complete.
+  const bool ended = COPROC_DRY_RUN || hostedEndUpdate();
+  if (!written || !ended) {
+    err = written ? "The WiFi chip rejected the file" : "Writing to the WiFi chip failed";
+    return false;
+  }
+  // It may restart before it answers, so a missing answer proves nothing.
+  if (!COPROC_DRY_RUN && !hostedActivateUpdate()) Serial.println("WiFi chip update: no answer to the activation");
   return true;
 }
 
-const char* coprocUpdateState() {
-  static const char* const names[] = {"idle", "running", "done", "error"};
-  return names[s_state];
-}
-int coprocUpdateProgress() { return s_progress; }
-const char* coprocUpdateError() { return s_error; }
-
 #else
 
-bool coprocUpdateStart(const char** why) {
-  *why = "this board has no WiFi co-processor";
+bool coprocOutdated() { return false; }
+void coprocVersions(String&, String&) {}
+bool coprocOfferPending() { return false; }
+void coprocOfferDismiss() {}
+void coprocRequest() {}
+bool coprocTakeRequest() { return false; }
+bool coprocInstall(void (*)(uint32_t, uint32_t), String& err) {
+  err = "This board has no WiFi chip of its own";
   return false;
 }
-const char* coprocUpdateState() { return "idle"; }
-int coprocUpdateProgress() { return 0; }
-const char* coprocUpdateError() { return ""; }
 
 #endif  // BOARD_WIFI_ESP_HOSTED

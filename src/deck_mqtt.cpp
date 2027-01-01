@@ -1,6 +1,7 @@
 // Home Assistant discovery: network I/O on one worker, UI and NVS on the loop.
 #include "deck_mqtt.h"
 #include "config.h"
+#include "fw_update.h"
 #include "settings.h"
 #include "psram_json.h"
 #include <Preferences.h>
@@ -457,7 +458,10 @@ void mqttStatusJson(JsonObject out) {
 
 void mqttTick() {
   if (!s_started || !s_lock) return;
-  if (s_restartAt && (int32_t)(millis() - s_restartAt) >= 0) ESP.restart();
+  if (s_restartAt && (int32_t)(millis() - s_restartAt) >= 0) {
+    fwConfirm();
+    ESP.restart();
+  }
   if (!s_settings.enabled) return;
   for (int i = 0; i < 8 && mqttUiReady(); i++) {
     Command cmd;

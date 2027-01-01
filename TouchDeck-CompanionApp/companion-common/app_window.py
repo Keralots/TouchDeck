@@ -38,6 +38,7 @@ _httpd = None
 _core = None
 _state = None
 _serial_link = None
+_tray = None
 
 
 # ---------------------------------------------------------------------------
@@ -339,10 +340,12 @@ def _make_tray():
             pass
         gui_quit()
 
+    extra = getattr(core, "tray_items", list)()
     return core.pystray.Icon(
         "touchdeck_companion", img, "TouchDeck Companion",
         menu=core.pystray.Menu(
             core.pystray.MenuItem("Configure", on_configure, default=True),
+            *extra,
             core.pystray.MenuItem("Quit", on_quit),
         ),
     )
@@ -370,6 +373,21 @@ def _start_background(tray_icon, notify_startup):
         threading.Thread(target=run_tray, daemon=True, name="tray").start()
 
 
+def _tray_notify(title, text):
+    print("%s: %s" % (title, text))
+    try:
+        _tray.notify(text, title)
+    except Exception as e:
+        print("tray notice failed: %s" % e)
+
+
+def _tray_refresh():
+    try:
+        _tray.update_menu()
+    except Exception as e:
+        print("tray menu update failed: %s" % e)
+
+
 def _tray_ready(icon, notify_startup):
     try:
         icon.visible = True
@@ -384,7 +402,7 @@ def _tray_ready(icon, notify_startup):
 # Entry point (called from core.main on the primary launch)
 # ---------------------------------------------------------------------------
 def run(core, start_hidden=False, notify_startup=False):
-    global _core, _state, _httpd, _window, _window_shown, _serial_link
+    global _core, _state, _httpd, _window, _window_shown, _serial_link, _tray
     _core = core
 
     loaded = core.load_config() or dict(core.DEFAULT_CONFIG)
@@ -424,7 +442,9 @@ def run(core, start_hidden=False, notify_startup=False):
             gui_quit()
         return
 
-    tray_icon = _make_tray()
+    tray_icon = _tray = _make_tray()
+    if tray_icon is not None and hasattr(core, "start_sensor_watch"):
+        core.start_sensor_watch(_state, _stop, _tray_notify, _tray_refresh)
     _window_shown = not start_hidden
     _window = webview.create_window(
         "TouchDeck Companion", url,

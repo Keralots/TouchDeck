@@ -9,6 +9,7 @@
 #include <mbedtls/ssl.h>
 #include <algorithm>
 #include <cerrno>
+#include <lwip/sockets.h>
 #include <new>
 #include "deck_bambu_ha.h"
 #include "tls_psram.h"
@@ -753,7 +754,34 @@ bool sendLight(Session& c, const char* node, bool on) {
   return c.mqtt.publish(("device/" + c.conn.serial + "/request").c_str(), payload);
 }
 
-void failed(Session& c, const char* error) {
+// Whether anything lives at the address, told apart from a printer that refuses or fails the
+// handshake. A device on the LAN answers in milliseconds, also with a refusal.
+bool hostAnswers(const IPAddress& ip) {
+  const int fd = lwip_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (fd < 0) return true;  // unknown: keep the error
+  fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+  sockaddr_in to = {};
+  to.sin_family = AF_INET;
+  to.sin_port = htons(8883);
+  to.sin_addr.s_addr = ip;
+  int err = 0;
+  if (lwip_connect(fd, (sockaddr*)&to, sizeof(to)) < 0) {
+    err = errno;
+    if (err == EINPROGRESS) {
+      fd_set set;
+      FD_ZERO(&set);
+      FD_SET(fd, &set);
+      timeval tv = {1, 0};
+      socklen_t len = sizeof(err);
+      if (select(fd + 1, nullptr, &set, nullptr, &tv) <= 0) err = ETIMEDOUT;
+      else if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) < 0) err = 0;
+    }
+  }
+  lwip_close(fd);
+  return err != ETIMEDOUT && err != EHOSTUNREACH && err != ENETUNREACH && err != EHOSTDOWN && err != ECONNABORTED;
+}
+
+void failed(Session& c, const char* error, PrinterLink as = PRN_FAILED) {
   char text[sizeof(c.state.err)];
   if (c.tls.code) snprintf(text, sizeof(text), "%s (TLS -0x%04X)", error, -c.tls.code);
   else if (c.tls.sockErr) snprintf(text, sizeof(text), "%s (errno %d)", error, c.tls.sockErr);
@@ -768,7 +796,7 @@ void failed(Session& c, const char* error) {
     Lock lock;
     if (s_slots[c.index].generation == c.generation) s_slots[c.index].light = -1;
   }
-  link(c, PRN_FAILED, error);
+  link(c, as, as == PRN_ABSENT ? "" : error);
 }
 
 void service(Session& c) {
@@ -782,12 +810,16 @@ void service(Session& c) {
       failed(c, "Invalid LAN credentials");
       return;
     }
-    link(c, PRN_CONNECTING);
+    if (c.state.link != PRN_ABSENT) link(c, PRN_CONNECTING);  // off stays off while it is tried
     c.io.stop();
     c.mqtt.setServer(address, 8883);
     char clientId[40];
     snprintf(clientId, sizeof(clientId), "touchdeck_%08lx_%d", (unsigned long)esp_random(), c.index);
     if (!c.mqtt.connect(clientId, "bblp", c.conn.code.c_str())) {
+      if (c.mqtt.state() == MQTT_CONNECT_FAILED && !hostAnswers(address)) {
+        failed(c, "", PRN_ABSENT);
+        return;
+      }
       char error[48];
       snprintf(error, sizeof(error), "MQTT connect failed (%d)", c.mqtt.state());
       failed(c, error);
@@ -795,6 +827,7 @@ void service(Session& c) {
     }
     if (!current(c.index, c.generation)) { c.io.stop(); return; }
     c.connected = true;
+    link(c, PRN_CONNECTING);
     c.gotReport = false;
     c.connectedMs = c.lastCore = millis();
     if (!c.mqtt.subscribe(("device/" + c.conn.serial + "/report").c_str(), 0) || !pushall(c)) {

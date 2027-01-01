@@ -182,9 +182,13 @@ static const LangEntry kEn[] = {
   {L_TILE_NOW_PLAYING, "Now playing"},
   {L_TILE_AUDIO, "Audio"},
   {L_TILE_WEATHER, "Weather"},
+  {L_TILE_PHOTO, "Photo"},
   {L_TILE_AI_AGENT, "AI Agent"},
   {L_NOTHING_PLAYING, "Nothing playing"},
   {L_NO_AUDIO, "No audio"},
+  {L_PHOTO_NONE, "No picture"},
+  {L_PHOTO_EMPTY, "Gallery is empty"},
+  {L_PHOTO_MEMORY, "Not enough memory"},
   {L_PC_OFFLINE, "PC offline"},
   {L_NAME_OFFLINE, "%s offline"},  // a PC's name
   {L_MEDIA_NEXT, "Next: %s"},       // the next track
@@ -289,6 +293,11 @@ static const LangEntry kEn[] = {
   {L_SYS_RESTARTING, "Restarting"},
   {L_SYS_UPLOAD_INCOMPLETE, "The upload did not complete"},
   {L_SYS_FW_KEEPS, "The current firmware keeps running."},
+  {L_SYS_CHIP_TITLE, "WiFi chip update"},
+  {L_SYS_CHIP_OLD, "The firmware of the WiFi chip is too old.\nWithout the update WiFi may not connect."},
+  {L_SYS_CHIP_TIME, "Takes less than a minute."},
+  {L_SYS_UPDATE, "Update"},
+  {L_SYS_LATER, "Later"},
 
   // Printers
   {L_PRN_PREPARING, "Preparing"},
@@ -301,6 +310,7 @@ static const LangEntry kEn[] = {
   {L_PRN_FINISHED, "Finished"},
   {L_PRN_STOPPED, "Stopped"},
   // The badge on the big printer tile, in capitals
+  {L_PRN_B_OFF, "OFF"},
   {L_PRN_B_OFFLINE, "OFFLINE"},
   {L_PRN_B_CONNECTING, "CONNECTING"},
   {L_PRN_B_PREPARING, "PREPARING"},

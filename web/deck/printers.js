@@ -13,6 +13,7 @@ const PSHOW = [
   ["ams_climate", "AMS climate"],
   ["slots", "All slots"],
   ["summary", "Summary"],
+  ["ring", "Progress ring"],
 ];
 const PTEMP = [
   ["nozzle", "Nozzle (right / only)"],
@@ -78,9 +79,7 @@ function prnTileName(t) {
 function printerRow(t, i) {
   const ps = deck.printers || [];
   return (
-    '<div class="dk-tile' +
-    (i === sel ? " sel" : "") +
-    '"><div class="dk-ic" style="background:#F5B83D">3D</div><div class="dk-tmain"><b>Printer</b><div class="dk-row" style="margin-top:4px"><select data-pt="' +
+    '<div class="dk-tile"><div class="dk-ic" style="background:#F5B83D">3D</div><div class="dk-tmain"><b>Printer</b><div class="dk-row" style="margin-top:4px"><select data-pt="' +
     i +
     '">' +
     ps.map((d) => opt(d.id, d.name || d.id, d.id === t.printer)).join("") +
@@ -121,21 +120,18 @@ function printerRow(t, i) {
     "</div></div>" +
     '<div class="dk-tact">' +
     sizeSel(t, i) +
-    rowTail(i) +
     "</div>" +
-    (i === more
-      ? '<div class="dk-more">' +
-        (t.show === "ams_climate" && t.view !== "drying"
-          ? '<label class="check-row standalone" title="While the unit dries, the tile shows the drying time left and its progress instead."><input type="checkbox" data-pdry="' +
-            i +
-            '"' +
-            (t.drying !== false ? " checked" : "") +
-            '><span class="check-box"></span><span class="check-text"><strong>Show drying while it dries</strong></span></label>'
-          : "") +
-        grp("Colours", lookOff(t, i), true) +
-        whenField(t, i) +
-        "</div>"
+    '<div class="dk-more">' +
+    (t.show === "ams_climate" && t.view !== "drying"
+      ? '<label class="check-row standalone" title="While the unit dries, the tile shows the drying time left and its progress instead."><input type="checkbox" data-pdry="' +
+        i +
+        '"' +
+        (t.drying !== false ? " checked" : "") +
+        '><span class="check-box"></span><span class="check-text"><strong>Show drying while it dries</strong></span></label>'
       : "") +
+    grp("Colours", (t.show === "ring" ? ringRow(t, i, "#4ADE80") : "") + lookOff(t, i), true) +
+    whenField(t, i) +
+    "</div>" +
     "</div>"
   );
 }
@@ -143,6 +139,7 @@ function prnLine(d, s) {
   if (d.source === "ha" && !d.serial) return "Pick the printer in Home Assistant";
   if (!s.secret) return "Serial and access code not saved";
   if (!s.powered) return d.plug ? "Off (plug off)" : "Off";
+  if (s.link === "absent") return "Off, or not on this network";
   return (
     (s.link || "") +
     (s.err ? " - " + s.err : "") +
@@ -176,6 +173,8 @@ function prnGuide(d, s) {
     n = 2;
     t = !s.powered
       ? "The printer is off: it connects once " + (d.plug ? "its plug is on." : "it is powered.")
+      : s.link === "absent"
+        ? "Nothing answers at its IP address: switch the printer on, or check the address."
       : s.link === "failed"
         ? "No connection" +
           (s.err ? " (" + s.err + ")" : "") +
@@ -306,7 +305,7 @@ function renderPrinters() {
           '">Create printer page</button><button type="button" class="btn btn-danger" data-prx="' +
           i +
           '">Remove</button></div><div class="dk-status"><span class="dk-dot ' +
-          (s.link === "online" ? "ok" : s.link === "failed" ? "err" : s.powered ? "busy" : "") +
+          (s.link === "online" ? "ok" : s.link === "failed" ? "err" : s.powered && s.link !== "absent" ? "busy" : "") +
           '"></span><span>' +
           esc(prnLine(d, s)) +
           "</span></div></div></div>"
@@ -417,6 +416,7 @@ function renderPrinters() {
       (b.onclick = () => {
         const d = ps[+b.dataset.prx];
         if (!confirm("Remove " + (d.name || d.id) + " and its printer tiles?")) return;
+        b.blur(); // the list is not redrawn under the focus
         deck.printers = ps.filter((x) => x !== d);
         if (!deck.printers.length) delete deck.printers;
         deck.pages.forEach((p) => {
@@ -561,6 +561,7 @@ function bindPrinterTiles(v) {
         else if (x.value === "ams_climate") t.unit = t.unit ?? 1;
         else delete t.unit;
         if (x.value !== "fan") delete t.fan;
+        if (x.value !== "ring") delete t.ringColor;
         if (x.value !== "ams_climate") {
           delete t.view;
           delete t.drying;

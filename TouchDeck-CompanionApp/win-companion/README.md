@@ -36,6 +36,13 @@ power normally require LibreHardwareMonitor:
 
 The Auto source mode prefers the REST API and falls back to WMI.
 
+When LibreHardwareMonitor crashes, the companion shows a notification. If you
+have a scheduled task that starts the same `LibreHardwareMonitor.exe`, the
+companion runs it, at most three times an hour. Without one, right-click the
+tray icon and select Start LibreHardwareMonitor. Closing LibreHardwareMonitor
+yourself does not start it again. Readings that stop for 30 seconds are no
+longer sent, so their tiles show `--` instead of the last value.
+
 ## Configuration and logs
 
 The packaged application stores its files in `%APPDATA%\TouchDeck\`:

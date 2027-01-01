@@ -84,6 +84,10 @@ bool deckInstallBrand(const char* font, const char* names, String& err);
 bool deckRemoveBrand(String& err);
 // Printers for the portal: config, whether secrets are stored, live status.
 String deckPrintersJson();
+// A PC's or the deck's own reading as a metric tile writes it: "3.5 GHz", "3d 4h".
+struct PcSource;
+struct PcMetric;
+String deckMetricText(const PcSource* pc, const PcMetric& m);
 // Re-read the printers' secrets after the portal stored new ones.
 void deckPrintersReapply();
 // General page switch: printers off drops their connections and hides their
@@ -128,8 +132,11 @@ void deckLiveJson(JsonObject o);
 void deckLiveSet(int fx, int everyMs, int meteorMin, int meteorMax);
 // A clock style picked on the deck goes to the stored deck.json now.
 void deckClockStyleFlush();
+// Closes a live camera card: on the S3 it leaves too little to parse a layout.
+void deckCameraMakeRoom();
 // Bench hooks (/api/deck/tap, /api/deck/confirm): tap or hold a tile, answer
 // its confirm card.
+void deckPhotoDeleted(const String& path);  // photo tiles: this picture file is gone
 bool deckTestTap(const String& tileId, bool hold);
 // preset = 0-based light preset key of that tile (its tap on the tile).
 bool deckTestPreset(const String& tileId, int preset);
