@@ -39,6 +39,24 @@ inline bool hmacSha256(const uint8_t* key, size_t nk, const uint8_t* msg, size_t
   return st == PSA_SUCCESS && len == 32;
 }
 
+// A hash fed in pieces. finish() is false when any step failed.
+class Sha256Stream {
+ public:
+  Sha256Stream() { m_ok = psa_crypto_init() == PSA_SUCCESS && psa_hash_setup(&m_op, PSA_ALG_SHA_256) == PSA_SUCCESS; }
+  ~Sha256Stream() { psa_hash_abort(&m_op); }
+  Sha256Stream(const Sha256Stream&) = delete;
+  Sha256Stream& operator=(const Sha256Stream&) = delete;
+  void update(const uint8_t* p, size_t n) { m_ok = m_ok && psa_hash_update(&m_op, p, n) == PSA_SUCCESS; }
+  bool finish(uint8_t out[32]) {
+    size_t n = 0;
+    return m_ok && psa_hash_finish(&m_op, out, 32, &n) == PSA_SUCCESS && n == 32;
+  }
+
+ private:
+  psa_hash_operation_t m_op = PSA_HASH_OPERATION_INIT;
+  bool m_ok = false;
+};
+
 #else
 #include <mbedtls/md.h>
 #include <mbedtls/sha256.h>
@@ -57,6 +75,23 @@ inline bool sha256Of(const uint8_t* a, size_t na, const uint8_t* b, size_t nb, u
 inline bool hmacSha256(const uint8_t* key, size_t nk, const uint8_t* msg, size_t n, uint8_t out[32]) {
   return mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key, nk, msg, n, out) == 0;
 }
+
+class Sha256Stream {
+ public:
+  Sha256Stream() {
+    mbedtls_sha256_init(&m_ctx);
+    m_ok = mbedtls_sha256_starts(&m_ctx, 0) == 0;
+  }
+  ~Sha256Stream() { mbedtls_sha256_free(&m_ctx); }
+  Sha256Stream(const Sha256Stream&) = delete;
+  Sha256Stream& operator=(const Sha256Stream&) = delete;
+  void update(const uint8_t* p, size_t n) { m_ok = m_ok && mbedtls_sha256_update(&m_ctx, p, n) == 0; }
+  bool finish(uint8_t out[32]) { return m_ok && mbedtls_sha256_finish(&m_ctx, out) == 0; }
+
+ private:
+  mbedtls_sha256_context m_ctx;
+  bool m_ok = false;
+};
 #endif
 
 #endif  // SHA256_COMPAT_H

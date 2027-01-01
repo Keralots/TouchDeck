@@ -1,6 +1,6 @@
 // RGB panel (ESP32-S31): the LCD peripheral scans one of three PSRAM
-// framebuffers through internal bounce buffers. A frame is built into a free
-// one and swapped in at a frame end, so nothing tears. Untested on hardware.
+// framebuffers. A frame is built into a free one and swapped in at a frame end,
+// so nothing tears. No bounce buffers: their interrupt waits during flash writes.
 #include "board.h"
 #if defined(BOARD_DISPLAY_RGB)
 #include "deck_panel_int.h"

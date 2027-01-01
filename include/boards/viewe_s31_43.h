@@ -3,7 +3,7 @@
 // two NS4150B amplifiers, microSD, RS485, CAN, WS2812, four ADC keys.
 // Pins and timing from the vendor BSP 1.0.2
 // (github.com/VIEWESMART/Viewe-esp32-components, bsp_ues31s043h800v480c_u);
-// nothing here is tested on hardware yet. Built with platformio-s31.ini.
+// first run on hardware 2027-01-01. Built with platformio-s31.ini.
 #ifndef BOARDS_VIEWE_S31_43_H
 #define BOARDS_VIEWE_S31_43_H
 
@@ -22,7 +22,7 @@
 #define BOARD_RGB_VSYNC 4
 #define BOARD_RGB_VBP 8
 #define BOARD_RGB_VFP 8
-#define BOARD_RGB_BOUNCE_LINES 20
+#define BOARD_RGB_BOUNCE_LINES 0  // scanned straight from PSRAM, which has its own bus
 #define BOARD_RGB_PIN_PCLK 40
 #define BOARD_RGB_PIN_HSYNC 44
 #define BOARD_RGB_PIN_VSYNC 45
@@ -33,6 +33,7 @@
 #define BOARD_BACKLIGHT_PIN 39
 #define BOARD_BACKLIGHT_ACTIVE_LOW 0
 #define BOARD_BACKLIGHT_FREQ 25000  // vendor BSP
+#define BOARD_BACKLIGHT_HOLD_ON_RESTART 1
 
 // --- Deck grid: provisional, cells about the 7B's size in mm ---
 #define BOARD_GRID_MAX 6
@@ -54,9 +55,10 @@
 #define BOARD_TOUCH_SCL 1
 #define BOARD_TOUCH_INT -1  // GPIO 38, not used by the vendor BSP
 
-// --- Audio: ES8389 at 0x20 on the touch bus; no driver yet (audio_hw_none.cpp) ---
-#define BOARD_AUDIO_NONE 1
-#define BOARD_I2S_MCLK 48
+// --- Audio: ES8389 on the touch bus (audio_hw_es8389.cpp), two amplifiers ---
+#define BOARD_AUDIO_ES8389 1
+#define BOARD_CODEC_ADDR 0x10  // the vendor's 0x20 is the 8-bit form
+#define BOARD_I2S_MCLK -1      // GPIO 48, not used: the codec runs from BCLK
 #define BOARD_I2S_BCLK 49
 #define BOARD_I2S_WS 50
 #define BOARD_I2S_DOUT 51

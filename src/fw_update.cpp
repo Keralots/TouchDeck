@@ -3,6 +3,7 @@
 #include "config.h"
 #include "deck_config.h"
 #include "deck_ui.h"
+#include "sha256_compat.h"
 #include "tls_psram.h"
 #include <HTTPClient.h>
 #include <LittleFS.h>
@@ -10,7 +11,6 @@
 #include <Preferences.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
-#include <mbedtls/sha256.h>
 #include <memory>
 #include <new>
 
@@ -210,9 +210,7 @@ bool fwInstallRelease(const String& version, const String& sha256, void (*progre
     return false;
   }
 
-  mbedtls_sha256_context sha;
-  mbedtls_sha256_init(&sha);
-  mbedtls_sha256_starts(&sha, 0);
+  Sha256Stream sha;
   NetworkClient* stream = http.getStreamPtr();
   int done = 0;
   uint32_t last = millis();
@@ -227,20 +225,19 @@ bool fwInstallRelease(const String& version, const String& sha256, void (*progre
       err = Update.errorString();
       break;
     }
-    mbedtls_sha256_update(&sha, buf.get(), n);
+    sha.update(buf.get(), n);
     done += n;
     last = millis();
     progress(done, total);
   }
   http.end();
 
-  uint8_t hash[32];
-  mbedtls_sha256_finish(&sha, hash);
-  mbedtls_sha256_free(&sha);
+  uint8_t hash[32] = {};
+  const bool hashed = sha.finish(hash);
   char hex[65];
   for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", hash[i]);
   if (!err.length() && done < total) err = "Download cut";
-  if (!err.length() && !sha256.equalsIgnoreCase(hex)) err = "Wrong checksum";
+  if (!err.length() && (!hashed || !sha256.equalsIgnoreCase(hex))) err = "Wrong checksum";
   if (err.length()) {
     Update.abort();
     return false;
