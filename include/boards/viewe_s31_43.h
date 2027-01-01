@@ -68,8 +68,8 @@
 #define BOARD_AUDIO_MAX_GAIN_PCT 70
 
 // --- microSD: 4-bit SD on slot 0 ---
-// Card power: GPIO 57 low = on (schematic V1.1), always on on the first
-// boards; the README says GPIO 60.
+// Card power: GPIO 57 low = on (schematic V1.1), 60 in the README. Not driven: the
+// tested board has it always on.
 #define BOARD_SD_SLOT 0
 #define BOARD_SD_WIDTH 4
 #define BOARD_SD_CLK 24
