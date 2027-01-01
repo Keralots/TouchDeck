@@ -4,6 +4,7 @@
 #include "config.h"
 #include "settings.h"
 #include "wifi_manager.h"
+#include "coproc_update.h"
 #include <WiFi.h>
 #include <lvgl.h>
 
@@ -156,6 +157,39 @@ void buildApSetup(lv_obj_t* root, bool landscape) {
   text(col, tx(L_SYS_SCAN), &deck_font_14, C_DIM);
 }
 
+lv_obj_t* button(lv_obj_t* parent, const char* t, uint32_t bg, uint32_t fg, lv_event_cb_t cb) {
+  lv_obj_t* b = lv_button_create(parent);
+  lv_obj_set_size(b, LV_SIZE_CONTENT, 52);
+  lv_obj_set_style_min_width(b, 130, 0);
+  lv_obj_set_style_pad_hor(b, 20, 0);
+  lv_obj_set_style_radius(b, 16, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_set_style_bg_color(b, lv_color_hex(bg), 0);
+  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_center(text(b, t, &deck_font_20, fg));
+  return b;
+}
+
+// Before the WiFi setup: the WiFi chip runs firmware too old to join a network.
+void buildChipOffer(lv_obj_t* col) {
+  badge(col, LV_SYMBOL_WIFI, C_AMBER, C_BG);
+  gap(col, 4);
+  text(col, tx(L_SYS_CHIP_TITLE), &deck_font_28, C_TITLE);
+  text(col, tx(L_SYS_CHIP_OLD), &deck_font_14, C_TEXT);
+  String have, want;
+  coprocVersions(have, want);
+  text(col, (have + "  " LV_SYMBOL_RIGHT "  " + want).c_str(), &deck_font_20, C_AMBER);
+  text(col, tx(L_SYS_CHIP_TIME), &deck_font_14, C_DIM);
+  text(col, tx(L_SYS_KEEP_POWER), &deck_font_14, C_DIM);
+  gap(col, 8);
+  lv_obj_t* row = box(col, LV_FLEX_FLOW_ROW, 16);
+  button(row, tx(L_SYS_LATER), C_CHIP, C_TEXT, [](lv_event_t*) {
+    coprocOfferDismiss();
+    sysScreenRelayout();
+  });
+  button(row, tx(L_SYS_UPDATE), C_AMBER, C_BG, [](lv_event_t*) { coprocRequest(); });
+}
+
 void buildOta(lv_obj_t* col, int w) {
   s_otaTitle = text(col, tx(L_SYS_UPDATING), &deck_font_28, C_TITLE);
   s_otaPct = text(col, "0%", &lv_font_montserrat_40, C_AMBER);
@@ -202,7 +236,10 @@ void build(ScreenState st) {
     case SCREEN_SPLASH: buildSplash(s_root); break;
     case SCREEN_CONNECTING_WIFI: buildConnecting(s_root); break;
     case SCREEN_WIFI_CONNECTED: buildConnected(s_root); break;
-    case SCREEN_AP_MODE: buildApSetup(s_root, w > h); break;
+    case SCREEN_AP_MODE:
+      if (coprocOfferPending()) buildChipOffer(s_root);
+      else buildApSetup(s_root, w > h);
+      break;
     case SCREEN_OTA_UPDATE: buildOta(s_root, w); break;
     default: break;
   }

@@ -291,6 +291,11 @@ static const LangEntry kPl[] = {
   {L_SYS_RESTARTING, "Ponowne uruchamianie"},
   {L_SYS_UPLOAD_INCOMPLETE, "Przesyłanie nie zostało ukończone"},
   {L_SYS_FW_KEEPS, "Obecne oprogramowanie działa dalej."},
+  {L_SYS_CHIP_TITLE, "Aktualizacja chipa WiFi"},
+  {L_SYS_CHIP_OLD, "Oprogramowanie chipa WiFi jest za stare.\nBez aktualizacji WiFi może się nie połączyć."},
+  {L_SYS_CHIP_TIME, "Potrwa mniej niż minutę."},
+  {L_SYS_UPDATE, "Aktualizuj"},
+  {L_SYS_LATER, "Później"},
 
   // Printers
   {L_PRN_PREPARING, "Przygotowanie"},

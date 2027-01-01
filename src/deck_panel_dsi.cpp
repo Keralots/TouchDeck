@@ -27,11 +27,18 @@ namespace {
 
 struct InitCmd {
   uint8_t cmd;
-  uint8_t data;
+  uint8_t data[14];
   uint8_t len;
   uint16_t delayMs;
 };
 constexpr InitCmd INIT_CMDS[] = {BOARD_DSI_INIT_CMDS};
+
+#ifndef BOARD_LCD_RST_WAIT_MS
+#define BOARD_LCD_RST_WAIT_MS 20
+#endif
+#ifndef BOARD_LCD_RST_AFTER_BUS
+#define BOARD_LCD_RST_AFTER_BUS 0
+#endif
 
 constexpr int NFB = 3;
 constexpr int64_t PERIOD_US = (int64_t)(NATIVE_W + BOARD_DPI_HSYNC + BOARD_DPI_HBP + BOARD_DPI_HFP) *
@@ -329,6 +336,14 @@ void presentFrame(const Frame& f, bool backToBack) {
         (int32_t)(f.showAtUs % 1000000000), (int32_t)(end - f0));
 }
 
+void resetPanel() {
+  pinMode(BOARD_LCD_RST, OUTPUT);
+  digitalWrite(BOARD_LCD_RST, LOW);
+  delay(10);
+  digitalWrite(BOARD_LCD_RST, HIGH);
+  delay(BOARD_LCD_RST_WAIT_MS);
+}
+
 bool fail(const char* step, esp_err_t e) {
   Serial.printf("Deck panel: DSI %s failed: %s\n", step, esp_err_to_name(e));
   return false;
@@ -368,6 +383,14 @@ int64_t transportAnimTargetUs(int64_t nowUs, int64_t* periodUs) {
 }
 
 bool transportBegin() {
+#if defined(BOARD_LCD_EN_1V8)
+  pinMode(BOARD_LCD_EN_1V8, OUTPUT);
+  digitalWrite(BOARD_LCD_EN_1V8, HIGH);
+  delay(30);
+  pinMode(BOARD_LCD_EN_3V3, OUTPUT);
+  digitalWrite(BOARD_LCD_EN_3V3, HIGH);
+  delay(10);
+#endif
   esp_ldo_channel_handle_t ldo = nullptr;
   esp_ldo_channel_config_t lc = {};
   lc.chan_id = BOARD_DSI_LDO_CHAN;
@@ -375,11 +398,7 @@ bool transportBegin() {
   esp_err_t e = esp_ldo_acquire_channel(&lc, &ldo);
   if (e != ESP_OK) return fail("PHY power", e);
 
-  pinMode(BOARD_LCD_RST, OUTPUT);
-  digitalWrite(BOARD_LCD_RST, LOW);
-  delay(10);
-  digitalWrite(BOARD_LCD_RST, HIGH);
-  delay(20);
+  if (!BOARD_LCD_RST_AFTER_BUS) resetPanel();
 
   esp_lcd_dsi_bus_config_t bc = {};
   bc.bus_id = 0;
@@ -394,6 +413,15 @@ bool transportBegin() {
   ioc.lcd_param_bits = 8;
   esp_lcd_panel_io_handle_t io = nullptr;
   if ((e = esp_lcd_new_panel_io_dbi(bus, &ioc, &io)) != ESP_OK) return fail("command io", e);
+  if (BOARD_LCD_RST_AFTER_BUS) resetPanel();
+#if defined(BOARD_LCD_LOG_ID)
+  // IDF waits for the answer with no timeout: a log ending here = a silent panel.
+  Serial.println("Deck panel: reading id");
+  Serial.flush();
+  uint8_t id[3] = {};
+  e = esp_lcd_panel_io_rx_param(io, 0x04, id, sizeof(id));
+  Serial.printf("Deck panel: id %02X %02X %02X (%s)\n", id[0], id[1], id[2], esp_err_to_name(e));
+#endif
 
   esp_lcd_dpi_panel_config_t pc = {};
   pc.virtual_channel = 0;
@@ -412,7 +440,7 @@ bool transportBegin() {
   if ((e = esp_lcd_new_panel_dpi(bus, &pc, &s_dpi)) != ESP_OK) return fail("DPI panel", e);
 
   for (const InitCmd& c : INIT_CMDS) {
-    if ((e = esp_lcd_panel_io_tx_param(io, c.cmd, c.len ? &c.data : nullptr, c.len)) != ESP_OK)
+    if ((e = esp_lcd_panel_io_tx_param(io, c.cmd, c.len ? c.data : nullptr, c.len)) != ESP_OK)
       return fail("init command", e);
     if (c.delayMs) delay(c.delayMs);
   }

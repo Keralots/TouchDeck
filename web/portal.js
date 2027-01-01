@@ -1625,17 +1625,12 @@
     if (!c) return;
     $("coprocFw").textContent = c.firmware;
     $("coprocWant").textContent = c.expected;
-    const running = c.update === "running";
-    $("coprocState").textContent = running
-      ? "Updating... " + c.progress + " %"
-      : c.update === "error"
-        ? "Update failed: " + c.error
-        : c.update === "done"
-          ? "Updated, restarting..."
-          : c.firmware === c.expected
-            ? "Up to date."
-            : "Does not match this build: update it.";
-    $("coprocUpdate").classList.toggle("hidden", running || c.firmware === c.expected);
+    $("coprocState").textContent = c.error
+      ? "Update failed: " + c.error
+      : c.outdated
+        ? "Older than this build expects: update it."
+        : "Up to date.";
+    $("coprocUpdate").classList.toggle("hidden", !c.outdated);
   }
   $("coprocUpdate").addEventListener("click", async () => {
     if (!confirm("Update the WiFi co-processor firmware? Keep the deck powered until it restarts.")) return;
