@@ -75,6 +75,11 @@ bool wallRunWorker(void (*job)(), bool onSd, const char* name, uint32_t stack = 
 // Loop task only. Requests replace older jobs without touching their buffers.
 void wallRequest(bool portrait, const String& name);
 bool wallNext(bool portrait);
+// Files that did not load (another screen's size, damaged) are skipped until a restart or
+// until they leave the gallery. False for a built-in picture.
+bool wallMarkBad(bool portrait, const String& name);
+// files without those; the built-in ones when none is left.
+WallFiles wallSkipBad(bool portrait, WallFiles files);
 void wallGalleryChanged(bool portrait);
 void wallInvalidateJobs();
 // Poll/start work, then commit only after the UI has stopped gestures.

@@ -19,19 +19,6 @@ constexpr size_t LOAD_FLOOR = 512 * 1024;  // PSRAM left for the software decode
 constexpr int TIMEOUT_MS = 2000;
 constexpr int STRIP_ROWS = 16;
 
-// Progressive (SOF2) pictures are not supported by the decoder: look for the
-// frame header among the segments before the scan.
-bool isProgressive(const uint8_t* p, size_t n) {
-  size_t i = 2;
-  while (i + 4 <= n && p[i] == 0xFF) {
-    const uint8_t m = p[i + 1];
-    if (m == 0xC2) return true;
-    if (m == 0xDA) break;
-    i += 2 + (p[i + 2] << 8 | p[i + 3]);
-  }
-  return false;
-}
-
 // The whole file in PSRAM, in chunks: a 4K Spotlight is over 2 MB and free
 // PSRAM rarely has that in one piece next to the other buffers. With less room
 // the end stays in the stream, which the software decoder reads forward only.
@@ -96,6 +83,23 @@ int32_t swRead(JPEGFILE* f, uint8_t* buf, int32_t n) {
 int32_t swSeek(JPEGFILE* f, int32_t pos) {
   f->iPos = constrain(pos, 0, f->iSize - 1);
   return f->iPos;
+}
+
+// The frame header among the segments before the scan, which can sit behind hundreds
+// of KB of metadata: its marker, or 0. Only SOF0 (0xC0) can be decoded.
+uint8_t frameHeader(const JpegFile& f, int& w, int& h) {
+  uint8_t b[9];
+  for (size_t at = 2; f.copy(at, b, 9) == 9 && b[0] == 0xFF;) {
+    if (b[1] == 0xFF) { at++; continue; }  // fill byte
+    if (b[1] == 0xDA) break;
+    if (b[1] >= 0xC0 && b[1] <= 0xC3) {
+      h = b[5] << 8 | b[6];
+      w = b[7] << 8 | b[8];
+      return b[1];
+    }
+    at += 2 + (b[2] << 8 | b[3]);
+  }
+  return 0;
 }
 
 struct SwDecode {
@@ -166,16 +170,17 @@ JpegResult swDecode(JpegFile& file, int fullW, int fullH, int minW, int minH, co
 JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const JpegSink& sink, size_t reserve) {
   JpegFile file;
   if (!file.load(read, readCtx)) return JPEG_NO_MEMORY;
-  const uint8_t* head = file.chunk[0];  // holds every marker before the scan
-  const size_t headLen = std::min(file.len, CHUNK), len = file.len;
+  const uint8_t* head = file.chunk[0];
+  const size_t len = file.len;
   if (len < 4 || head[0] != 0xFF || head[1] != 0xD8) return len ? JPEG_BAD : JPEG_CUT;
-  if (isProgressive(head, headLen)) return JPEG_PROGRESSIVE;
-  jpeg_decode_picture_info_t info = {};
-  if (jpeg_decoder_get_info(head, headLen, &info) != ESP_OK) return JPEG_BAD;
-  if ((int)info.width < minW || (int)info.height < minH) return JPEG_TOO_SMALL;
-  if (file.rest) return swDecode(file, info.width, info.height, minW, minH, sink, true);
+  int fullW = 0, fullH = 0;
+  const uint8_t sof = frameHeader(file, fullW, fullH);
+  if (sof == 0xC2) return JPEG_PROGRESSIVE;
+  if (sof != 0xC0 || fullW <= 0 || fullH <= 0) return JPEG_BAD;
+  if (fullW < minW || fullH < minH) return JPEG_TOO_SMALL;
+  if (file.rest) return swDecode(file, fullW, fullH, minW, minH, sink, true);
   // The engine writes whole MCUs: room for 16-aligned rows and columns.
-  const uint32_t aw = (info.width + 15) & ~15u, ah = (info.height + 15) & ~15u;
+  const uint32_t aw = (fullW + 15) & ~15u, ah = (fullH + 15) & ~15u;
   jpeg_decode_memory_alloc_cfg_t inCfg = {JPEG_DEC_ALLOC_INPUT_BUFFER};
   jpeg_decode_memory_alloc_cfg_t outCfg = {JPEG_DEC_ALLOC_OUTPUT_BUFFER};
   size_t inSize = 0, outSize = 0;
@@ -185,7 +190,7 @@ JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const 
   uint8_t* in = px ? (uint8_t*)jpeg_alloc_decoder_mem(len, &inCfg, &inSize) : nullptr;
   if (!in) {
     free(px);
-    return swDecode(file, info.width, info.height, minW, minH, sink, reserve > 0);
+    return swDecode(file, fullW, fullH, minW, minH, sink, reserve > 0);
   }
   file.copy(0, in, len);
   file.clear();
@@ -206,7 +211,7 @@ JpegResult jpegDecode(JpegReadFn read, void* readCtx, int minW, int minH, const 
     return JPEG_BAD;
   }
   // Rows padded to the aligned width: pack them.
-  const int w = info.width, h = info.height;
+  const int w = fullW, h = fullH;
   const size_t row = (size_t)w * 3;
   if (got >= (size_t)aw * h * 3 && aw != (uint32_t)w)
     for (int y = 1; y < h; y++) memmove(px + y * row, px + (size_t)y * aw * 3, row);

@@ -93,7 +93,8 @@ String protectRef(const String& name) {
 
 bool requestPicture() {
   if (loadState() != LOAD_IDLE || s_next) return false;
-  const auto files = wallFrameFiles(s_width < s_height);
+  const bool p = s_width < s_height;
+  const auto files = wallSkipBad(p, wallFrameFiles(p));
   if (files.empty()) { s_error = "empty gallery"; return false; }
   size_t index = 0;
   if (dispSettings.wallOrder && files.size() > 1) {
@@ -159,7 +160,8 @@ void pollPicture() {
     free(job.pixels);
     if (job.epoch == s_epoch && !job.ok) {
       s_error = "picture decode failed";
-      s_retry = millis();
+      // Without its buffer it was short of memory: later. Else the next one at once.
+      if (!job.pixels || !wallMarkBad(job.w < job.h, s_nextName)) s_retry = millis();
     }
   }
 }

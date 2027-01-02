@@ -1,4 +1,4 @@
-# Builds both boards and opens a draft pre-release with the images.
+# Builds the Guition and the Waveshare 7B (not the VIEWE boards) and opens a draft pre-release with the images.
 # Run from Actions > Beta build; the notes are written by hand before publishing.
 name: Beta build
 

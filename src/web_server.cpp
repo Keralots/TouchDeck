@@ -3520,6 +3520,10 @@ static void handleWallsShow() {
     sendJsonMessage(404, false, "picture not found");
     return;
   }
+  if (deck::wallArtIndex(name) < 0 && !deck::wallValidateJpeg(deck::wallGalleryPath(p, name).c_str(), p)) {
+    sendJsonMessage(400, false, "picture does not have this screen's size");
+    return;
+  }
   if (!deck::wallPin(p, name)) { sendJsonMessage(500, false, "could not save pin"); return; }
   deck::wallNightSkip(p);
   deck::wallRequest(p, name);

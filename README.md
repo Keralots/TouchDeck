@@ -1,14 +1,14 @@
 # TouchDeck
 
-A touch control deck for two boards: the Guition JC3248W535 (3.5") and the Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (7"). Pages of tiles switch and read Home Assistant entities, show live PC stats from the TouchDeck Companion and follow Bambu Lab printers. Everything is set up from a web portal on the device. No cloud, no accounts: it talks to Home Assistant over its local WebSocket API and receives PC metrics over UDP on the LAN.
+A touch control deck for four boards from 3.5" to 7", made by Guition, VIEWE and Waveshare. Pages of tiles switch and read Home Assistant entities, show live PC stats from the TouchDeck Companion and follow Bambu Lab printers. Everything is set up from a web portal on the device. No cloud, no accounts: it talks to Home Assistant over its local WebSocket API and receives PC metrics over UDP on the LAN.
 
 > A personal project built around my own desk setup, shared as is. Expect features that only make sense for that setup, and rough edges.
 
 ## Quick start
 
-You need one of the [two boards](#hardware), a USB-C data cable and desktop Chrome or Edge. No soldering, no tools to install.
+You need one of the [four boards](#hardware), a USB-C data cable and desktop Chrome or Edge. No soldering, no tools to install.
 
-1. **Install.** Plug the deck in, open **[touchdeck.stolaris.dev](https://touchdeck.stolaris.dev)** and click **Install TouchDeck**. It takes about a minute.
+1. **Install.** Plug the deck in, open **[touchdeck.stolaris.dev](https://touchdeck.stolaris.dev)**, pick your board and click **Install TouchDeck**. It takes one to five minutes, depending on the board.
 2. **Connect to WiFi.** Enter your WiFi in the same browser tab. Closed it already? Scan the QR code on the deck's screen with your phone instead.
 3. **Open the deck's page.** Go to `http://touchdeck.local`, or to the IP address the deck shows.
 4. **Follow the setup guide.** It opens by itself: pick what you want to use, and it helps you connect Home Assistant, your PC and Bambu Lab printers, install the icons and make the first pages. Skip any step, change anything later. Skipped it by accident? **General > Features > Run the setup guide again** in the deck's page.
@@ -27,14 +27,17 @@ Something not working? [Setup problems](GUIDE.md#setup-problems). Everything the
 
 ## Hardware
 
-Two boards are supported. Nothing to wire on either.
+Four boards are supported. Nothing to wire on any of them.
 
 - **[Guition JC3248W535](https://aliexpress.com/item/1005007566315926.html):** 3.5" 320x480 IPS, ESP32-S3 with 16 MB flash and 8 MB PSRAM, AXS15231B panel over QSPI, AXS15231B touch on I2C. 3D printed case: [MakerWorld model 3463113](https://makerworld.com/models/3463113). USB-C cable I use: [AliExpress](https://aliexpress.com/item/1005007148475800.html).
-- **[Waveshare ESP32-P4-WIFI6-Touch-LCD-7B](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B):** 7" 1024x600 MIPI-DSI, GT911 touch, ES8311 speaker, WiFi through the on-board ESP32-C6. Builds for P4 chip revision v3.x only, tested on v3.2. 3D printed case: [MakerWorld model 3622177](https://makerworld.com/en/models/3622177). Known issues and open checks are listed in the release notes.
+- **[Waveshare ESP32-P4-WIFI6-Touch-LCD-7B](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B):** 7" 1024x600 MIPI-DSI, GT911 touch, ES8311 speaker, WiFi through the on-board ESP32-C6. Needs P4 chip revision 3.1 or newer, tested on 3.2. 3D printed case: [MakerWorld model 3622177](https://makerworld.com/en/models/3622177). Known issues and open checks are listed in the release notes.
+- **[VIEWE UEP4S070H1024V600C-WBA](https://viewedisplay.com/product/7-inch-1024x600-esp32-p4-wifi6-touch-smart-hmi-uart-display/):** 7" 1024x600 MIPI-DSI, ESP32-P4, GT911 touch, speaker connector, microSD, WiFi through the on-board ESP32-C6. Tested on P4 chip revision 1.3. There is an image for revision 3.1 and newer too, not tested on hardware yet. On a new board the WiFi chip has old firmware and cannot join a network: tap **Update** when the screen offers it, then set up WiFi.
+- **[VIEWE UES31S043H800V480C-U](https://viewedisplay.com/product/4-3-inch-800x480-esp32-s31-wifi6-touch-smart-hmi-uart-display/):** 4.3" 800x480 IPS, ESP32-S31 with WiFi 6 on the chip, GT911 touch, speaker connector, microSD.
 
 | | |
 |:---:|:---:|
 | ![TouchDeck on the Guition JC3248W535 in its printed case](docs/images/case-front.jpg) | ![TouchDeck on the Waveshare ESP32-P4 7B in its printed case](docs/images/deck-7b.jpg) |
+| ![TouchDeck on the VIEWE 4.3 inch ESP32-S31 board](docs/images/board-viewe-s31-43.jpg) | ![TouchDeck on the VIEWE 7 inch ESP32-P4 board](docs/images/board-viewe-p4-7.jpg) |
 
 Optional: a single-colour status LED on a free GPIO ([wiring](GUIDE.md#wiring-the-led)), a [vibration motor](GUIDE.md#vibration-motor) for tile taps and a microSD card for wallpapers and brand icons.
 

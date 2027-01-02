@@ -35,6 +35,7 @@ bool s_initialized[2] = {}, s_request[2] = {}, s_automatic[2] = {};
 uint8_t s_source = 0;
 bool s_sourceLoaded = false;
 WallVector<uint64_t> s_shown[2];  // shuffle: pictures shown in this round, RAM only
+WallVector<uint64_t> s_bad[2];    // see wallMarkBad: wallId with the gallery
 uint32_t s_requestId[2] = {};
 uint32_t s_epoch = 0, s_changedMs = 0, s_retryMs = 0, s_scanMs = 0;
 bool s_needRoom = false, s_roomAutomatic = false;  // see wallNeedsRoom
@@ -292,6 +293,8 @@ void fillDsc(lv_image_dsc_t& d, const void* px, int w, int h, lv_color_format_t 
 
 // Daily names carry no prefix in their own source.
 String sourceRef(const String& name) { return s_source == 1 && wallValidName(name) ? "d/" + name : name; }
+
+uint64_t badId(const String& name) { return wallId(sourceRef(name)); }
 
 uint8_t clamp8(float v) { return v <= 0 ? 0 : v >= 255 ? 255 : (uint8_t)(v + 0.5f); }
 
@@ -698,17 +701,45 @@ bool wallLoad(int w, int h, int blurR, int dimPct) {
   job.blur = blurR;
   job.dim = dimPct;
   job.night = s_nightOn[p];
-  strlcpy(job.name, wanted.c_str(), sizeof(job.name));
-  strlcpy(job.path, wallGalleryPath(p, job.name).c_str(), sizeof(job.path));
-  job.art = artTime(job.name, job.night);
-  wallProtect(p, 1, sourceRef(job.name));
-  if (!prepareImage(job)) {
+  String name = wanted;
+  // Tiles built without a wallpaper stay opaque, so a bad file gives way to the next one
+  // here, and after three to a built-in picture; wallPoll then tries the rest.
+  for (int bad = 1;; bad++) {
+    strlcpy(job.name, name.c_str(), sizeof(job.name));
+    strlcpy(job.path, wallGalleryPath(p, name).c_str(), sizeof(job.path));
+    job.art = artTime(job.name, job.night);
+    wallProtect(p, 1, sourceRef(name));
+    if (prepareImage(job)) break;
     free(job.sharp);
     free(job.blurred);
-    return false;
+    job.sharp = nullptr;
+    job.blurred = nullptr;
+    if (job.noRoom || !wallMarkBad(p, name) || !wallNext(p)) return false;
+    if (bad < 3) {
+      name = s_current[p] = s_requested[p];
+      s_request[p] = false;
+    } else {
+      name = wallArtFiles()[0].name();
+    }
   }
   installImage(job);
   return true;
+}
+
+bool wallMarkBad(bool portrait, const String& name) {
+  if (!name.length() || artIndex(name.c_str()) >= 0) return false;
+  auto& bad = s_bad[portrait];
+  if (std::find(bad.begin(), bad.end(), badId(name)) == bad.end()) bad.push_back(badId(name));
+  return true;
+}
+
+WallFiles wallSkipBad(bool portrait, WallFiles files) {
+  const auto& bad = s_bad[portrait];
+  if (bad.empty() || files.empty()) return files;
+  files.erase(std::remove_if(files.begin(), files.end(), [&](const WallFile& f) {
+    return std::find(bad.begin(), bad.end(), badId(f.name())) != bad.end();
+  }), files.end());
+  return files.empty() ? wallArtFiles() : files;
 }
 
 void wallFree() {
@@ -952,7 +983,7 @@ void wallNightChanged() { nightTick(true); }
 
 bool wallNext(bool portrait) {
   initGallery(portrait);
-  auto files = wallFiles(portrait);
+  auto files = wallSkipBad(portrait, wallFiles(portrait));
   if (files.empty()) return false;
   size_t index = 0;
   if (dispSettings.wallOrder && files.size() > 1) {
@@ -991,10 +1022,16 @@ void wallGalleryChanged(bool portrait) {
   auto files = wallFiles(portrait);
   const String current = s_current[portrait];
   bool found = false, pinned = false;
-  for (const auto& f : files) {
-    found |= f.name() == current;
-    pinned |= f.name() == s_pin[portrait];
+  for (const auto& f : files) pinned |= f.name() == s_pin[portrait];
+  auto& bad = s_bad[portrait];
+  if (!bad.empty()) {  // one that left the gallery may come back in the right size
+    WallVector<uint64_t> still;
+    for (const auto& f : files)
+      if (std::find(bad.begin(), bad.end(), badId(f.name())) != bad.end()) still.push_back(badId(f.name()));
+    bad.swap(still);
   }
+  files = wallSkipBad(portrait, files);
+  for (const auto& f : files) found |= f.name() == current;
   if (!pinned && s_pin[portrait].length()) wallClearPin(portrait);
   if (s_request[portrait] && s_requested[portrait].length() &&
       !wallExists(portrait, s_requested[portrait])) s_request[portrait] = false;
@@ -1027,6 +1064,14 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, void (*makeRoom)(bool pic
         s_needRoom = true;
         s_roomAutomatic = s_job.automatic;
         if (s_job.requested) s_request[p] = true;
+      } else if (!s_job.ok && current && wallMarkBad(p, s_job.name)) {
+        // On to the next one, unless the picture on screen is the only good one.
+        const auto files = wallSkipBad(p, wallFiles(p));
+        if (!s_sharp || files.size() != 1 || files[0].name() != s_loadedName) {
+          const bool automatic = s_job.automatic;
+          wallNext(p);
+          s_automatic[p] = automatic;
+        }
       } else if (!s_job.ok) {
         s_retryMs = now;
       }
@@ -1055,7 +1100,8 @@ bool wallPoll(int w, int h, bool idle, bool canSwitch, void (*makeRoom)(bool pic
       if (!idle) return false;
       change = true;
     } else if (!s_nightOn[p] && idle && !hidden && dispSettings.wallEvery &&
-               now - s_changedMs >= (uint32_t)dispSettings.wallEvery * 60000 && wallFiles(p).size() > 1) {
+               now - s_changedMs >= (uint32_t)dispSettings.wallEvery * 60000 &&
+               wallSkipBad(p, wallFiles(p)).size() > 1) {
       wallNext(p);
       s_automatic[p] = true;
     } else {
