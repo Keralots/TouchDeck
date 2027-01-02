@@ -8,7 +8,7 @@ A touch control deck for four boards from 3.5" to 7", made by Guition, VIEWE and
 
 You need one of the [four boards](#hardware), a USB-C data cable and desktop Chrome or Edge. No soldering, no tools to install.
 
-1. **Install.** Plug the deck in, open **[touchdeck.stolaris.dev](https://touchdeck.stolaris.dev)**, pick your board and click **Install TouchDeck**. It takes about a minute.
+1. **Install.** Plug the deck in, open **[touchdeck.stolaris.dev](https://touchdeck.stolaris.dev)**, pick your board and click **Install TouchDeck**. It takes one to five minutes, depending on the board.
 2. **Connect to WiFi.** Enter your WiFi in the same browser tab. Closed it already? Scan the QR code on the deck's screen with your phone instead.
 3. **Open the deck's page.** Go to `http://touchdeck.local`, or to the IP address the deck shows.
 4. **Follow the setup guide.** It opens by itself: pick what you want to use, and it helps you connect Home Assistant, your PC and Bambu Lab printers, install the icons and make the first pages. Skip any step, change anything later. Skipped it by accident? **General > Features > Run the setup guide again** in the deck's page.
