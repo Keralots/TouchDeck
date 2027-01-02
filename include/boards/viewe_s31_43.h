@@ -8,6 +8,7 @@
 #define BOARDS_VIEWE_S31_43_H
 
 #define BOARD_VARIANT "viewe_s31_43"
+#define BOARD_RELEASE_SUFFIX "-viewe-s31-43"
 #define BOARD_NAME "VIEWE_UES31S043H800V480C"
 
 // --- Display: RGB panel scanned from PSRAM (deck_panel_rgb.cpp) ---

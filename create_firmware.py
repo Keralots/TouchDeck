@@ -6,11 +6,14 @@ Usage:
     python create_firmware.py               # version from FW_VERSION in include/config.h
     python create_firmware.py v1.0.0        # explicit version
     python create_firmware.py --board p4-7b # one board only (default: all boards)
-    python create_firmware.py --no-build    # package what .pio/build already has
+    python create_firmware.py --no-build    # package the images already built
     python create_firmware.py --flasher     # also publish the images to the web flasher
     python create_firmware.py v1.3.1 --republish  # flasher from release/v1.3.1/ as is
 
-Output (release/<version>/), <board> is empty for the S3 deck and "-p4-7b" for the 7B:
+On Windows tools/build.ps1 builds each board with its own toolchain; elsewhere the
+plain pio does, which cannot build the S31.
+
+Output (release/<version>/), <board> is the suffix in BOARDS:
     TouchDeck-<version><board>-full.bin   bootloader + partitions + app, flash at 0x0
     TouchDeck-<version><board>-ota.bin    app only, for the portal's firmware update
 
@@ -29,10 +32,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-# The P4 ROM loads the bootloader from 0x2000, the S3 from 0x0.
+# The P4 and S31 ROMs load the bootloader from 0x2000, the S3 from 0x0. The suffixes
+# match BOARD_RELEASE_SUFFIX (include/boards) and BOARDS in docs/flasher.js.
 BOARDS = {
-    "s3":    {"env": "jc3248w535", "suffix": "",       "bootloader": 0x0},
-    "p4-7b": {"env": "ws_p4_7b",   "suffix": "-p4-7b", "bootloader": 0x2000},
+    "s3":              {"env": "jc3248w535",      "suffix": "",                 "bootloader": 0x0},
+    "p4-7b":           {"env": "ws_p4_7b",        "suffix": "-p4-7b",           "bootloader": 0x2000},
+    "viewe-p4-7-rev1": {"env": "viewe_p4_7_rev1", "suffix": "-viewe-p4-7-rev1", "bootloader": 0x2000},
+    "viewe-p4-7":      {"env": "viewe_p4_7",      "suffix": "-viewe-p4-7",      "bootloader": 0x2000},
+    "viewe-s31-43":    {"env": "viewe_s31_43",    "suffix": "-viewe-s31-43",    "bootloader": 0x2000},
 }
 PARTITIONS_OFFSET = 0x8000
 NVS_OFFSET = 0x9000
@@ -41,6 +48,7 @@ FIRMWARE_OFFSET = 0x10000
 
 ROOT = Path(__file__).resolve().parent
 FLASHER = ROOT / "docs" / "firmware" / "latest"
+BUILDS = ROOT / ".pio" / ("out" if sys.platform == "win32" else "build")
 
 
 def read_version():
@@ -62,6 +70,11 @@ def find_pio():
 
 
 def build(env):
+    if sys.platform == "win32":
+        cmd = ["powershell", "-NoProfile", "-File", str(ROOT / "tools" / "build.ps1"), env]
+        if subprocess.run(cmd, cwd=ROOT).returncode != 0:
+            sys.exit("error: build failed")
+        return
     pio = find_pio()
     if not pio:
         sys.exit("error: PlatformIO CLI not found (PATH or ~/.platformio/penv)")
@@ -155,7 +168,7 @@ def main():
         # One build at a time: parallel PlatformIO builds race on the shared cache.
         if not args.no_build:
             build(board["env"])
-        build_dir = ROOT / ".pio" / "build" / board["env"]
+        build_dir = BUILDS / board["env"]
         full = out_dir / f"TouchDeck-{version}{board['suffix']}-full.bin"
         ota = out_dir / f"TouchDeck-{version}{board['suffix']}-ota.bin"
         merge_full(build_dir, board["bootloader"], full)

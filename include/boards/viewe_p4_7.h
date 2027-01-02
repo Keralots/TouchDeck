@@ -8,6 +8,12 @@
 #define BOARDS_VIEWE_P4_7_H
 
 #define BOARD_VARIANT "viewe_p4_7"
+#include <sdkconfig.h>
+#ifdef CONFIG_ESP32P4_SELECTS_REV_LESS_V3  // chip rev 1.x and 3.x need their own image
+#define BOARD_RELEASE_SUFFIX "-viewe-p4-7-rev1"
+#else
+#define BOARD_RELEASE_SUFFIX "-viewe-p4-7"
+#endif
 #define BOARD_NAME "VIEWE_UEP4S070H1024V600C"
 #define BOARD_HAS_ENCODER 1
 #define BOARD_CLOCK_SMOOTH_TAIL 1  // as on the 7B

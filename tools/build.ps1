@@ -41,7 +41,7 @@ try {
   Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue  # never an older image after a failed build
   if ($code -eq 0 -and (Test-Path "$build\$Env_\firmware.bin")) {
     New-Item -ItemType Directory -Force $out | Out-Null
-    Copy-Item "$build\$Env_\firmware*.bin", "$build\$Env_\firmware.elf" $out
+    Copy-Item "$build\$Env_\*.bin", "$build\$Env_\firmware.elf" $out
     Write-Host "Kept: $out"
   }
   exit $code

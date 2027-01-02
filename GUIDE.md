@@ -653,7 +653,17 @@ Style, size, background opacity, hold time, animation, speed and accent colour a
 
 ## Flashing without the web flasher
 
-[Releases](https://github.com/Keralots/TouchDeck/releases) ship two firmware files: `TouchDeck-<version>-full.bin` (full image, for a first flash over USB) and `TouchDeck-<version>-ota.bin` (app only, for **Maintenance > Firmware update** in the portal of a device that already runs TouchDeck).
+[Releases](https://github.com/Keralots/TouchDeck/releases) ship two firmware files per board: `TouchDeck-<version>-full.bin` (full image, for a first flash over USB) and `TouchDeck-<version>-ota.bin` (app only, for **Maintenance > Firmware update** in the portal of a device that already runs TouchDeck). The Guition files have no board in their name, the others do:
+
+| Board | File name | `--chip` |
+|---|---|---|
+| Guition JC3248W535 | `TouchDeck-<version>-full.bin` | `esp32s3` |
+| Waveshare P4 7B | `TouchDeck-<version>-p4-7b-full.bin` | `esp32p4` |
+| VIEWE 7", chip revision 1.x | `TouchDeck-<version>-viewe-p4-7-rev1-full.bin` | `esp32p4` |
+| VIEWE 7", chip revision 3.1 or newer (not tested yet) | `TouchDeck-<version>-viewe-p4-7-full.bin` | `esp32p4` |
+| VIEWE 4.3" | `TouchDeck-<version>-viewe-s31-43-full.bin` | `esp32s31` |
+
+esptool prints the chip revision when it connects.
 
 Flash the full image at `0x0`, with esptool or the [ESP Web Flasher](https://espressif.github.io/esptool-js/) in desktop Chrome or Edge. Close the TouchDeck Companion first: it holds the device's serial port.
 
@@ -673,6 +683,8 @@ pio run -t upload             # flash over USB
 curl -F "firmware=@.pio/build/jc3248w535/firmware.bin" http://<device-ip>/ota/upload
 python create_firmware.py     # full and OTA images in release/<version>/
 ```
+
+The VIEWE 4.3" needs Arduino 4 and PlatformIO Core 6.2 or newer: `pio run -c platformio-s31.ini`, with a core directory of its own (`PLATFORMIO_CORE_DIR`), because the two platforms share package names. On Windows `tools\build.ps1 <env>` picks the right one for every board.
 
 ## Community boards
 
