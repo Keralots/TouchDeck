@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>TouchDeck Web Flasher</title>
-  <meta name="description" content="Flash TouchDeck to your Guition JC3248W535 or Waveshare ESP32-P4 7B from your browser, then connect WiFi, Home Assistant and your PC. No cloud, no accounts.">
+  <meta name="description" content="Flash TouchDeck to your Guition, VIEWE or Waveshare touch display from your browser, then connect WiFi, Home Assistant and your PC. No cloud, no accounts.">
   <meta name="theme-color" content="#091120">
   <link rel="canonical" href="https://touchdeck.stolaris.dev/">
   <meta property="og:type" content="website">
@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="styles.css">
-  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -54,7 +54,7 @@
           <div class="hero-text">
             <h1>Flash TouchDeck <span class="accent">straight from your browser.</span></h1>
             <p>A touch control deck for Home Assistant, live PC stats from the TouchDeck Companion and Bambu Lab printers, set up from a web portal on the device. No cloud, no accounts.</p>
-            <p>Two boards are supported: the Guition JC3248W535 (3.5&quot;) and the Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (7&quot;).</p>
+            <p>Runs on four boards from 3.5&quot; to 7&quot;, made by Guition, VIEWE and Waveshare. <a href="#flash-head">Pick yours</a>.</p>
           </div>
           <figure class="hero-photo"><img width="1000" height="500" src="images/boards-compare.jpg" alt="The 3.5 inch Guition deck next to the 7 inch Waveshare deck, both in printed cases"><figcaption>3.5&quot; Guition and 7&quot; Waveshare in printed cases</figcaption></figure>
         </section>
@@ -89,29 +89,39 @@
           <ul class="checklist">
             <li><strong>Desktop Chrome or Edge.</strong> Web Serial does not run on Firefox, Safari or mobile.</li>
             <li><strong>A real data USB-C cable.</strong> A power-only cable will not expose a serial port.</li>
-            <li><strong>Guition JC3248W535.</strong> The ESP32-S3 N16R8 board. Find the <a href="https://makerworld.com/models/3463113" target="_blank" rel="noopener">printed case on MakerWorld</a>.</li>
-            <li><strong>Waveshare ESP32-P4-WIFI6-Touch-LCD-7B.</strong> Only for P4 chip revision v3.x, tested on v3.2. Older v1.x boards are not supported and will not boot this image. Plug in the USB-C port marked <code>USB TO UART</code>. Board details on the <a href="https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B" target="_blank" rel="noopener">Waveshare wiki</a>, <a href="https://makerworld.com/en/models/3622177" target="_blank" rel="noopener">printed case on MakerWorld</a>. See the <a href="https://github.com/Keralots/TouchDeck/releases" target="_blank" rel="noopener">release notes</a> for known issues.</li>
-            <li><strong>One button for both.</strong> The installer reads the chip and flashes the matching image.</li>
+            <li><strong>One of the four boards below.</strong> Pick yours by its photo. On boards with an ESP32-P4 the installer checks the chip revision before it writes anything.</li>
             <li><strong>Stuck in a connect / disconnect loop?</strong> Hold <code>BOOT</code>, plug in USB while holding, then release. Or hold <code>BOOT</code>, tap <code>RESET</code>, then release both.</li>
             <li><strong>Close anything that holds the serial port.</strong> The TouchDeck Companion talks to the deck over the USB cable when plugged in. Close it, Arduino IDE, PlatformIO Monitor and the serial monitor below before flashing.</li>
-            <li><strong>Updating a deck that already runs TouchDeck?</strong> Install here without <strong>Erase device</strong> and your settings and pages stay. Without a cable, upload <code>TouchDeck-<span data-version>&lt;version&gt;</span>-ota.bin</code> (Waveshare 7B: <code>TouchDeck-<span data-version>&lt;version&gt;</span>-p4-7b-ota.bin</code>) from <a href="https://github.com/Keralots/TouchDeck/releases" target="_blank" rel="noopener">Releases</a> in the deck's portal under <strong>Maintenance &gt; Firmware update</strong>. Either way, back up the configuration first under <strong>Maintenance &gt; Backup</strong>.</li>
+            <li><strong>Updating a deck that already runs TouchDeck?</strong> Install here without <strong>Erase device</strong> and your settings and pages stay. Without a cable, upload the <code>-ota.bin</code> file for your board from <a href="https://github.com/Keralots/TouchDeck/releases" target="_blank" rel="noopener">Releases</a> in the deck's portal under <strong>Maintenance &gt; Firmware update</strong>. Either way, back up the configuration first under <strong>Maintenance &gt; Backup</strong>.</li>
           </ul>
         </section>
 
         <section class="panel" id="panel-flash" aria-labelledby="flash-head">
           <header class="panel-head"><span class="num">01</span><h2 id="flash-head">Flash your deck</h2></header>
-          <p class="board-note">The Guition 3.5&quot; deck, ready to go: 16 MB flash, 8 MB PSRAM and a 3.5&quot; IPS QSPI panel with capacitive touch. The Waveshare 7&quot; P4 board is supported too.</p>
-          <dl class="specs" aria-label="Board specs">
-            <div class="spec-row"><dt>chip</dt><dd id="spec-chip">ESP32-S3 / ESP32-P4 v3.x</dd></div>
-            <div class="spec-row"><dt>board</dt><dd>Guition JC3248W535 / Waveshare P4 7B</dd></div>
-            <div class="spec-row"><dt>display</dt><dd>AXS15231B 320x480 / EK79007 1024x600</dd></div>
-            <div class="spec-row"><dt>firmware</dt><dd id="spec-version">...</dd></div>
-            <div class="spec-row"><dt>flash</dt><dd>bootloader + partitions, app at 0xe000 (settings kept)</dd></div>
-          </dl>
+          <p class="lede" id="board-ask">Which board do you have?</p>
+          <div class="tile-grid" id="board-picker"></div>
+          <div id="board-chosen" hidden>
+            <div class="chosen-head"><span>Selected board</span><button class="link-btn" id="change-board" type="button">Change board</button></div>
+            <div class="board-card">
+              <img id="board-img" alt="">
+              <div class="board-info">
+                <h3 id="board-name"></h3>
+                <p class="board-note" id="board-desc"></p>
+                <div class="board-links" id="board-links"></div>
+              </div>
+            </div>
+            <p class="note" id="board-note" hidden><span class="note-k">untested</span><span id="board-note-text"></span></p>
+            <dl class="specs" aria-label="Board specs">
+              <div class="spec-row"><dt>chip</dt><dd id="spec-chip"></dd></div>
+              <div class="spec-row"><dt>display</dt><dd id="spec-display"></dd></div>
+              <div class="spec-row"><dt>firmware</dt><dd id="spec-version">...</dd></div>
+              <div class="spec-row"><dt>settings</dt><dd>kept, unless you tick Erase device</dd></div>
+            </dl>
           <p class="status-line" id="status-line" role="status">Loading firmware version...</p>
           <div class="install-row">
             <div class="install-actions"><div id="install-slot"></div><a href="firmware/latest/SHA256SUMS.txt" target="_blank" rel="noopener">SHA-256 checksums</a></div>
-            <p class="hint"><strong>Close the TouchDeck Companion first, or set its USB cable to Off:</strong> it keeps the deck's serial port open and the installer cannot connect. A dialog will ask which serial port to use. Pick the one that appears when you plug in the deck. <strong>Erase device</strong> wipes everything stored on the deck, including WiFi and settings; leave it unticked to update and keep them. Flashing takes about a minute (around 3.4 MB, 3.6 MB on the 7B).</p>
+            <p class="hint"><strong>Close the TouchDeck Companion first, or set its USB cable to Off:</strong> it keeps the deck's serial port open and the installer cannot connect. A dialog will ask which serial port to use. Pick the one that appears when you plug in the deck. <strong>Erase device</strong> wipes everything stored on the deck, including WiFi and settings; leave it unticked to update and keep them. Flashing takes about a minute.</p>
+          </div>
           </div>
         </section>
 
@@ -235,7 +245,7 @@
           </ul>
         </section>
         <footer class="footer">
-          <span>TouchDeck - open-source touch control deck for the Guition JC3248W535 and the Waveshare ESP32-P4 7B.</span>
+          <span>TouchDeck - open-source touch control deck for Guition, VIEWE and Waveshare touch displays.</span>
           <span><a href="https://github.com/Keralots/TouchDeck" target="_blank" rel="noopener">source</a> / <a href="https://github.com/Keralots/TouchDeck/issues" target="_blank" rel="noopener">report a bug</a> / <a href="https://ko-fi.com/keralots" target="_blank" rel="noopener">support on Ko-fi</a></span>
         </footer>
       </main>
