@@ -168,7 +168,8 @@ void uiSwipeAborted();
 // Touch task: true when a swipe on the pages is never a tap, even with no
 // page that way (pages shown, no panel, card or editor over them).
 bool uiSwipeOwnsTouch();
-// Touch task: with Page change set to Tiles fly in, asks the loop for the page that way; true = asked.
+// Touch task: asks the loop for the page that way, when Page change is Tiles fly in or
+// the page has no image to drag in; true = asked.
 bool uiTilesSwipe(int dir, bool vertical);
 void tilesSwipeTick();
 // Touch task: true when (x, y) is on a slider tile of the shown page, where a

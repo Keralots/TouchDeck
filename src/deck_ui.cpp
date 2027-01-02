@@ -2654,7 +2654,7 @@ bool deckDemoFx(int set) {
 
 bool deckTestSwipe(int dir, bool vertical) {
   if (!s_disp || (dir != 1 && dir != -1)) return false;
-  return slideBy(dir, vertical);
+  return slideBy(dir, vertical) || uiTilesSwipe(dir, vertical);
 }
 
 bool deckTestPanel(bool open) {
@@ -2699,10 +2699,9 @@ bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int&
 
 void uiSwipeAborted() { releaseSwipe(); }
 
-volatile int s_tilesReq = 0;  // page + 1 a Tiles fly in swipe asked for, under s_mux
+volatile int s_tilesReq = 0;  // page + 1 uiTilesSwipe asked for, under s_mux
 
 bool uiTilesSwipe(int dir, bool vertical) {
-  if (!s_pageTiles) return false;
   portENTER_CRITICAL(&s_mux);
   const int cur = sh.active;
   const int c = cur < sh.count ? sh.col[cur] : 0;
@@ -2713,13 +2712,14 @@ bool uiTilesSwipe(int dir, bool vertical) {
   } else if (c + dir >= 0 && c + dir < sh.nCols) {
     target = sh.colCur[c + dir];
   }
-  const bool ok = target >= 0 && sh.swipeEnabled && !sh.owned && !sh.panelOpen && !sh.modalOpen;
+  const bool ok = target >= 0 && (s_pageTiles || !sh.valid[target]) && sh.swipeEnabled && !sh.owned &&
+                  !sh.panelOpen && !sh.modalOpen;
   if (ok) s_tilesReq = target + 1;
   portEXIT_CRITICAL(&s_mux);
   return ok;
 }
 
-// Loop: the page a Tiles fly in swipe asked for (goToPage slides where the animation cannot run now).
+// Loop: the page uiTilesSwipe asked for (goToPage takes a missing image first, or jumps).
 void tilesSwipeTick() {
   portENTER_CRITICAL(&s_mux);
   const int t = s_tilesReq;
