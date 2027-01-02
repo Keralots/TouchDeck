@@ -1,5 +1,6 @@
 // Guition JC3248W535 deck UI. See deck_ui.h for the threading contract.
 #include "deck_ui_int.h"
+#include "deck_daily.h"
 #include <src/misc/lv_anim_private.h>  // lv_anim_enable_vsync_mode
 #include <src/core/lv_refr_private.h>     // snapBand
 #include <src/display/lv_display_private.h>
@@ -847,6 +848,9 @@ struct NearPages {
   bool has(int i) const { return i >= 0 && (i == p[0] || i == p[1] || i == p[2] || i == p[3]); }
 };
 
+bool freeFarImage(bool nearToo, int keep);
+constexpr uint32_t DAILY_ROOM_MS = 5000;  // since the last touch
+
 // A pass already this long leaves image work to a later one, for at most
 // PASS_DEFER_MS: on busy pages most passes are long.
 constexpr uint32_t PASS_BUSY_US = 40000, PASS_DEFER_MS = 300;
@@ -868,6 +872,12 @@ void refreshOneSnapshot() {
   if (touchIsDown() || compMode() != COMP_NONE) return;
   if (s_wallRoom && wallJobRunning()) return;  // its buffers are being allocated
   s_wallRoom = false;
+  // Daily pictures take 2 MB and more each while they are made: with nobody at
+  // the screen they get the room of the swipe images, one a pass.
+  if (BOARD_WALL_ROOM_FROM_PAGES && dailyRunning() && millis() - touchLastActivity() >= DAILY_ROOM_MS) {
+    freeFarImage(true, -1);
+    return;
+  }
   const uint32_t now = millis();
   if (!s_qp.open && passBusy(now)) return;
   if (bandRun(now)) return;
@@ -2644,7 +2654,7 @@ bool deckDemoFx(int set) {
 
 bool deckTestSwipe(int dir, bool vertical) {
   if (!s_disp || (dir != 1 && dir != -1)) return false;
-  return slideBy(dir, vertical);
+  return slideBy(dir, vertical) || uiTilesSwipe(dir, vertical);
 }
 
 bool deckTestPanel(bool open) {
@@ -2689,10 +2699,9 @@ bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int&
 
 void uiSwipeAborted() { releaseSwipe(); }
 
-volatile int s_tilesReq = 0;  // page + 1 a Tiles fly in swipe asked for, under s_mux
+volatile int s_tilesReq = 0;  // page + 1 uiTilesSwipe asked for, under s_mux
 
 bool uiTilesSwipe(int dir, bool vertical) {
-  if (!s_pageTiles) return false;
   portENTER_CRITICAL(&s_mux);
   const int cur = sh.active;
   const int c = cur < sh.count ? sh.col[cur] : 0;
@@ -2703,13 +2712,14 @@ bool uiTilesSwipe(int dir, bool vertical) {
   } else if (c + dir >= 0 && c + dir < sh.nCols) {
     target = sh.colCur[c + dir];
   }
-  const bool ok = target >= 0 && sh.swipeEnabled && !sh.owned && !sh.panelOpen && !sh.modalOpen;
+  const bool ok = target >= 0 && (s_pageTiles || !sh.valid[target]) && sh.swipeEnabled && !sh.owned &&
+                  !sh.panelOpen && !sh.modalOpen;
   if (ok) s_tilesReq = target + 1;
   portEXIT_CRITICAL(&s_mux);
   return ok;
 }
 
-// Loop: the page a Tiles fly in swipe asked for (goToPage slides where the animation cannot run now).
+// Loop: the page uiTilesSwipe asked for (goToPage takes a missing image first, or jumps).
 void tilesSwipeTick() {
   portENTER_CRITICAL(&s_mux);
   const int t = s_tilesReq;

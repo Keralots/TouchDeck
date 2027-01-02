@@ -185,6 +185,7 @@ struct Decode {
   uint8_t* out;
   AreaScaler scale;
   uint32_t bytes, blocks;
+  bool ended;  // the stream gave less than asked for
 };
 
 size_t readInput(void* ctx, uint8_t* buf, size_t n) {
@@ -207,6 +208,7 @@ size_t readInput(void* ctx, uint8_t* buf, size_t n) {
     }
   }
   d.bytes += got;
+  if (got < n) d.ended = true;
   return got;
 }
 
@@ -380,6 +382,7 @@ bool fetchImage(const Pick& pick, const String& name, LogEntry& log, bool* offli
   const JpegSink sink = {beginDecode, writeOutput, &d};
   JpegResult r = jpegDecode(readInput, &d, tw, th, sink);
   if (r == JPEG_OK && d.scale.y != th) r = JPEG_BAD;
+  if (r == JPEG_OK && d.ended && http.getSize() > 0 && d.bytes < (uint32_t)http.getSize()) r = JPEG_CUT;
   http.end();
   d.scale.release();
   log.bytesIn = d.bytes;
